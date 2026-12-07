@@ -1,0 +1,430 @@
+{
+  "version": "1.0",
+  "total": 64,
+  "covers_16x9": [
+    {
+      "id": "cov_01_mgmt_01",
+      "file": "covers_16x9/cov_01_mgmt_01.jpg",
+      "scenario": "01-management-report",
+      "tag": "暖白总部玻璃幕墙晨光建筑",
+      "tone": "light",
+      "accent": "#816849"
+    },
+    {
+      "id": "cov_01_mgmt_02",
+      "file": "covers_16x9/cov_01_mgmt_02.jpg",
+      "scenario": "01-management-report",
+      "tag": "浅砂岩黄铜雕塑与磨砂棱镜",
+      "tone": "light",
+      "accent": "#866237"
+    },
+    {
+      "id": "cov_01_mgmt_03",
+      "file": "covers_16x9/cov_01_mgmt_03.jpg",
+      "scenario": "01-management-report",
+      "tag": "现代董事会玻璃廊道橡木百叶",
+      "tone": "light",
+      "accent": "#905E3A"
+    },
+    {
+      "id": "cov_01_mgmt_04",
+      "file": "covers_16x9/cov_01_mgmt_04.jpg",
+      "scenario": "01-management-report",
+      "tag": "瑞士暖白松绿纸艺浮雕",
+      "tone": "light",
+      "accent": "#816949"
+    },
+    {
+      "id": "cov_02_tech_01",
+      "file": "covers_16x9/cov_02_tech_01.jpg",
+      "scenario": "02-tech-engineering",
+      "tag": "雾白拉丝铝与光学玻璃晶圆层",
+      "tone": "light",
+      "accent": "#4D5989"
+    },
+    {
+      "id": "cov_02_tech_02",
+      "file": "covers_16x9/cov_02_tech_02.jpg",
+      "scenario": "02-tech-engineering",
+      "tag": "冷灰洁净室折射棱镜架构",
+      "tone": "light",
+      "accent": "#3E6B98"
+    },
+    {
+      "id": "cov_02_tech_03",
+      "file": "covers_16x9/cov_02_tech_03.jpg",
+      "scenario": "02-tech-engineering",
+      "tag": "极简智算中心银白机架铜线",
+      "tone": "light",
+      "accent": "#4D6489"
+    },
+    {
+      "id": "cov_02_tech_04",
+      "file": "covers_16x9/cov_02_tech_04.jpg",
+      "scenario": "02-tech-engineering",
+      "tag": "哑光陶瓷与精钢拓扑互锁环",
+      "tone": "light",
+      "accent": "#816949"
+    },
+    {
+      "id": "cov_03_qual_01",
+      "file": "covers_16x9/cov_03_qual_01.jpg",
+      "scenario": "03-quality-8d-review",
+      "tag": "CNC精加工车规齿轮与卡尺",
+      "tone": "light",
+      "accent": "#7E6658"
+    },
+    {
+      "id": "cov_03_qual_02",
+      "file": "covers_16x9/cov_03_qual_02.jpg",
+      "scenario": "03-quality-8d-review",
+      "tag": "银白方形动力电池模组矩阵",
+      "tone": "light",
+      "accent": "#4D6189"
+    },
+    {
+      "id": "cov_03_qual_03",
+      "file": "covers_16x9/cov_03_qual_03.jpg",
+      "scenario": "03-quality-8d-review",
+      "tag": "纯白智造工厂机械臂剪影",
+      "tone": "light",
+      "accent": "#3E6798"
+    },
+    {
+      "id": "cov_03_qual_04",
+      "file": "covers_16x9/cov_03_qual_04.jpg",
+      "scenario": "03-quality-8d-review",
+      "tag": "磨砂亚克力与精钢定位销网格",
+      "tone": "light",
+      "accent": "#816C49"
+    },
+    {
+      "id": "cov_04_biz_01",
+      "file": "covers_16x9/cov_04_biz_01.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "克莱因蓝瑞士现代主义几何体",
+      "tone": "light",
+      "accent": "#3D5E9A"
+    },
+    {
+      "id": "cov_04_biz_02",
+      "file": "covers_16x9/cov_04_biz_02.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "晨雾跨海斜拉桥全球视野",
+      "tone": "light",
+      "accent": "#3669A1"
+    },
+    {
+      "id": "cov_04_biz_03",
+      "file": "covers_16x9/cov_04_biz_03.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "石油青流体陶瓷气动翼雕塑",
+      "tone": "light",
+      "accent": "#796E44"
+    },
+    {
+      "id": "cov_04_biz_04",
+      "file": "covers_16x9/cov_04_biz_04.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "阳光洞石展厅中庭铜扶手",
+      "tone": "light",
+      "accent": "#8F663A"
+    },
+    {
+      "id": "cov_05_ana_01",
+      "file": "covers_16x9/cov_05_ana_01.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "暖白酒红与黄铜金融几何棱柱",
+      "tone": "light",
+      "accent": "#98613E"
+    },
+    {
+      "id": "cov_05_ana_02",
+      "file": "covers_16x9/cov_05_ana_02.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "黑白螺旋混凝土阶梯一抹朱红",
+      "tone": "light",
+      "accent": "#7E6658"
+    },
+    {
+      "id": "cov_05_ana_03",
+      "file": "covers_16x9/cov_05_ana_03.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "浅石面光学透镜暖琥珀折射",
+      "tone": "light",
+      "accent": "#8C6131"
+    },
+    {
+      "id": "cov_05_ana_04",
+      "file": "covers_16x9/cov_05_ana_04.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "晨雾海岸港区与风电宏观视野",
+      "tone": "light",
+      "accent": "#4D6189"
+    },
+    {
+      "id": "cov_06_edu_01",
+      "file": "covers_16x9/cov_06_edu_01.jpg",
+      "scenario": "06-education-training",
+      "tag": "暖白亚麻笔记本橡木桌面日影",
+      "tone": "light",
+      "accent": "#8F653A"
+    },
+    {
+      "id": "cov_06_edu_02",
+      "file": "covers_16x9/cov_06_edu_02.jpg",
+      "scenario": "06-education-training",
+      "tag": "米白与松绿纸艺阶梯晨光",
+      "tone": "light",
+      "accent": "#866537"
+    },
+    {
+      "id": "cov_06_edu_03",
+      "file": "covers_16x9/cov_06_edu_03.jpg",
+      "scenario": "06-education-training",
+      "tag": "北欧白桦木阶梯讲堂采光",
+      "tone": "light",
+      "accent": "#A75822"
+    },
+    {
+      "id": "cov_06_edu_04",
+      "file": "covers_16x9/cov_06_edu_04.jpg",
+      "scenario": "06-education-training",
+      "tag": "枫木与青瓷极简教学积木",
+      "tone": "light",
+      "accent": "#8F663A"
+    },
+    {
+      "id": "cov_07_brand_01",
+      "file": "covers_16x9/cov_07_brand_01.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "曜石黑空气动力学车身曲面红光刃",
+      "tone": "dark",
+      "accent": "#7D7DD9"
+    },
+    {
+      "id": "cov_07_brand_02",
+      "file": "covers_16x9/cov_07_brand_02.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "深黑阳极氧化铝倒角香槟金轮廓",
+      "tone": "dark",
+      "accent": "#D69571"
+    },
+    {
+      "id": "cov_07_brand_03",
+      "file": "covers_16x9/cov_07_brand_03.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "墨黑熏玻璃光学矩阵青柠激光线",
+      "tone": "dark",
+      "accent": "#BBD671"
+    },
+    {
+      "id": "cov_07_brand_04",
+      "file": "covers_16x9/cov_07_brand_04.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "深海蓝拉丝钛金属与细腻皮质内饰",
+      "tone": "dark",
+      "accent": "#718CD6"
+    }
+  ],
+  "chapters_16x9": [
+    {
+      "id": "ch_light_01",
+      "file": "chapters_16x9/ch_light_01.jpg",
+      "tone": "light",
+      "tag": "暖白艺术纸百叶窗光影"
+    },
+    {
+      "id": "ch_light_02",
+      "file": "chapters_16x9/ch_light_02.jpg",
+      "tone": "light",
+      "tag": "雾灰混凝土几何斜光"
+    },
+    {
+      "id": "ch_light_03",
+      "file": "chapters_16x9/ch_light_03.jpg",
+      "tone": "light",
+      "tag": "暖洞石画廊漫射光"
+    },
+    {
+      "id": "ch_light_04",
+      "file": "chapters_16x9/ch_light_04.jpg",
+      "tone": "light",
+      "tag": "银蓝长虹玻璃竖纹光韵"
+    },
+    {
+      "id": "ch_light_05",
+      "file": "chapters_16x9/ch_light_05.jpg",
+      "tone": "light",
+      "tag": "柔光哑光丝绸褶皱"
+    },
+    {
+      "id": "ch_light_06",
+      "file": "chapters_16x9/ch_light_06.jpg",
+      "tone": "light",
+      "tag": "浅沙折纸微光影"
+    },
+    {
+      "id": "ch_light_07",
+      "file": "chapters_16x9/ch_light_07.jpg",
+      "tone": "light",
+      "tag": "晨雾地平线渐变"
+    },
+    {
+      "id": "ch_light_08",
+      "file": "chapters_16x9/ch_light_08.jpg",
+      "tone": "light",
+      "tag": "拉丝银白阳极铝面"
+    },
+    {
+      "id": "ch_dark_01",
+      "file": "chapters_16x9/ch_dark_01.jpg",
+      "tone": "dark",
+      "tag": "曜石黑混凝土香槟金光缝"
+    },
+    {
+      "id": "ch_dark_02",
+      "file": "chapters_16x9/ch_dark_02.jpg",
+      "tone": "dark",
+      "tag": "深海蓝拉丝金属质感"
+    },
+    {
+      "id": "ch_dark_03",
+      "file": "chapters_16x9/ch_dark_03.jpg",
+      "tone": "dark",
+      "tag": "深墨绿建筑石膏斜光"
+    },
+    {
+      "id": "ch_dark_04",
+      "file": "chapters_16x9/ch_dark_04.jpg",
+      "tone": "dark",
+      "tag": "碳纤维陶瓷暗面红光边"
+    },
+    {
+      "id": "ch_dark_05",
+      "file": "chapters_16x9/ch_dark_05.jpg",
+      "tone": "dark",
+      "tag": "深酒红天鹅绒暗石过渡"
+    },
+    {
+      "id": "ch_dark_06",
+      "file": "chapters_16x9/ch_dark_06.jpg",
+      "tone": "dark",
+      "tag": "墨黑熏长虹玻璃蓝光"
+    },
+    {
+      "id": "ch_dark_07",
+      "file": "chapters_16x9/ch_dark_07.jpg",
+      "tone": "dark",
+      "tag": "玄武岩微距暖铜侧光"
+    },
+    {
+      "id": "ch_dark_08",
+      "file": "chapters_16x9/ch_dark_08.jpg",
+      "tone": "dark",
+      "tag": "深靛蓝几何网格微光"
+    }
+  ],
+  "insets_4x3": [
+    {
+      "id": "ins_01",
+      "file": "insets_4x3/ins_01.jpg",
+      "tag": "现代研发园区玻璃中庭"
+    },
+    {
+      "id": "ins_02",
+      "file": "insets_4x3/ins_02.jpg",
+      "tag": "智能电动汽车自动化产线"
+    },
+    {
+      "id": "ins_03",
+      "file": "insets_4x3/ins_03.jpg",
+      "tag": "精密方形动力电池阵列"
+    },
+    {
+      "id": "ins_04",
+      "file": "insets_4x3/ins_04.jpg",
+      "tag": "半导体晶圆与光学镜头"
+    },
+    {
+      "id": "ins_05",
+      "file": "insets_4x3/ins_05.jpg",
+      "tag": "风洞气动油泥车模"
+    },
+    {
+      "id": "ins_06",
+      "file": "insets_4x3/ins_06.jpg",
+      "tag": "阳光战略会议室洞石桌"
+    },
+    {
+      "id": "ins_07",
+      "file": "insets_4x3/ins_07.jpg",
+      "tag": "海岸光伏与风电绿能高速"
+    },
+    {
+      "id": "ins_08",
+      "file": "insets_4x3/ins_08.jpg",
+      "tag": "现代钢结构玻璃交通枢纽"
+    },
+    {
+      "id": "ins_09",
+      "file": "insets_4x3/ins_09.jpg",
+      "tag": "数显卡尺精密车规检测"
+    },
+    {
+      "id": "ins_10",
+      "file": "insets_4x3/ins_10.jpg",
+      "tag": "液冷智算服务器洁净走廊"
+    },
+    {
+      "id": "ins_11",
+      "file": "insets_4x3/ins_11.jpg",
+      "tag": "陶瓷黄铜模块化架构积木"
+    },
+    {
+      "id": "ins_12",
+      "file": "insets_4x3/ins_12.jpg",
+      "tag": "全球电动化智慧港口"
+    },
+    {
+      "id": "ins_13",
+      "file": "insets_4x3/ins_13.jpg",
+      "tag": "北欧原木玻璃阶梯培训厅"
+    },
+    {
+      "id": "ins_14",
+      "file": "insets_4x3/ins_14.jpg",
+      "tag": "光学棱镜解析洞察静物"
+    },
+    {
+      "id": "ins_15",
+      "file": "insets_4x3/ins_15.jpg",
+      "tag": "暗调新能源汽车大灯光刃"
+    },
+    {
+      "id": "ins_16",
+      "file": "insets_4x3/ins_16.jpg",
+      "tag": "纯白混凝土螺旋几何楼梯"
+    },
+    {
+      "id": "ins_17",
+      "file": "insets_4x3/ins_17.jpg",
+      "tag": "极简办公笔记本与手绘本"
+    },
+    {
+      "id": "ins_18",
+      "file": "insets_4x3/ins_18.jpg",
+      "tag": "绿色生态垂直花园总部"
+    },
+    {
+      "id": "ins_19",
+      "file": "insets_4x3/ins_19.jpg",
+      "tag": "拉丝钛金属与碳纤维接缝"
+    },
+    {
+      "id": "ins_20",
+      "file": "insets_4x3/ins_20.jpg",
+      "tag": "洞石墨绿大理石黄铜雕塑"
+    }
+  ]
+}

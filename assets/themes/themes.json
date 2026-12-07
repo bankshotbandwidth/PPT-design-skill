@@ -1,0 +1,260 @@
+{
+  "version": "1.0",
+  "themes": {
+    "editorial_ink_green": {
+      "name": "暖纸墨绿黄铜 · 经营管理",
+      "category": "01-management-report",
+      "mode": "light",
+      "description": "顶级咨询与董事会汇报风：暖宣纸白底 + 深墨绿结构主色 + 哑光黄铜点缀",
+      "colors": {
+        "bg": "#F7F3E8",
+        "surface": "#EFECE1",
+        "primary": "#123B2F",
+        "accent": "#B08D3E",
+        "text": "#18211E",
+        "muted": "#5C6863",
+        "line": "#D6D0C0",
+        "darkBg": "#123B2F",
+        "darkText": "#F7F3E8",
+        "danger": "#B83B3B",
+        "success": "#1E6B52"
+      },
+      "fonts": { "display": "思源宋体", "body": "MiSans", "latin": "Arial" },
+      "chartPalette": ["#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949", "#D4B876"]
+    },
+    "swiss_navy_copper": {
+      "name": "雾白深海蓝赤铜 · 研发架构",
+      "category": "02-tech-engineering",
+      "mode": "light",
+      "description": "克制理性工程与架构评审风：冷雾白底 + 深海藏蓝 + 赤铜关键路径高亮",
+      "colors": {
+        "bg": "#F4F6F9",
+        "surface": "#E9EEF4",
+        "primary": "#16283C",
+        "accent": "#C0652B",
+        "text": "#141D29",
+        "muted": "#5A6778",
+        "line": "#CFD7E2",
+        "darkBg": "#16283C",
+        "darkText": "#F4F6F9",
+        "danger": "#C93B3B",
+        "success": "#247A5C"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#16283C", "#C0652B", "#4A6B8A", "#8A9BB0", "#2E4E6E", "#D98A54"]
+    },
+    "steel_signal_8d": {
+      "name": "工业浅石信号黄 · 品质8D复盘",
+      "category": "03-quality-8d-review",
+      "mode": "light",
+      "description": "新能源制造品质与8D根因复盘风：浅石灰底 + 深蓝灰精密结构 + 信号琥珀警示",
+      "colors": {
+        "bg": "#F3F4F6",
+        "surface": "#E6E9EE",
+        "primary": "#1F3240",
+        "accent": "#D97706",
+        "text": "#16202A",
+        "muted": "#586573",
+        "line": "#CBD2DA",
+        "darkBg": "#1F3240",
+        "darkText": "#F3F4F6",
+        "danger": "#C81E1E",
+        "success": "#15803D"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#1F3240", "#D97706", "#C81E1E", "#4B6578", "#8B9AA6", "#15803D"]
+    },
+    "klein_swiss_editorial": {
+      "name": "克莱因蓝瑞士海报 · 商业企划",
+      "category": "04-business-proposal",
+      "mode": "light",
+      "description": "Pentagram现代主义展板风：暖纸白 + 炭黑 + 纯粹克莱因蓝大色块张力",
+      "colors": {
+        "bg": "#F7F5EF",
+        "surface": "#ECEAE2",
+        "primary": "#0038B8",
+        "accent": "#101010",
+        "text": "#101010",
+        "muted": "#5D5C58",
+        "line": "#D8D7D2",
+        "darkBg": "#0038B8",
+        "darkText": "#F7F5EF",
+        "darkAccent": "#F7F5EF",
+        "danger": "#C82333",
+        "success": "#146C43"
+      },
+      "fonts": { "display": "阿里妈妈数黑体", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#0038B8", "#101010", "#4A74D4", "#8FA9E6", "#666666", "#B8C7EC"]
+    },
+    "stone_burgundy_exec": {
+      "name": "浅砂岩酒红米金 · 经营分析",
+      "category": "05-analysis-decision",
+      "mode": "light",
+      "description": "高管战略与经营投决分析风：温润浅砂底 + 深酒红洞察锚点 + 柔和米金",
+      "colors": {
+        "bg": "#F8F5EF",
+        "surface": "#EFEAE0",
+        "primary": "#5E1F2D",
+        "accent": "#B8935A",
+        "text": "#1D191A",
+        "muted": "#6B6163",
+        "line": "#DDD5C9",
+        "darkBg": "#3B1219",
+        "darkText": "#F8F5EF",
+        "danger": "#A62639",
+        "success": "#2D6A4F"
+      },
+      "fonts": { "display": "思源宋体", "body": "MiSans", "latin": "Oranienbaum" },
+      "chartPalette": ["#5E1F2D", "#B8935A", "#8C4A58", "#9E9589", "#3B1219", "#D4B98C"]
+    },
+    "warm_paper_pine": {
+      "name": "纸白松绿杏黄 · 内部培训",
+      "category": "06-education-training",
+      "mode": "light",
+      "description": "温和易读长时阅读课件风：米纸白底 + 松针绿知识主轴 + 柔和杏黄重点标",
+      "colors": {
+        "bg": "#FAF7F0",
+        "surface": "#F0ECE0",
+        "primary": "#264E3B",
+        "accent": "#D4942A",
+        "text": "#1F2622",
+        "muted": "#5E6B64",
+        "line": "#DAD4C5",
+        "darkBg": "#264E3B",
+        "darkText": "#FAF7F0",
+        "danger": "#C0392B",
+        "success": "#2E7D5B"
+      },
+      "fonts": { "display": "LXGW Bright", "body": "MiSans", "latin": "QuattrocentoSans" },
+      "chartPalette": ["#264E3B", "#D4942A", "#4F7D67", "#8EA89A", "#E6B86A", "#3A5F4D"]
+    },
+    "obsidian_pioneer_red": {
+      "name": "曜石黑先锋红 · 集团发布",
+      "category": "07-brand-product-launch",
+      "mode": "dark",
+      "description": "重磅技术与车型发布会暗调风：纯曜石黑底 + 宣纸象牙白字 + 先锋红极简焦点",
+      "colors": {
+        "bg": "#111317",
+        "surface": "#1B1E25",
+        "primary": "#D61F2C",
+        "accent": "#E5C384",
+        "text": "#F5F2EB",
+        "muted": "#9AA3B2",
+        "line": "#2D323D",
+        "darkBg": "#090B0E",
+        "darkText": "#F5F2EB",
+        "danger": "#EF4444",
+        "success": "#22C55E"
+      },
+      "fonts": { "display": "阿里妈妈数黑体", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#D61F2C", "#E5C384", "#F5F2EB", "#7A8494", "#9E2A33", "#A68E5C"]
+    },
+    "midnight_lime_tech": {
+      "name": "墨黑荧光青绿 · AI前沿路演",
+      "category": "07-brand-product-launch",
+      "mode": "dark",
+      "description": "AI大模型与智驾前沿技术发布风：深墨黑底 + 高辨识度青柠高亮 + 冷白数据字",
+      "colors": {
+        "bg": "#121417",
+        "surface": "#1C2026",
+        "primary": "#B8EB46",
+        "accent": "#3FA68C",
+        "text": "#F3F6F9",
+        "muted": "#94A0AD",
+        "line": "#2C323B",
+        "darkBg": "#0B0D0F",
+        "darkText": "#F3F6F9",
+        "danger": "#F87171",
+        "success": "#4ADE80"
+      },
+      "fonts": { "display": "得意黑", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#B8EB46", "#3FA68C", "#E2E8F0", "#64748B", "#7BB828", "#2B7A66"]
+    },
+    "petroleum_teal_b2b": {
+      "name": "沙白石油青暖铜 · 能源与供应链",
+      "category": "04-business-proposal",
+      "mode": "light",
+      "description": "新能源产业链与重工B2B大客户方案风：浅沙白 + 深石油青 + 工业暖铜",
+      "colors": {
+        "bg": "#F4EFE6",
+        "surface": "#EAE3D5",
+        "primary": "#0F4C5C",
+        "accent": "#B5651D",
+        "text": "#182428",
+        "muted": "#5B6A6F",
+        "line": "#D4CCC0",
+        "darkBg": "#0F4C5C",
+        "darkText": "#F4EFE6",
+        "danger": "#B83232",
+        "success": "#1E6B52"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#0F4C5C", "#B5651D", "#3D7A8A", "#8DA8B0", "#D48A45", "#1F363D"]
+    },
+    "monochrome_editorial": {
+      "name": "极简黑白报刊 · 深度洞察",
+      "category": "05-analysis-decision",
+      "mode": "light",
+      "description": "极简建筑画册与金融研报风：纯灰白纸 + 墨黑粗细线条 + 仅关键结论一抹朱红",
+      "colors": {
+        "bg": "#F8F8F6",
+        "surface": "#EDEDEA",
+        "primary": "#141414",
+        "accent": "#C82829",
+        "text": "#141414",
+        "muted": "#666662",
+        "line": "#D2D2CE",
+        "darkBg": "#141414",
+        "darkText": "#F8F8F6",
+        "danger": "#C82829",
+        "success": "#1E6B45"
+      },
+      "fonts": { "display": "思源宋体", "body": "MiSans", "latin": "Unna" },
+      "chartPalette": ["#141414", "#C82829", "#595959", "#949490", "#BDBDB8", "#8A1C1D"]
+    },
+    "byd_official_light": {
+      "name": "比亚迪集团官方浅色 VI（Opt-In）",
+      "category": "01-management-report",
+      "mode": "light",
+      "brand_id": "byd",
+      "description": "集团正式对外/对内汇报标准浅色 VI：纯净暖灰白 + 比亚迪先锋红 + 深碳灰",
+      "colors": {
+        "bg": "#F6F5F2",
+        "surface": "#ECEAE5",
+        "primary": "#D61F2C",
+        "accent": "#18222F",
+        "text": "#14181F",
+        "muted": "#5D6570",
+        "line": "#D8D6D0",
+        "darkBg": "#14181F",
+        "darkText": "#F6F5F2",
+        "danger": "#D61F2C",
+        "success": "#1E7354"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "Arial" },
+      "chartPalette": ["#D61F2C", "#18222F", "#64748B", "#94A3B8", "#9B1B24", "#334155"]
+    },
+    "denza_executive_navy": {
+      "name": "腾势高雅深海蓝金 VI（Opt-In）",
+      "category": "07-brand-product-launch",
+      "mode": "light",
+      "brand_id": "denza",
+      "description": "高端新能源豪华商务调性：温润云白 + 腾势深海靛蓝 + 香槟金细节",
+      "colors": {
+        "bg": "#F5F7FA",
+        "surface": "#E9EEF5",
+        "primary": "#163366",
+        "accent": "#B89552",
+        "text": "#121C2D",
+        "muted": "#5A677C",
+        "line": "#CFD8E6",
+        "darkBg": "#0E2244",
+        "darkText": "#F5F7FA",
+        "danger": "#C53030",
+        "success": "#247A5C"
+      },
+      "fonts": { "display": "思源宋体", "body": "MiSans", "latin": "Oranienbaum" },
+      "chartPalette": ["#163366", "#B89552", "#3C6299", "#7F99BF", "#0E2244", "#D4B67B"]
+    }
+  }
+}

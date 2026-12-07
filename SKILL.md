@@ -1,0 +1,97 @@
+---
+name: byd-ppt-maker
+description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 64 张离线无字高定视觉库、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
+---
+
+# 比亚迪集团企业级 PPT 制作 Skill（`byd-ppt-maker`）
+
+## 配套能力与路径约定
+- **Skill 根目录（`SKILL_ROOT`）**：`d:\04_个人\海报制作skill\byd-ppt-maker`（部署后替换为桌面智能体实际安装目录）。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
+- **多模态视觉终检（`{{TOOL_VLM_INSPECT}}`）**：直接调用宿主内置多模态读图工具（如 `read_file` / 内部 `Qwen-VL`）审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
+- **可选实时生图（`{{TOOL_IMAGE_GENERATE}}`）**：默认 100% 优先从 `assets/curated_media/manifest.json`（**64 张离线无字精选图：28 张 `16:9` 左留白封面 + 16 张章节过渡纹理 + 20 张 `4:3` 内页实证配图**）匹配；仅当用户明确要求定制特定具象视觉时调用内部生图工具，失败或超时立即回退离线图库。
+
+---
+
+## 中台通用红线与大师级审美铁律（务必严格遵守）
+1. **严禁默认署名开发部门**：本 Skill 面向集团全事业部与子品牌通用，**严禁默认写死「大数据管理部」「AI研发中心」或硬编码「BYD」**；组织署名与品牌 Logo 严格按用户输入提取，未提及时保持中立留空。
+2. **严禁虚构事实与数据**：严禁脑补未提供的经营数据、客户案例、实验指标或日期；缺失关键信息时走**一次性追问门禁**或在草稿中显式标注 `[待补充]`。
+3. **反 AI 圆角卡片泛滥铁律（No Card Slop）**：除非用户明确要求，**严禁使用圆角矩形卡片、彩色侧边条卡片或呆板三等分/四等分模板堆砌内容**；必须使用 `0.5pt~1.5pt` 精密分割线、大留白、非对称 12 列瑞士栅格（`3:7` / `4:6` / `2:8`）与强字号字重梯度建立层级。
+4. **图表与表格去默认化**：图表一律去外框、弱网格、主题同系色赋色；表格一律采用极简三线表（无竖框、无重斑马纹）；**100% 导出原生可编辑 `.pptx`**（绝不把文字或图表拍扁成死图）。
+5. **Opt-In 7 大品牌官方 VI**：仅当用户明确提及集团或王朝、海洋、腾势、方程豹、仰望、弗迪并要求套用官方品牌视觉时，才启用 `brand_id` 与 `use_brand_logo: true`。
+
+---
+
+## 核心执行流程（严格遵循 5 步双闭环）
+
+### 第一步：意图判别、模糊需求追问门禁与会话路由
+首先检查当前会话目录 `workspace/<session_id>/deck.pptd` 是否已存在：
+- **分支 1：多轮局部微调**（已有 `deck.pptd` 且用户提出改字、改数据、删页、换主题/加品牌 Logo、回滚）→ 直接跳至 **第五步（单页秒级 Patch）**，严禁重写整套 PPT！
+- **分支 2：上传既有 `.pptx` 模板或旧 PPT 修改** → 调用 `python "<SKILL_ROOT>\scripts\byd_ppt.py" convert "<上传.pptx>" -o workspace/<session_id>/deck`，随后用 `screenshot` 生成 `contact_sheet.png` 读图理解原模板风格，再按需局部修改或续写新页并 `export`。
+- **分支 3：首次从零或基于文档制作 PPT**：
+  1. **模糊需求一次性追问门禁（关键防跑偏）**：
+     - 若用户输入**极度模糊**（如只说“帮我做个季度汇报 PPT”“做份项目立项 PPT”），缺乏核心事实、受众或文档材料，**严禁直接脑补编造整套内容**！
+     - 请**一次性**用极简清单追问 3~4 个最关键问题（绝不连环追问）：
+       1. **核心主题与核心结论/数据要点**（或直接贴入会议纪要/Word/飞书文档）；
+       2. **汇报对象与期望页数**（如向部门总监汇报约 8~10 页，或全员培训约 12~15 页）；
+       3. **视觉风格偏好**（可同时用 Markdown 图片语法 0 秒发送 `assets/themes/themes_picker.png` 供回复编号 `1~12`，以及是否需开启 BYD/子品牌官方 Logo）。
+     - 若用户已提供较完整文档、大纲或清晰要点，**不要阻塞出图**，直接识别 7 大场景之一进入下一步！
+  2. **命中场景指南（按需仅加载对应 1 份）**：
+     | 场景 ID | 典型触发需求 | 对应规范文档 |
+     | :--- | :--- | :--- |
+     | `01-management-report` | 周/月/季度汇报、OKR 述职、项目总结、经营复盘 | `references/scenarios/01-management-report.md` |
+     | `02-tech-engineering` | 系统架构评审、AI/数据平台方案、技术选型、安全评审 | `references/scenarios/02-tech-engineering.md` |
+     | `03-quality-8d-review` | 品质安全复盘、产线/线上故障复盘、8D 改善报告 | `references/scenarios/03-quality-8d-review.md` |
+     | `04-business-proposal` | 商业合作提案、产品企划、立项申请、大客户方案 | `references/scenarios/04-business-proposal.md` |
+     | `05-analysis-decision` | 竞品分析、市场洞察、经营测算、投资与采购决策 | `references/scenarios/05-analysis-decision.md` |
+     | `06-education-training` | 内部培训课件、制度宣贯、新人赋能、技术科普 | `references/scenarios/06-education-training.md` |
+     | `07-brand-product-launch` | 子品牌宣发、车型/技术发布会、大型活动路演 | `references/scenarios/07-brand-product-launch.md` |
+
+---
+
+### 第二步：按 `.pptd v2` 规范生成图纸（骨架宏 + 自由原子图元双轨）
+读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与命中的 1 份场景指南：
+1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
+2. **底图匹配**：读取 `assets/curated_media/manifest.json`，仅在**封面页（`covers_16x9`）**、**章节过渡页（`chapters_16x9`）**与**左图右文实证页（`insets_4x3`）**挂载契合的高清离线图；**正文数据/表格/架构页保持纯净纸感底色，严禁铺满花哨照片底图**。
+3. **双轨生成图纸**：
+   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 14 套去卡片化编辑级骨架宏 `macro` 与自定义 `elements`），执行：
+     ```powershell
+     python "<SKILL_ROOT>\scripts\byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
+     ```
+   - **高定自由路径（复杂定制页）**：直接并行写入 `deck.pptd` 与 `pages/*.page`（`[960, 540]` 画布，自由组合 `text / shape / line / image / icon / table / chart` 7 种原子元素）。
+
+---
+
+### 第三步：双层机器质量门校验（`byd_ppt.py check`，必跑）
+```powershell
+python "<SKILL_ROOT>\scripts\byd_ppt.py" check workspace/<session_id>/deck --level auto --json
+```
+- **Layer 1（静态规范门）**：校验 YAML 语法、必填字段、`$theme` 引用、画布越界、图表数据完整性、反 AI 卡片警告；`--level auto` 自动修复简单类型问题。
+- **Layer 2（本机 Edge 真实字形门）**：实测真实字体折行高度，精准报错 `TextOverflow`（超出的具体 px）、`TextOcclusion`（元素遮挡）、`SrcNotFound`（破图）与 **`ChineseOrphanWrap`（中文标题末行单字寡行）**。
+- 若存在任何 `Error` 或严重 `TextOverflow` / `ChineseOrphanWrap`，精准修改对应 `.page` 后重跑 `check` 直至收敛（通常 1~2 轮）。
+
+---
+
+### 第四步：镜像截图与多模态美学终检（`screenshot` + VLM 漏斗目检，`Max Retry <= 2`）
+```powershell
+python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
+```
+1. **全局漏斗目检**：先调用多模态读图读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
+2. **重点页放大精修**：仅对疑似有排版瑕疵的 1~2 页读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
+3. **导出 100% 原生可编辑 `.pptx` 并交付**：
+   ```powershell
+   python "<SKILL_ROOT>\scripts\byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
+   ```
+   交付时向用户提供：
+   - 原生可编辑 `.pptx` 绝对路径链接；
+   - 聊天框直接展示 `contact_sheet.png` 高清全览预览图；
+   - 一句极简引导：“如需修改某页文字/图表数据、增删页面、切换 12 套主题风格、套用品牌官方 Logo 或回滚版本，直接回复即可秒级重出。”
+
+---
+
+### 第五步：单页秒级无损微调（Patch Engine）
+收到修改指令时，严禁推翻重做，精准执行单页 Patch 后重导出 `.pptx`（`< 1.5s`）：
+- **改单页文案**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch text workspace/<session_id>/deck -p 3 --id action_title --text "新标题"`
+- **一键换主题 / 套用 7 大品牌官方 VI 与矢量 Logo**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch theme workspace/<session_id>/deck --theme editorial_ink_green --brand denza --brand-logo`
+- **删除指定页**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch delete workspace/<session_id>/deck -p 4`
+- **回滚历史版本**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch rollback workspace/<session_id>/deck --rev 1`
+- 随后仅对改动页跑 `check -p N` / `screenshot -p N` 并 `export` 更新 `.pptx`。

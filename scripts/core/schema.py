@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+PPTD v2 Schema Loader, Theme Token Resolver, Static Validator & Auto-Fixer.
+100% compatible with kimi-slides .pptd v2 YAML specification plus BYD editorial
+extensions (optional brand VI header/footer metadata & high-level macro support).
+"""
+from __future__ import annotations
+
+import copy
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+VALID_ELEMENT_TYPES = {"text", "shape", "line", "image", "icon", "table", "chart"}
+VALID_CHART_TYPES = {
+    "bar", "line", "area", "scatter", "bubble", "candlestick",
+    "pie", "radar", "waterfall", "heatmap", "treemap", "sunburst", "sankey",
+}
+EXCLUSIVE_CHART_TYPES = {"pie", "waterfall", "heatmap", "treemap", "sunburst", "sankey"}
+CARTESIAN_MIX_TYPES = {"bar", "line", "area", "scatter", "bubble"}
+VALID_H_ALIGN = {"left", "center", "right", "justify", "distributed"}
+VALID_V_ALIGN = {"top", "middle", "bottom"}
+
+HEX_RE = re.compile(r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+
+@dataclass
+class CheckIssue:
+    severity: str  # "Error" | "Warning"
+    issue_type: str
+    file: str
+    element_id: str = ""
+    detail: str = ""
+    fixed: bool = False
+
+    def format_line(self) -> str:
+        id_part = f' id="{self.element_id}"' if self.element_id else ""
+        return f"[fixed: {str(self.fixed).lower()}][{self.severity}:{self.issue_type}] {self.file}{id_part} {self.detail}"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fixed": self.fixed,
+            "severity": self.severity,
+            "type": self.issue_type,
+            "file": self.file,
+            "elementId": self.element_id,
+            "detail": self.detail,
+        }
+
+
+def find_pptd_entry(deck_dir: Path) -> Path | None:
+    if deck_dir.is_file() and deck_dir.suffix == ".pptd":
+        return deck_dir
+    if not deck_dir.is_dir():
+        return None
+    cands = sorted(deck_dir.glob("*.pptd"))
+    return cands[0] if cands else None
+
+
+def resolve_color(val: Any, theme_colors: dict[str, str], default: str = "#000000") -> str:
+    if not isinstance(val, str) or not val.strip():
+        return default
+    s = val.strip()
+    if s.startswith("$"):
+        key = s[1:]
+        return theme_colors.get(key, default)
+    return s
+
+
+def parse_hex_rgba(hex_str: str) -> tuple[int, int, int, float]:
+    s = (hex_str or "#000000").strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(c * 2 for c in s)
+    if len(s) == 6:
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), 1.0
+    if len(s) == 8:
+        return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), round(int(s[6:8], 16) / 255.0, 3)
+    return 0, 0, 0, 1.0
+
+
+def contrast_ratio(hex1: str, hex2: str) -> float:
+    def _lin(c: int) -> float:
+        x = c / 255.0
+        return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+
+    def _lum(h: str) -> float:
+        r, g, b, _ = parse_hex_rgba(h)
+        return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+    l1, l2 = _lum(hex1), _lum(hex2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def load_yaml_safe(path: Path) -> tuple[Any, str | None]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = yaml.safe_load(raw)
+        return data, None
+    except Exception as exc:
+        return None, str(exc)
+
+
+def dump_yaml_clean(data: Any) -> str:
+    return yaml.safe_dump(
+        data,
+        allow_unicode=True,
+        sort_keys=False,
+        width=120,
+        default_flow_style=False,
+    )
+
+
+def parse_page_spec(spec: str | None, total_pages: int) -> list[int]:
+    """Parse 1-based page spec like '3', '1,3,5', '2-6' into sorted 1-based indices."""
+    if not spec:
+        return list(range(1, total_pages + 1))
+    result: set[int] = set()
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a_s, b_s = part.split("-", 1)
+            a, b = int(a_s.strip()), int(b_s.strip())
+            for i in range(min(a, b), max(a, b) + 1):
+                if 1 <= i <= total_pages:
+                    result.add(i)
+        else:
+            idx = int(part)
+            if 1 <= idx <= total_pages:
+                result.add(idx)
+    return sorted(result)
+
+
+def _check_color_ref(
+    val: Any,
+    theme_colors: dict[str, str],
+    issues: list[CheckIssue],
+    file_rel: str,
+    el_id: str,
+    field_name: str,
+) -> None:
+    if not isinstance(val, str):
+        return
+    s = val.strip()
+    if s.startswith("$"):
+        if s[1:] not in theme_colors:
+            issues.append(CheckIssue(
+                "Error", "InvalidTheme", file_rel, el_id,
+                f"Theme color '{s}' in {field_name} not found in theme.colors"
+            ))
+    elif not HEX_RE.match(s):
+        issues.append(CheckIssue(
+            "Error", "InvalidType", file_rel, el_id,
+            f"Invalid color '{s}' in {field_name}; expected #RRGGBB, #RRGGBBAA, or $token"
+        ))
+
+
+def _auto_coerce_num(val: Any) -> tuple[float | None, bool]:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val), False
+    if isinstance(val, str):
+        try:
+            return float(val.strip()), True
+        except ValueError:
+            return None, False
+    return None, False
+
+
+def _validate_chart(
+    el: dict[str, Any],
+    theme_colors: dict[str, str],
+    issues: list[CheckIssue],
+    file_rel: str,
+) -> None:
+    el_id = str(el.get("elementId", ""))
+    data = el.get("data")
+    series = el.get("series")
+    if not isinstance(data, dict):
+        issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, "Chart missing 'data' object"))
+        return
+    cols = data.get("cols")
+    rows = data.get("rows")
+    if not isinstance(cols, list) or not cols:
+        issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, "Chart data.cols must be non-empty list"))
+        return
+    seen_cols: set[str] = set()
+    for c in cols:
+        if not isinstance(c, str) or not c.strip():
+            issues.append(CheckIssue("Error", "EmptyColumnError", file_rel, el_id, "Chart data.cols contains empty column name"))
+        elif c in seen_cols:
+            issues.append(CheckIssue("Error", "DuplicateColumnError", file_rel, el_id, f"Duplicate column '{c}'"))
+        seen_cols.add(str(c))
+    if not isinstance(rows, list):
+        issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, "Chart data.rows must be list"))
+        return
+    for r_idx, row in enumerate(rows):
+        if not isinstance(row, list) or len(row) != len(cols):
+            issues.append(CheckIssue(
+                "Error", "RowLengthError", file_rel, el_id,
+                f"data.rows[{r_idx}] length != cols length ({len(cols)})"
+            ))
+
+    if not isinstance(series, list) or not series:
+        issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, "Chart requires at least 1 series"))
+        return
+
+    types_seen: list[str] = []
+    stack_modes: dict[str, set[str]] = {}
+    col_index = {str(c): i for i, c in enumerate(cols)}
+
+    for s_idx, s in enumerate(series):
+        if not isinstance(s, dict):
+            issues.append(CheckIssue("Error", "InvalidType", file_rel, el_id, f"series[{s_idx}] must be dict"))
+            continue
+        stype = s.get("type")
+        if stype not in VALID_CHART_TYPES:
+            issues.append(CheckIssue("Error", "OutOfRange", file_rel, el_id, f"Unsupported chart series type '{stype}'"))
+            continue
+        types_seen.append(stype)
+        enc = s.get("encode") or {}
+        if not isinstance(enc, dict):
+            issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, f"series[{s_idx}] missing encode"))
+            continue
+        for ch, col_name in enc.items():
+            if col_name not in col_index:
+                issues.append(CheckIssue(
+                    "Error", "UnknownColumnError", file_rel, el_id,
+                    f"series[{s_idx}].encode.{ch} references unknown column '{col_name}'"
+                ))
+            elif ch in ("y", "value", "open", "high", "low", "close", "size", "flow"):
+                ci = col_index[col_name]
+                for r_idx, row in enumerate(rows):
+                    if isinstance(row, list) and ci < len(row) and row[ci] is not None:
+                        num, _ = _auto_coerce_num(row[ci])
+                        if num is None:
+                            issues.append(CheckIssue(
+                                "Error", "NonNumericValueError", file_rel, el_id,
+                                f"Column '{col_name}' row {r_idx} has non-numeric value '{row[ci]}'"
+                            ))
+        if s.get("stack"):
+            stack_modes.setdefault(stype, set()).add(str(s["stack"]))
+
+        # Sankey DAG cycle check
+        if stype == "sankey" and "source" in enc and "target" in enc:
+            si, ti = col_index.get(enc["source"]), col_index.get(enc["target"])
+            if si is not None and ti is not None:
+                adj: dict[str, list[str]] = {}
+                for row in rows:
+                    if isinstance(row, list) and max(si, ti) < len(row):
+                        adj.setdefault(str(row[si]), []).append(str(row[ti]))
+                state: dict[str, int] = {}
+
+                def _has_cycle(node: str) -> bool:
+                    state[node] = 1
+                    for nxt in adj.get(node, []):
+                        if state.get(nxt) == 1 or (state.get(nxt, 0) == 0 and _has_cycle(nxt)):
+                            return True
+                    state[node] = 2
+                    return False
+
+                for nd in list(adj.keys()):
+                    if state.get(nd, 0) == 0 and _has_cycle(nd):
+                        issues.append(CheckIssue("Error", "CyclicGraphError", file_rel, el_id, "Sankey graph contains a cycle"))
+                        break
+
+        # Waterfall total check
+        if stype == "waterfall" and "y" in enc and "isTotal" in enc:
+            yi = col_index.get(enc["y"])
+            ti = col_index.get(enc["isTotal"])
+            if yi is not None and ti is not None:
+                running = 0.0
+                first_total_seen = False
+                for r_idx, row in enumerate(rows):
+                    if not isinstance(row, list) or max(yi, ti) >= len(row):
+                        continue
+                    is_tot = row[ti]
+                    if is_tot is not None and not isinstance(is_tot, bool):
+                        issues.append(CheckIssue("Error", "InvalidValueError", file_rel, el_id, f"Waterfall isTotal row {r_idx} must be bool or null"))
+                        continue
+                    val, _ = _auto_coerce_num(row[yi])
+                    val = val or 0.0
+                    if is_tot:
+                        if not first_total_seen and r_idx == 0:
+                            running = val
+                            first_total_seen = True
+                        else:
+                            if abs(val - running) > 1e-3:
+                                issues.append(CheckIssue(
+                                    "Warning", "WaterfallTotalMismatchWarning", file_rel, el_id,
+                                    f"Row {r_idx} total={val} differs from cumulative sum={running:.2f}"
+                                ))
+                            running = val
+                            first_total_seen = True
+                    else:
+                        running += val
+
+    # Series type mixing rules
+    tset = set(types_seen)
+    for ex in EXCLUSIVE_CHART_TYPES:
+        if ex in tset and len(series) > 1:
+            issues.append(CheckIssue("Error", "SeriesMixError", file_rel, el_id, f"Chart type '{ex}' must be sole series"))
+    if "radar" in tset and len(tset) > 1:
+        issues.append(CheckIssue("Error", "SeriesMixError", file_rel, el_id, "Radar series cannot mix with other chart types"))
+    for stype, modes in stack_modes.items():
+        if len(modes) > 1:
+            issues.append(CheckIssue("Error", "StackModeMismatchError", file_rel, el_id, f"Mixed stack modes {modes} for '{stype}'"))
+
+
+def validate_deck_static(
+    deck_dir: Path,
+    page_spec: str | None = None,
+    auto_fix: bool = False,
+) -> tuple[dict[str, Any] | None, list[tuple[int, str, dict[str, Any]]], list[CheckIssue]]:
+    """
+    Validate .pptd main entry + selected .page files statically.
+    Returns (pptd_data, [(page_num, rel_path, page_data), ...], issues).
+    """
+    issues: list[CheckIssue] = []
+    entry = find_pptd_entry(deck_dir)
+    if entry is None:
+        issues.append(CheckIssue("Error", "FileReadError", str(deck_dir), "", "No .pptd entry file found"))
+        return None, [], issues
+
+    root = entry.parent
+    pptd_data, err = load_yaml_safe(entry)
+    if err or not isinstance(pptd_data, dict):
+        issues.append(CheckIssue("Error", "YamlParseError", entry.name, "", err or "Root must be YAML mapping"))
+        return None, [], issues
+
+    # Validate required .pptd fields
+    size = pptd_data.get("size")
+    if not isinstance(size, list) or len(size) != 2:
+        issues.append(CheckIssue("Error", "MissingField", entry.name, "", "Missing or invalid 'size: [w, h]'"))
+        w_canvas, h_canvas = 960.0, 540.0
+    else:
+        w_c, _ = _auto_coerce_num(size[0])
+        h_c, _ = _auto_coerce_num(size[1])
+        if not w_c or not h_c or w_c <= 0 or h_c <= 0:
+            issues.append(CheckIssue("Error", "OutOfRange", entry.name, "", f"Invalid page size {size}"))
+            w_canvas, h_canvas = 960.0, 540.0
+        else:
+            w_canvas, h_canvas = w_c, h_c
+
+    pages_list = pptd_data.get("pages")
+    if not isinstance(pages_list, list) or not pages_list:
+        issues.append(CheckIssue("Error", "MissingField", entry.name, "", "Missing non-empty 'pages' list"))
+        return pptd_data, [], issues
+
+    theme = pptd_data.get("theme") or {}
+    theme_colors: dict[str, str] = dict(theme.get("colors") or {})
+    theme_text_styles: dict[str, Any] = dict(theme.get("textStyles") or {})
+    theme_table_styles: dict[str, Any] = dict(theme.get("tableStyles") or {})
+
+    selected_nums = parse_page_spec(page_spec, len(pages_list))
+    loaded_pages: list[tuple[int, str, dict[str, Any]]] = []
+
+    for pnum in selected_nums:
+        rel = str(pages_list[pnum - 1])
+        ppath = (root / rel).resolve()
+        if not ppath.exists():
+            issues.append(CheckIssue("Error", "PageNotFound", entry.name, "", f"Page file '{rel}' does not exist"))
+            continue
+        pdata, perr = load_yaml_safe(ppath)
+        if perr or not isinstance(pdata, dict):
+            issues.append(CheckIssue("Error", "YamlParseError", rel, "", perr or "Page root must be YAML mapping"))
+            continue
+
+        page_dirty = False
+        bg = pdata.get("background")
+        if isinstance(bg, dict):
+            if bg.get("type") == "solid" and "color" in bg:
+                _check_color_ref(bg["color"], theme_colors, issues, rel, "background", "background.color")
+            elif bg.get("type") == "image" and "src" in bg:
+                src = str(bg["src"])
+                if not src.startswith(("http://", "https://")) and not (root / src).exists():
+                    issues.append(CheckIssue("Error", "SrcNotFound", rel, "background", f"Background image '{src}' not found"))
+
+        elements = pdata.get("elements")
+        if not isinstance(elements, list):
+            issues.append(CheckIssue("Error", "MissingField", rel, "", "Page missing 'elements' list"))
+            loaded_pages.append((pnum, rel, pdata))
+            continue
+
+        seen_ids: set[str] = set()
+        card_shapes = 0
+
+        for idx, el in enumerate(elements):
+            if not isinstance(el, dict):
+                issues.append(CheckIssue("Error", "InvalidType", rel, f"elements[{idx}]", "Element must be YAML mapping"))
+                continue
+            el_id = str(el.get("elementId") or f"el_{idx}")
+            if not el.get("elementId"):
+                if auto_fix:
+                    el["elementId"] = el_id
+                    page_dirty = True
+                    issues.append(CheckIssue("Warning", "MissingField", rel, el_id, "Auto-assigned elementId", fixed=True))
+                else:
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Missing elementId"))
+            elif el_id in seen_ids:
+                issues.append(CheckIssue("Error", "DuplicateId", rel, el_id, f"Duplicate elementId '{el_id}'"))
+            seen_ids.add(el_id)
+
+            etype = el.get("elementType")
+            if etype not in VALID_ELEMENT_TYPES:
+                issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"Unknown elementType '{etype}'"))
+                continue
+
+            bounds = el.get("bounds")
+            if not isinstance(bounds, list) or len(bounds) != 4:
+                issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"Expected 4 numbers for bounds, got {bounds}"))
+                continue
+            coerced = []
+            bounds_ok = True
+            for bi, bv in enumerate(bounds):
+                num, was_str = _auto_coerce_num(bv)
+                if num is None:
+                    issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"bounds[{bi}] is not numeric: {bv}"))
+                    bounds_ok = False
+                    break
+                if was_str and auto_fix:
+                    bounds[bi] = num
+                    page_dirty = True
+                coerced.append(num)
+            if not bounds_ok:
+                continue
+            bx, by, bw, bh = coerced
+            if bw <= 0 or bh <= 0:
+                issues.append(CheckIssue("Error", "OutOfRange", rel, el_id, f"Non-positive bounds width/height: {bounds}"))
+            # Allow deliberate full-bleed on background images/shapes; warn on text/table/chart outside canvas
+            if etype in ("text", "table", "chart") and (bx < -4 or by < -4 or bx + bw > w_canvas + 4 or by + bh > h_canvas + 4):
+                issues.append(CheckIssue(
+                    "Error", "BoundsOutside", rel, el_id,
+                    f"Element bounds {bounds} exceed canvas [{w_canvas}, {h_canvas}]"
+                ))
+
+            # Element-specific checks
+            if etype == "text":
+                content = el.get("content")
+                if not isinstance(content, dict) or "text" not in content:
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Text element missing content.text"))
+                else:
+                    st_ref = content.get("style")
+                    if isinstance(st_ref, str) and st_ref.startswith("$") and st_ref[1:] not in theme_text_styles:
+                        issues.append(CheckIssue("Error", "InvalidTheme", rel, el_id, f"Text style '{st_ref}' not in theme.textStyles"))
+                    if "color" in content:
+                        _check_color_ref(content["color"], theme_colors, issues, rel, el_id, "content.color")
+                    fs = content.get("fontSize")
+                    if fs is not None:
+                        fs_n, was_str = _auto_coerce_num(fs)
+                        if fs_n is None or fs_n <= 0:
+                            issues.append(CheckIssue("Error", "OutOfRange", rel, el_id, f"Invalid fontSize {fs}"))
+                        elif was_str and auto_fix:
+                            content["fontSize"] = fs_n
+                            page_dirty = True
+                    al = content.get("align")
+                    if al is not None:
+                        if not isinstance(al, list) or len(al) != 2 or al[0] not in VALID_H_ALIGN or al[1] not in VALID_V_ALIGN:
+                            issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"Invalid align {al}"))
+
+            elif etype == "shape":
+                sname = el.get("shapeName")
+                if not sname:
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Shape missing shapeName"))
+                if sname == "custom" and (not el.get("viewBox") or not el.get("path")):
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Custom shape requires viewBox and path"))
+                fill = el.get("fill")
+                if isinstance(fill, dict) and fill.get("type") == "solid":
+                    _check_color_ref(fill.get("color"), theme_colors, issues, rel, el_id, "fill.color")
+                if sname == "roundRect" and bw >= 140 and bh >= 90 and bw < w_canvas * 0.7:
+                    card_shapes += 1
+
+            elif etype == "image":
+                src = str(el.get("src") or "")
+                if not src:
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Image missing src"))
+                elif src.startswith(("http://", "https://")):
+                    issues.append(CheckIssue("Error", "ExternalUrlBlocked", rel, el_id, f"Intranet mode forbids external URL '{src}'"))
+                elif not (root / src).exists():
+                    issues.append(CheckIssue("Error", "SrcNotFound", rel, el_id, f"Image src '{src}' not found"))
+
+            elif etype == "table":
+                cw = el.get("columnWidths")
+                rh = el.get("rowHeights")
+                rows_t = el.get("rows")
+                if not isinstance(cw, list) or not isinstance(rh, list) or not isinstance(rows_t, list):
+                    issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Table requires columnWidths, rowHeights, rows"))
+                else:
+                    if abs(sum(float(x) for x in cw) - 1.0) > 0.03:
+                        issues.append(CheckIssue("Warning", "OutOfRange", rel, el_id, f"columnWidths sum={sum(cw):.3f} != 1.0"))
+                    if abs(sum(float(x) for x in rh) - 1.0) > 0.03:
+                        issues.append(CheckIssue("Warning", "OutOfRange", rel, el_id, f"rowHeights sum={sum(rh):.3f} != 1.0"))
+                tst = el.get("style")
+                if isinstance(tst, str) and tst.startswith("$") and tst[1:] not in theme_table_styles:
+                    issues.append(CheckIssue("Error", "InvalidTheme", rel, el_id, f"Table style '{tst}' not in theme.tableStyles"))
+
+            elif etype == "chart":
+                _validate_chart(el, theme_colors, issues, rel)
+
+        # Anti-AI-Card-Slop editorial warning
+        if card_shapes >= 4:
+            issues.append(CheckIssue(
+                "Warning", "AiCardPatternWarning", rel, "",
+                f"Detected {card_shapes} large roundRect cards; prefer hairlines, whitespace & asymmetric grids"
+            ))
+
+        if page_dirty and auto_fix:
+            ppath.write_text(dump_yaml_clean(pdata), encoding="utf-8")
+
+        loaded_pages.append((pnum, rel, pdata))
+
+    return pptd_data, loaded_pages, issues

@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+100% Native Editable OOXML (.pptx) Exporter for byd-ppt-maker.
+Bridges the gap in kimi-slides CLI by compiling .pptd v2 directories into clean,
+WPS & MS PowerPoint native editable .pptx deliverables with zero flattened text
+or distorted images.
+"""
+from __future__ import annotations
+
+import io
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+from lxml import etree
+from PIL import Image, ImageDraw
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Pt
+
+from ..shared.browser_engine import find_local_browser
+from ..shared.icons import get_icon_svg
+from .chart_builder import export_chart_to_slide
+from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
+from .shape_ooxml import (
+    apply_border_ooxml,
+    apply_cell_borders_ooxml,
+    apply_fill_ooxml,
+    apply_shadow_ooxml,
+    pt_to_emu,
+    set_custom_svg_geometry,
+    set_preset_geometry,
+)
+
+H_ALIGN_MAP = {
+    "left": PP_ALIGN.LEFT,
+    "center": PP_ALIGN.CENTER,
+    "right": PP_ALIGN.RIGHT,
+    "justify": PP_ALIGN.JUSTIFY,
+    "distributed": PP_ALIGN.DISTRIBUTE,
+}
+V_ALIGN_MAP = {
+    "top": MSO_ANCHOR.TOP,
+    "middle": MSO_ANCHOR.MIDDLE,
+    "bottom": MSO_ANCHOR.BOTTOM,
+}
+
+
+def _rgb(hex_str: str, tc: dict[str, str], default: str = "#000000") -> RGBColor:
+    r, g, b, _ = parse_hex_rgba(resolve_color(hex_str, tc, default))
+    return RGBColor(r, g, b)
+
+
+def _split_font_family(ff: Any, safe_office_fonts: bool = True) -> tuple[str, str]:
+    """Return (latin_font, east_asian_font)."""
+    if isinstance(ff, dict):
+        lat = str(ff.get("latin") or "Arial")
+        ea = str(ff.get("ea") or "微软雅黑")
+    elif isinstance(ff, str) and ff.strip():
+        lat = ff.strip()
+        ea = ff.strip()
+    else:
+        lat, ea = "Arial", "微软雅黑"
+    if safe_office_fonts:
+        # Map bundled web/display fonts to clean system equivalents if not embedding
+        if ea in ("MiSans", "Noto Sans SC", "思源黑体"):
+            ea = "微软雅黑"
+        if lat in ("Liter", "QuattrocentoSans", "MiSans"):
+            lat = "Arial"
+    return lat, ea
+
+
+def _set_run_fonts(run, latin_font: str, ea_font: str, letter_spacing_pt: float = 0.0) -> None:
+    run.font.name = latin_font
+    rPr = run._r.get_or_add_rPr()
+    for old in rPr.findall(qn("a:ea")):
+        rPr.remove(old)
+    etree.SubElement(rPr, qn("a:ea"), typeface=ea_font)
+    for old in rPr.findall(qn("a:latin")):
+        rPr.remove(old)
+    etree.SubElement(rPr, qn("a:latin"), typeface=latin_font)
+    if letter_spacing_pt:
+        rPr.set("spc", str(int(round(letter_spacing_pt * 100))))
+
+
+class _RichTextParser(HTMLParser):
+    """Parse PPTD rich text HTML subset into structured paragraphs and styled runs."""
+    def __init__(self, theme_colors: dict[str, str]):
+        super().__init__()
+        self.tc = theme_colors
+        self.paragraphs: list[dict[str, Any]] = []
+        self._cur_p: dict[str, Any] | None = None
+        self._style_stack: list[dict[str, Any]] = []
+        self._list_stack: list[str] = []
+
+    def _ensure_p(self, p_style: dict[str, Any] | None = None, is_li: bool = False) -> None:
+        if self._cur_p is None:
+            self._cur_p = {
+                "runs": [],
+                "align": (p_style or {}).get("text-align"),
+                "line_height": (p_style or {}).get("line-height"),
+                "margin_top": (p_style or {}).get("margin-top"),
+                "bullet": self._list_stack[-1] if is_li and self._list_stack else None,
+            }
+            self.paragraphs.append(self._cur_p)
+
+    @staticmethod
+    def _parse_style_attr(s: str) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for part in (s or "").split(";"):
+            if ":" in part:
+                k, v = part.split(":", 1)
+                out[k.strip().lower()] = v.strip()
+        return out
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        ad = {k.lower(): (v or "") for k, v in attrs}
+        st = self._parse_style_attr(ad.get("style", ""))
+        if t in ("ul", "ol"):
+            self._list_stack.append(t)
+        elif t in ("p", "li"):
+            self._cur_p = None
+            self._ensure_p(st, is_li=(t == "li"))
+        elif t == "br":
+            self._ensure_p()
+            self._cur_p["runs"].append({"text": "\n", "style": self._merged_style()})
+        else:
+            frame: dict[str, Any] = {}
+            if t in ("strong", "b"):
+                frame["bold"] = True
+            elif t in ("em", "i"):
+                frame["italic"] = True
+            elif t == "u":
+                frame["underline"] = True
+            elif t == "a":
+                frame["href"] = ad.get("href", "")
+            elif t == "sup":
+                frame["baseline"] = "30000"
+            elif t == "sub":
+                frame["baseline"] = "-25000"
+            if "color" in st:
+                frame["color"] = st["color"]
+            if "font-size" in st:
+                m = re.match(r"(\d+(?:\.\d+)?)", st["font-size"])
+                if m:
+                    frame["fontSize"] = float(m.group(1))
+            self._style_stack.append(frame)
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("ul", "ol") and self._list_stack:
+            self._list_stack.pop()
+        elif t in ("p", "li"):
+            self._cur_p = None
+        elif t not in ("br",) and self._style_stack:
+            self._style_stack.pop()
+
+    def handle_data(self, data: str) -> None:
+        if not data:
+            return
+        if self._cur_p is None and not data.strip():
+            return
+        self._ensure_p()
+        self._cur_p["runs"].append({"text": data, "style": self._merged_style()})
+
+    def _merged_style(self) -> dict[str, Any]:
+        m: dict[str, Any] = {}
+        for f in self._style_stack:
+            m.update(f)
+        return m
+
+
+def _write_rich_text_frame(
+    tf,
+    raw_text: str,
+    base_style: dict[str, Any],
+    align: list[str],
+    wrap: bool,
+    theme_colors: dict[str, str],
+    safe_office_fonts: bool = True,
+) -> None:
+    tf.word_wrap = bool(wrap)
+    tf.auto_size = MSO_AUTO_SIZE.NONE
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = V_ALIGN_MAP.get(align[1], MSO_ANCHOR.TOP)
+
+    s = str(raw_text or "")
+    if not re.search(r"<(p|ul|ol|span|strong|em|u|a|sup|sub|br)\b", s, re.IGNORECASE):
+        lines = s.split("\n")
+        parsed_paras = [{"runs": [{"text": ln, "style": {}}], "align": None, "line_height": None, "bullet": None} for ln in lines]
+    else:
+        parser = _RichTextParser(theme_colors)
+        parser.feed(s)
+        parsed_paras = parser.paragraphs or [{"runs": [{"text": "", "style": {}}], "align": None, "line_height": None, "bullet": None}]
+
+    lat_font, ea_font = _split_font_family(base_style.get("fontFamily"), safe_office_fonts=safe_office_fonts)
+    base_fs = float(base_style.get("fontSize", 14))
+    base_col = base_style.get("color", "#000000")
+    base_bold = bool(base_style.get("bold", False))
+    base_italic = bool(base_style.get("italic", False))
+    base_lh = base_style.get("lineHeight", 1.35)
+    base_ls = float(base_style.get("letterSpacing", 0))
+
+    for pi, pinfo in enumerate(parsed_paras):
+        p = tf.paragraphs[0] if pi == 0 else tf.add_paragraph()
+        al_key = pinfo.get("align") or align[0]
+        p.alignment = H_ALIGN_MAP.get(al_key, PP_ALIGN.LEFT)
+        if base_lh:
+            p.line_spacing = float(base_lh)
+        if pi > 0:
+            p.space_before = Pt(3)
+
+        prefix = "•  " if pinfo.get("bullet") == "ul" else (f"{pi+1}.  " if pinfo.get("bullet") == "ol" else "")
+        runs = pinfo["runs"] or [{"text": "", "style": {}}]
+        for ri, rinfo in enumerate(runs):
+            run = p.add_run()
+            run.text = (prefix if ri == 0 else "") + rinfo["text"]
+            rst = rinfo["style"]
+            run.font.size = Pt(float(rst.get("fontSize", base_fs)))
+            run.font.bold = bool(rst.get("bold", base_bold))
+            run.font.italic = bool(rst.get("italic", base_italic))
+            if rst.get("underline"):
+                run.font.underline = True
+            run.font.color.rgb = _rgb(rst.get("color", base_col), theme_colors)
+            _set_run_fonts(run, lat_font, ea_font, letter_spacing_pt=base_ls)
+            if rst.get("href"):
+                run.hyperlink.address = rst["href"]
+            if rst.get("baseline"):
+                run._r.get_or_add_rPr().set("baseline", rst["baseline"])
+
+
+def _prepare_image_bytes(
+    src_path: Path,
+    target_w_pt: float,
+    target_h_pt: float,
+    fit_mode: str = "cover",
+    crop_cfg: dict[str, float] | None = None,
+    crop_shape: dict[str, Any] | None = None,
+    scale: int = 2,
+) -> io.BytesIO:
+    """
+    Pre-process raster/SVG images with Pillow so cover/contain/crop/roundRect
+    render with 100% pixel-perfect proportions in both WPS & MS PowerPoint.
+    """
+    tw = max(8, int(round(target_w_pt * scale)))
+    th = max(8, int(round(target_h_pt * scale)))
+
+    if src_path.suffix.lower() == ".svg":
+        # Rasterize SVG cleanly via headless Edge or Pillow fallback
+        buf = _rasterize_svg_file(src_path, tw, th)
+        return buf
+
+    with Image.open(src_path) as im:
+        im = im.convert("RGBA")
+        iw, ih = im.size
+
+        # Optional proportional crop
+        if isinstance(crop_cfg, dict):
+            l = max(0.0, float(crop_cfg.get("left", 0))) * iw
+            t = max(0.0, float(crop_cfg.get("top", 0))) * ih
+            r = iw * (1.0 - max(0.0, float(crop_cfg.get("right", 0))))
+            b = ih * (1.0 - max(0.0, float(crop_cfg.get("bottom", 0))))
+            if r > l + 2 and b > t + 2:
+                im = im.crop((int(l), int(t), int(r), int(b)))
+                iw, ih = im.size
+
+        if fit_mode == "cover":
+            src_ratio = iw / max(1, ih)
+            dst_ratio = tw / max(1, th)
+            if src_ratio > dst_ratio:
+                new_w = int(round(ih * dst_ratio))
+                left = (iw - new_w) // 2
+                im = im.crop((left, 0, left + new_w, ih))
+            else:
+                new_h = int(round(iw / dst_ratio))
+                top = (ih - new_h) // 2
+                im = im.crop((0, top, iw, top + new_h))
+            im = im.resize((tw, th), Image.Resampling.LANCZOS)
+        elif fit_mode == "contain":
+            im.thumbnail((tw, th), Image.Resampling.LANCZOS)
+            bg = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+            bg.paste(im, ((tw - im.size[0]) // 2, (th - im.size[1]) // 2), im)
+            im = bg
+        else:
+            im = im.resize((tw, th), Image.Resampling.LANCZOS)
+
+        # Optional cropShape alpha mask
+        if isinstance(crop_shape, dict):
+            sname = crop_shape.get("shapeName")
+            if sname in ("roundRect", "ellipse"):
+                mask = Image.new("L", (tw, th), 0)
+                draw = ImageDraw.Draw(mask)
+                if sname == "ellipse":
+                    draw.ellipse([0, 0, tw - 1, th - 1], fill=255)
+                else:
+                    adj = (crop_shape.get("adjustments") or [15000])[0]
+                    rad = int(min(tw, th) * float(adj) / 100000.0)
+                    draw.rounded_rectangle([0, 0, tw - 1, th - 1], radius=rad, fill=255)
+                im.putalpha(mask)
+
+        out = io.BytesIO()
+        if im.mode == "RGBA" and im.getextrema()[3][0] < 255:
+            im.save(out, format="PNG")
+        else:
+            im.convert("RGB").save(out, format="JPEG", quality=92)
+        out.seek(0)
+        return out
+
+
+def _rasterize_svg_str(svg_str: str, w: int, h: int) -> io.BytesIO:
+    """Rasterize an SVG string to crisp transparent PNG using local headless Edge."""
+    from playwright.sync_api import sync_playwright
+
+    exe = find_local_browser()
+    html_s = (
+        f'<!DOCTYPE html><html><body style="margin:0;padding:0;width:{w}px;height:{h}px;'
+        f'background:transparent;display:flex;align-items:center;justify-content:center;">'
+        f'<div style="width:{w}px;height:{h}px;display:flex;align-items:center;justify-content:center;">{svg_str}</div>'
+        f'</body></html>'
+    )
+    with sync_playwright() as pw:
+        launch_args = {"headless": True}
+        if exe:
+            launch_args["executable_path"] = exe
+        b = pw.chromium.launch(**launch_args)
+        ctx = b.new_context(viewport={"width": max(8, w), "height": max(8, h)})
+        p = ctx.new_page()
+        p.set_content(html_s)
+        png_bytes = p.screenshot(omit_background=True)
+        b.close()
+    return io.BytesIO(png_bytes)
+
+
+def _rasterize_svg_file(svg_path: Path, w: int, h: int) -> io.BytesIO:
+    raw = svg_path.read_text(encoding="utf-8", errors="ignore")
+    # Ensure svg scales cleanly inside box
+    raw = re.sub(r"<svg\b", f'<svg style="max-width:{w}px;max-height:{h}px;width:100%;height:100%;object-fit:contain;"', raw, count=1)
+    return _rasterize_svg_str(raw, w, h)
+
+
+def export_pptd_to_pptx(
+    deck_dir: Path,
+    out_pptx: Path,
+    safe_office_fonts: bool = True,
+) -> Path:
+    """Compile a validated .pptd v2 directory into a 100% native editable .pptx file."""
+    pptd, loaded_pages, issues = validate_deck_static(deck_dir)
+    if pptd is None:
+        raise RuntimeError(f"Failed to load .pptd from {deck_dir}")
+    entry = find_pptd_entry(deck_dir)
+    deck_root = entry.parent if entry else deck_dir
+
+    w_pt, h_pt = [float(x) for x in (pptd.get("size") or [960, 540])]
+    theme = pptd.get("theme") or {}
+    tc = theme.get("colors") or {}
+    tstyles = theme.get("textStyles") or {}
+    tab_styles = theme.get("tableStyles") or {}
+
+    prs = Presentation()
+    prs.slide_width = Pt(w_pt)
+    prs.slide_height = Pt(h_pt)
+    blank_layout = prs.slide_layouts[6]
+
+    for _pnum, _rel, pdata in loaded_pages:
+        slide = prs.slides.add_slide(blank_layout)
+
+        # Slide background
+        bg = pdata.get("background") or {"type": "solid", "color": "#FFFFFF"}
+        bg_type = bg.get("type", "solid")
+        if bg_type == "solid":
+            fill = slide.background.fill
+            fill.solid()
+            fill.fore_color.rgb = _rgb(bg.get("color", "#FFFFFF"), tc, "#FFFFFF")
+        elif bg_type == "image" and bg.get("src"):
+            img_p = (deck_root / str(bg["src"])).resolve()
+            if img_p.exists():
+                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode="cover", scale=2)
+                slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
+
+        # Speaker notes
+        if pdata.get("notes"):
+            slide.notes_slide.notes_text_frame.text = str(pdata["notes"])
+
+        # Elements in z-order
+        for el in pdata.get("elements") or []:
+            et = el.get("elementType")
+            bx, by, bw, bh = [float(v) for v in el["bounds"]]
+
+            if et == "text":
+                content = el.get("content") or {}
+                base: dict[str, Any] = {}
+                st_ref = content.get("style")
+                if isinstance(st_ref, str) and st_ref.startswith("$"):
+                    base.update(tstyles.get(st_ref[1:], {}))
+                for k in ("color", "fontSize", "fontFamily", "bold", "italic", "lineHeight", "letterSpacing"):
+                    if k in content and content[k] is not None:
+                        base[k] = content[k]
+                tb = slide.shapes.add_textbox(Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                if el.get("rotation"):
+                    tb.rotation = float(el["rotation"])
+                _write_rich_text_frame(
+                    tb.text_frame,
+                    content.get("text", ""),
+                    base,
+                    content.get("align") or ["left", "top"],
+                    content.get("wrap", True),
+                    tc,
+                    safe_office_fonts=safe_office_fonts,
+                )
+
+            elif et == "shape":
+                shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                spPr = shp._element.spPr
+                sname = str(el.get("shapeName", "rect"))
+                if sname == "custom" and el.get("path"):
+                    set_custom_svg_geometry(spPr, el.get("viewBox") or [bw, bh], str(el["path"]))
+                else:
+                    set_preset_geometry(spPr, sname, el.get("adjustments"))
+                apply_fill_ooxml(spPr, el.get("fill"), tc)
+                apply_border_ooxml(spPr, el.get("border"), tc)
+                apply_shadow_ooxml(spPr, el.get("shadow"), tc)
+                if el.get("rotation"):
+                    shp.rotation = float(el["rotation"])
+
+            elif et == "line":
+                vw, vh = el.get("viewBox") or [max(1.0, bw), max(1.0, bh)]
+                pts_raw = str(el.get("points") or f"0,0 {vw},{vh}").strip().split()
+                coords = []
+                for p_s in pts_raw:
+                    if "," in p_s:
+                        xs, ys = p_s.split(",", 1)
+                        coords.append((float(xs), float(ys)))
+                if len(coords) < 2:
+                    coords = [(0.0, 0.0), (float(vw), float(vh))]
+                sx = (bw / vw) if vw else 1.0
+                sy = (bh / vh) if vh else 1.0
+                x1, y1 = bx + coords[0][0] * sx, by + coords[0][1] * sy
+                x2, y2 = bx + coords[-1][0] * sx, by + coords[-1][1] * sy
+                conn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
+                apply_border_ooxml(conn._element.spPr, el.get("border") or {"width": 1, "color": "$line"}, tc, arrow=el.get("arrow"))
+
+            elif et == "image":
+                src = str(el.get("src") or "")
+                img_p = (deck_root / src).resolve()
+                if img_p.exists():
+                    fit_mode = (el.get("fit") or {}).get("mode", "cover")
+                    stream = _prepare_image_bytes(
+                        img_p, bw, bh, fit_mode=fit_mode, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2
+                    )
+                    pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                    if el.get("rotation"):
+                        pic.rotation = float(el["rotation"])
+
+            elif et == "icon":
+                fill_col = resolve_color((el.get("fill") or {}).get("color", "$primary"), tc, "#111827")
+                sz_px = max(24, int(round(min(bw, bh) * 3)))
+                svg_s = get_icon_svg(str(el.get("iconName", "fas:circle-check")), color=fill_col, size=sz_px)
+                stream = _rasterize_svg_str(svg_s, sz_px, sz_px)
+                slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+
+            elif et == "table":
+                rows_data = list(el.get("rows") or [])
+                if not rows_data:
+                    continue
+                cwidths = list(el.get("columnWidths") or [])
+                rheights = list(el.get("rowHeights") or [])
+                nrows = len(rows_data)
+                ncols = len(cwidths) or max(len(r) for r in rows_data)
+                t_shape = slide.shapes.add_table(nrows, ncols, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                table = t_shape.table
+                # Strip PowerPoint default banded table style so our editorial three-line borders shine
+                tblPr = table._tbl.tblPr
+                for attr in ("bandRow", "firstRow", "bandCol", "firstCol"):
+                    tblPr.set(attr, "0")
+                for st_id in tblPr.findall(qn("a:tableStyleId")):
+                    tblPr.remove(st_id)
+
+                for ci in range(ncols):
+                    frac = cwidths[ci] if ci < len(cwidths) else (1.0 / ncols)
+                    table.columns[ci].width = Pt(bw * frac)
+                for ri in range(nrows):
+                    frac = rheights[ri] if ri < len(rheights) else (1.0 / nrows)
+                    table.rows[ri].height = Pt(bh * frac)
+
+                tstyle_cfg: dict[str, Any] = {}
+                st = el.get("style")
+                if isinstance(st, str) and st.startswith("$"):
+                    tstyle_cfg = tab_styles.get(st[1:], {})
+                elif isinstance(st, dict):
+                    tstyle_cfg = st
+
+                occupied: set[tuple[int, int]] = set()
+                for ri, row in enumerate(rows_data):
+                    ci = 0
+                    for cell_spec in row:
+                        while (ri, ci) in occupied and ci < ncols:
+                            ci += 1
+                        if ci >= ncols:
+                            break
+                        if not isinstance(cell_spec, dict):
+                            cell_spec = {"text": str(cell_spec)}
+                        rspan = int(cell_spec.get("rowSpan", 1))
+                        cspan = int(cell_spec.get("colSpan", 1))
+                        cell = table.cell(ri, ci)
+                        if rspan > 1 or cspan > 1:
+                            end_r = min(nrows - 1, ri + rspan - 1)
+                            end_c = min(ncols - 1, ci + cspan - 1)
+                            cell.merge(table.cell(end_r, end_c))
+                            for rr in range(ri, end_r + 1):
+                                for cc in range(ci, end_c + 1):
+                                    occupied.add((rr, cc))
+                        else:
+                            occupied.add((ri, ci))
+
+                        merged: dict[str, Any] = {}
+                        merged.update(tstyle_cfg.get("cellStyle") or {})
+                        body_st = tstyle_cfg.get("bodyStyles") or []
+                        if body_st and 0 < ri < nrows - 1:
+                            merged.update(body_st[(ri - 1) % len(body_st)])
+                        if ri == 0 and tstyle_cfg.get("firstRowStyle"):
+                            merged.update(tstyle_cfg["firstRowStyle"])
+                        if ri == nrows - 1 and nrows > 1 and tstyle_cfg.get("lastRowStyle"):
+                            merged.update(tstyle_cfg["lastRowStyle"])
+                        for k, v in cell_spec.items():
+                            if k not in ("text", "rowSpan", "colSpan", "textStyle") and v is not None:
+                                merged[k] = v
+
+                        if merged.get("fill") and isinstance(merged["fill"], dict) and merged["fill"].get("type") == "solid":
+                            cell.fill.solid()
+                            cell.fill.fore_color.rgb = _rgb(merged["fill"].get("color", "#FFFFFF"), tc)
+                        else:
+                            cell.fill.background()
+
+                        cell.margin_left = Pt(6)
+                        cell.margin_right = Pt(6)
+                        cell.margin_top = Pt(4)
+                        cell.margin_bottom = Pt(4)
+                        apply_cell_borders_ooxml(cell._tc, merged.get("border"), tc)
+                        _write_rich_text_frame(
+                            cell.text_frame,
+                            cell_spec.get("text", ""),
+                            merged,
+                            merged.get("align") or ["left", "middle"],
+                            True,
+                            tc,
+                            safe_office_fonts=safe_office_fonts,
+                        )
+                        # Re-apply cell padding after _write_rich_text_frame zeros margins
+                        cell.text_frame.margin_left = Pt(6)
+                        cell.text_frame.margin_right = Pt(6)
+                        cell.text_frame.margin_top = Pt(3)
+                        cell.text_frame.margin_bottom = Pt(3)
+                        ci += 1
+
+            elif et == "chart":
+                export_chart_to_slide(slide, el, theme)
+
+    out_pptx.parent.mkdir(parents=True, exist_ok=True)
+    prs.save(str(out_pptx))
+    return out_pptx

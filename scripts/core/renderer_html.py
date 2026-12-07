@@ -1,0 +1,723 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+1:1 [960x540] Absolute-Position Offline HTML/SVG Mirror Renderer & Contact Sheet Builder.
+- Zero external network calls (intranet safe)
+- Renders all 7 PPTD v2 atomic elements (text/shape/line/image/icon/table/chart)
+- Uses local Edge/Chrome via Playwright at @2x (1920x1080) for crisp screenshots
+"""
+from __future__ import annotations
+
+import html as html_lib
+import math
+import re
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageDraw, ImageFont
+from playwright.sync_api import sync_playwright
+
+from ..shared.browser_engine import (
+    build_offline_font_css,
+    find_local_browser,
+    make_intranet_route_blocker,
+)
+from ..shared.icons import get_icon_svg
+from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
+
+DEFAULT_CHART_PALETTE = [
+    "#1783FE", "#67B8A6", "#C9A869", "#8A84C7", "#8C98A8",
+    "#5E9CF4", "#7AB5D7", "#B08A9C", "#333333", "#DCDCDC",
+]
+
+
+def _hex_to_css(color: str, theme_colors: dict[str, str], default: str = "#000000") -> str:
+    c = resolve_color(color, theme_colors, default)
+    r, g, b, a = parse_hex_rgba(c)
+    if a >= 0.999:
+        return f"#{r:02x}{g:02x}{b:02x}"
+    return f"rgba({r},{g},{b},{a:.3f})"
+
+
+def _font_family_css(ff: Any) -> str:
+    if isinstance(ff, dict):
+        parts = []
+        if ff.get("latin"):
+            parts.append(f"'{ff['latin']}'")
+        if ff.get("ea"):
+            parts.append(f"'{ff['ea']}'")
+        parts.extend(["'MiSans'", "'Microsoft YaHei'", "sans-serif"])
+        return ", ".join(parts)
+    if isinstance(ff, str) and ff.strip():
+        return f"'{ff.strip()}', 'MiSans', 'Microsoft YaHei', sans-serif"
+    return "'MiSans', 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif"
+
+
+def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> str:
+    if not isinstance(fill, dict):
+        return "transparent"
+    ftype = fill.get("type", "solid")
+    if ftype == "solid":
+        return _hex_to_css(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF")
+    if ftype == "gradient":
+        gtype = fill.get("gradientType", "linear")
+        stops = fill.get("stops") or []
+        stop_parts = [
+            f"{_hex_to_css(s.get('color', '#000000'), theme_colors)} {float(s.get('position', 0))*100:.1f}%"
+            for s in stops
+        ]
+        if not stop_parts:
+            return "transparent"
+        if gtype == "radial":
+            return f"radial-gradient(circle, {', '.join(stop_parts)})"
+        # PPTD angle: 0 = left->right, 90 = top->bottom => CSS linear-gradient: 90deg = left->right, 180deg = top->bottom
+        angle = (float(fill.get("angle", 0)) + 90.0) % 360.0
+        return f"linear-gradient({angle:.1f}deg, {', '.join(stop_parts)})"
+    if ftype == "image":
+        src = str(fill.get("src") or "")
+        p = (deck_root / src).resolve()
+        if p.exists():
+            fit = (fill.get("fit") or {}).get("mode", "cover")
+            sz = "100% 100%" if fit == "fill" else fit
+            return f"url('{p.as_uri()}') center / {sz} no-repeat"
+    return "transparent"
+
+
+def _border_to_css(border: Any, theme_colors: dict[str, str]) -> str:
+    if not isinstance(border, dict):
+        return "none"
+    style_map = {"solid": "solid", "dash": "dashed", "dot": "dotted"}
+    st = style_map.get(str(border.get("style", "solid")), "solid")
+    w = float(border.get("width", 1))
+    col = _hex_to_css(border.get("color", "#000000"), theme_colors)
+    return f"{w}px {st} {col}"
+
+
+def _shadow_to_css(shadow: Any, theme_colors: dict[str, str]) -> str:
+    if not isinstance(shadow, dict):
+        return "none"
+    ox, oy = shadow.get("offset") or [0, 0]
+    blur = float(shadow.get("blur", 6))
+    col = _hex_to_css(shadow.get("color", "#00000033"), theme_colors)
+    return f"{ox}px {oy}px {blur}px {col}"
+
+
+def _resolve_rich_text_html(raw_text: str, theme_colors: dict[str, str]) -> str:
+    """Resolve $theme color tokens inside inline HTML rich text and wrap plain text lines in <p>."""
+    s = str(raw_text or "")
+    # Replace $token inside style="..." attributes
+    def _repl_token(m: re.Match) -> str:
+        tok = m.group(1)
+        if tok in theme_colors:
+            return _hex_to_css("$" + tok, theme_colors)
+        return m.group(0)
+
+    s = re.sub(r"\$([a-zA-Z_][a-zA-Z0-9_]*)", _repl_token, s)
+    if not re.search(r"<(p|ul|ol|div|span|strong|em|h[1-6])\b", s, re.IGNORECASE):
+        lines = s.split("\n")
+        return "".join(f"<p>{html_lib.escape(ln)}</p>" for ln in lines)
+    return s
+
+
+def _render_text_el(el: dict[str, Any], theme: dict[str, Any]) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    tstyles = theme.get("textStyles") or {}
+    content = el.get("content") or {}
+
+    base: dict[str, Any] = {}
+    st_ref = content.get("style")
+    if isinstance(st_ref, str) and st_ref.startswith("$"):
+        base.update(tstyles.get(st_ref[1:], {}))
+    for k in ("color", "fontSize", "fontFamily", "bold", "italic", "backgroundColor", "lineHeight", "lineHeightPx", "letterSpacing", "marginTop"):
+        if k in content and content[k] is not None:
+            base[k] = content[k]
+
+    color = _hex_to_css(base.get("color", "#000000"), tc)
+    fsize = float(base.get("fontSize", 18))
+    ff = _font_family_css(base.get("fontFamily"))
+    fw = "700" if base.get("bold") else "400"
+    fst = "italic" if base.get("italic") else "normal"
+    lh = f"{base['lineHeightPx']}px" if base.get("lineHeightPx") else f"{base.get('lineHeight', 1.35)}"
+    ls = f"{base.get('letterSpacing', 0)}px"
+    align = content.get("align") or ["left", "top"]
+    h_map = {"left": "left", "center": "center", "right": "right", "justify": "justify", "distributed": "justify"}
+    v_map = {"top": "flex-start", "middle": "center", "bottom": "flex-end"}
+    wrap = content.get("wrap", True)
+    rot = float(el.get("rotation", 0))
+    op = float(el.get("opacity", 1.0))
+    vdir = "writing-mode:vertical-rl;" if content.get("textDirection") == "vertical" else ""
+
+    inner = _resolve_rich_text_html(content.get("text", ""), tc)
+    bg_css = f"background:{_hex_to_css(base['backgroundColor'], tc)};" if base.get("backgroundColor") else ""
+    ws = "white-space:nowrap;" if wrap is False else "word-break:break-word;overflow-wrap:break-word;"
+    tf = f"transform:rotate({rot}deg);" if rot else ""
+
+    return (
+        f'<div class="ppt-el ppt-text" data-id="{el_id}" data-type="text" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;'
+        f'display:flex;flex-direction:column;justify-content:{v_map.get(align[1], "flex-start")};'
+        f'text-align:{h_map.get(align[0], "left")};color:{color};font-size:{fsize}px;'
+        f'font-family:{ff};font-weight:{fw};font-style:{fst};line-height:{lh};'
+        f'letter-spacing:{ls};opacity:{op};{bg_css}{ws}{vdir}{tf}">'
+        f'<div class="ppt-text-inner">{inner}</div></div>'
+    )
+
+
+def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    sname = str(el.get("shapeName", "rect"))
+    fill_css = _fill_to_css(el.get("fill"), tc, deck_root)
+    border_css = _border_to_css(el.get("border"), tc)
+    shadow_css = _shadow_to_css(el.get("shadow"), tc)
+    rot = float(el.get("rotation", 0))
+    op = float(el.get("opacity", 1.0))
+    tf = f"transform:rotate({rot}deg);" if rot else ""
+
+    if sname == "custom" and el.get("path"):
+        vw, vh = el.get("viewBox") or [bw, bh]
+        f_col = "none"
+        if isinstance(el.get("fill"), dict) and el["fill"].get("type") == "solid":
+            f_col = _hex_to_css(el["fill"].get("color", "#000000"), tc)
+        b_col = "none"
+        b_w = 0
+        if isinstance(el.get("border"), dict):
+            b_col = _hex_to_css(el["border"].get("color", "#000000"), tc)
+            b_w = float(el["border"].get("width", 1))
+        return (
+            f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
+            f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;opacity:{op};{tf}">'
+            f'<svg width="100%" height="100%" viewBox="0 0 {vw} {vh}" preserveAspectRatio="none">'
+            f'<path d="{html_lib.escape(str(el["path"]))}" fill="{f_col}" stroke="{b_col}" stroke-width="{b_w}"/>'
+            f'</svg></div>'
+        )
+
+    radius_css = ""
+    clip_css = ""
+    if sname == "roundRect":
+        adj = (el.get("adjustments") or [16667])[0]
+        r_px = min(bw, bh) * (float(adj) / 100000.0)
+        radius_css = f"border-radius:{r_px:.1f}px;"
+    elif sname == "ellipse":
+        radius_css = "border-radius:50%;"
+    elif sname == "triangle":
+        clip_css = "clip-path:polygon(50% 0%, 100% 100%, 0% 100%);"
+    elif sname == "diamond":
+        clip_css = "clip-path:polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);"
+    elif sname == "chevron":
+        clip_css = "clip-path:polygon(0% 0%, 82% 0%, 100% 50%, 82% 100%, 0% 100%, 18% 50%);"
+    elif sname == "homePlate":
+        clip_css = "clip-path:polygon(0% 0%, 82% 0%, 100% 50%, 82% 100%, 0% 100%);"
+    elif sname == "rightArrow":
+        clip_css = "clip-path:polygon(0% 25%, 65% 25%, 65% 0%, 100% 50%, 65% 100%, 65% 75%, 0% 75%);"
+
+    return (
+        f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;'
+        f'background:{fill_css};border:{border_css};box-shadow:{shadow_css};'
+        f'opacity:{op};{radius_css}{clip_css}{tf}"></div>'
+    )
+
+
+def _render_line_el(el: dict[str, Any], theme: dict[str, Any]) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    vw, vh = el.get("viewBox") or [max(1, bw), max(1, bh)]
+    border = el.get("border") or {}
+    col = _hex_to_css(border.get("color", "#000000"), tc)
+    sw = float(border.get("width", 1))
+    lstyle = str(border.get("style", "solid"))
+    dash = 'stroke-dasharray="6,4"' if lstyle == "dash" else ('stroke-dasharray="2,3"' if lstyle == "dot" else "")
+
+    pts_raw = str(el.get("points") or f"0,0 {vw},{vh}").strip().split()
+    coords: list[tuple[float, float]] = []
+    for p in pts_raw:
+        if "," in p:
+            xs, ys = p.split(",", 1)
+            coords.append((float(xs), float(ys)))
+    if len(coords) < 2:
+        coords = [(0.0, 0.0), (float(vw), float(vh))]
+
+    # Map points directly into pixel coordinates [bw, bh] so arrowheads don't distort
+    sx = (bw / vw) if vw else 1.0
+    sy = (bh / vh) if vh else 1.0
+    px_pts = [(x * sx, y * sy) for x, y in coords]
+    pad = 8
+    svg_w = max(bw, 2) + pad * 2
+    svg_h = max(bh, 2) + pad * 2
+
+    shifted = [(x + pad, y + pad) for x, y in px_pts]
+    if el.get("curve") == "smooth" and len(shifted) == 4:
+        d = f"M {shifted[0][0]:.1f},{shifted[0][1]:.1f} C {shifted[1][0]:.1f},{shifted[1][1]:.1f} {shifted[2][0]:.1f},{shifted[2][1]:.1f} {shifted[3][0]:.1f},{shifted[3][1]:.1f}"
+    else:
+        d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y in shifted)
+
+    arrow = el.get("arrow") or [None, None]
+    defs = ""
+    m_start = ""
+    m_end = ""
+    mid = re.sub(r"[^a-zA-Z0-9_]", "_", el_id)
+    if arrow[0]:
+        defs += f'<marker id="ms_{mid}" markerWidth="8" markerHeight="8" refX="2" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 Z" fill="{col}"/></marker>'
+        m_start = f'marker-start="url(#ms_{mid})"'
+    if arrow[1]:
+        defs += f'<marker id="me_{mid}" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="{col}"/></marker>'
+        m_end = f'marker-end="url(#me_{mid})"'
+
+    return (
+        f'<div class="ppt-el ppt-line" data-id="{el_id}" data-type="line" '
+        f'style="left:{bx - pad}px;top:{by - pad}px;width:{svg_w}px;height:{svg_h}px;pointer-events:none;">'
+        f'<svg width="{svg_w}" height="{svg_h}" viewBox="0 0 {svg_w} {svg_h}">'
+        f'<defs>{defs}</defs>'
+        f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{sw}" {dash} {m_start} {m_end}/>'
+        f'</svg></div>'
+    )
+
+
+def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    src = str(el.get("src") or "")
+    p = (deck_root / src).resolve()
+    uri = p.as_uri() if p.exists() else src
+    fit = (el.get("fit") or {}).get("mode", "cover")
+    op = float(el.get("opacity", 1.0))
+    border_css = _border_to_css(el.get("border"), tc)
+    shadow_css = _shadow_to_css(el.get("shadow"), tc)
+    cs = el.get("cropShape") or {}
+    rad = ""
+    if cs.get("shapeName") == "roundRect":
+        adj = (cs.get("adjustments") or [15000])[0]
+        rad = f"border-radius:{min(bw, bh) * float(adj) / 100000.0:.1f}px;"
+    elif cs.get("shapeName") == "ellipse":
+        rad = "border-radius:50%;"
+
+    return (
+        f'<div class="ppt-el ppt-image" data-id="{el_id}" data-type="image" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;overflow:hidden;'
+        f'border:{border_css};box-shadow:{shadow_css};opacity:{op};{rad}">'
+        f'<img src="{uri}" style="width:100%;height:100%;object-fit:{fit};display:block;"/>'
+        f'</div>'
+    )
+
+
+def _render_icon_el(el: dict[str, Any], theme: dict[str, Any]) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    fill = el.get("fill") or {}
+    col = _hex_to_css(fill.get("color", "$primary"), tc, "#111827")
+    svg = get_icon_svg(str(el.get("iconName", "fas:circle-check")), color=col, size=int(min(bw, bh)))
+    return (
+        f'<div class="ppt-el ppt-icon" data-id="{el_id}" data-type="icon" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;display:flex;align-items:center;justify-content:center;">'
+        f'{svg}</div>'
+    )
+
+
+def _border_spec_to_css(spec: Any, tc: dict[str, str]) -> str:
+    if spec is None:
+        return "border:none;"
+    if isinstance(spec, dict):
+        return f"border:{_border_to_css(spec, tc)};"
+    if isinstance(spec, list):
+        if len(spec) == 2:
+            tb, lr = spec
+            return (
+                f"border-top:{_border_to_css(tb, tc)};border-bottom:{_border_to_css(tb, tc)};"
+                f"border-left:{_border_to_css(lr, tc)};border-right:{_border_to_css(lr, tc)};"
+            )
+        if len(spec) == 4:
+            t, r, b, l = spec
+            return (
+                f"border-top:{_border_to_css(t, tc)};border-right:{_border_to_css(r, tc)};"
+                f"border-bottom:{_border_to_css(b, tc)};border-left:{_border_to_css(l, tc)};"
+            )
+    return ""
+
+
+def _render_table_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path) -> str:
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    tstyles = theme.get("tableStyles") or {}
+    txt_styles = theme.get("textStyles") or {}
+
+    tstyle_cfg: dict[str, Any] = {}
+    st = el.get("style")
+    if isinstance(st, str) and st.startswith("$"):
+        tstyle_cfg = tstyles.get(st[1:], {})
+    elif isinstance(st, dict):
+        tstyle_cfg = st
+
+    cwidths = el.get("columnWidths") or []
+    rheights = el.get("rowHeights") or []
+    rows = el.get("rows") or []
+    nrows = len(rows)
+
+    colgroup = "".join(f'<col style="width:{w*100:.2f}%">' for w in cwidths)
+    trs: list[str] = []
+    for ri, row in enumerate(rows):
+        rh_px = (rheights[ri] * bh) if ri < len(rheights) else (bh / max(1, nrows))
+        tds: list[str] = []
+        for ci, cell in enumerate(row):
+            if not isinstance(cell, dict):
+                cell = {"text": str(cell)}
+            # Merge style priority: cellStyle -> bodyStyles -> row/col overrides -> cell inline
+            merged: dict[str, Any] = {}
+            merged.update(tstyle_cfg.get("cellStyle") or {})
+            body_st = tstyle_cfg.get("bodyStyles") or []
+            if body_st and 0 < ri < nrows - 1:
+                merged.update(body_st[(ri - 1) % len(body_st)])
+            if ri == 0 and tstyle_cfg.get("firstRowStyle"):
+                merged.update(tstyle_cfg["firstRowStyle"])
+            if ri == nrows - 1 and nrows > 1 and tstyle_cfg.get("lastRowStyle"):
+                merged.update(tstyle_cfg["lastRowStyle"])
+            if ci == 0 and tstyle_cfg.get("firstColumnStyle"):
+                if not tstyle_cfg.get("rowOverColumn", True) or (ri != 0 and ri != nrows - 1):
+                    merged.update(tstyle_cfg["firstColumnStyle"])
+            if cell.get("textStyle") and str(cell["textStyle"]).startswith("$"):
+                merged.update(txt_styles.get(str(cell["textStyle"])[1:], {}))
+            for k, v in cell.items():
+                if k not in ("text", "rowSpan", "colSpan", "textStyle") and v is not None:
+                    merged[k] = v
+
+            col = _hex_to_css(merged.get("color", "#000000"), tc)
+            fs = float(merged.get("fontSize", 12))
+            ff = _font_family_css(merged.get("fontFamily"))
+            fw = "700" if merged.get("bold") else "400"
+            bg = _fill_to_css(merged.get("fill"), tc, deck_root)
+            b_css = _border_spec_to_css(merged.get("border"), tc) if "border" in merged else "border-bottom:0.75px solid #D6D0C0;"
+            al = merged.get("align") or ["left", "middle"]
+            h_al, v_al = al[0], al[1]
+            span_attr = ""
+            if int(cell.get("rowSpan", 1)) > 1:
+                span_attr += f' rowspan="{int(cell["rowSpan"])}"'
+            if int(cell.get("colSpan", 1)) > 1:
+                span_attr += f' colspan="{int(cell["colSpan"])}"'
+            inner = _resolve_rich_text_html(cell.get("text", ""), tc)
+            tds.append(
+                f'<td{span_attr} style="color:{col};font-size:{fs}px;font-family:{ff};font-weight:{fw};'
+                f'background:{bg};{b_css}text-align:{h_al};vertical-align:{v_al};padding:5px 8px;">{inner}</td>'
+            )
+        trs.append(f'<tr style="height:{rh_px:.1f}px;">{"".join(tds)}</tr>')
+
+    return (
+        f'<div class="ppt-el ppt-table" data-id="{el_id}" data-type="table" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;">'
+        f'<table style="width:100%;height:100%;border-collapse:collapse;table-layout:fixed;">'
+        f'<colgroup>{colgroup}</colgroup><tbody>{"".join(trs)}</tbody></table></div>'
+    )
+
+
+def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
+    """Clean de-defaulted offline SVG renderer for bar/line/area/pie/waterfall/radar/scatter charts."""
+    bx, by, bw, bh = el["bounds"]
+    el_id = html_lib.escape(str(el.get("elementId", "")))
+    tc = theme.get("colors") or {}
+    palette = [resolve_color(c, tc, c) for c in (theme.get("chartPalette") or DEFAULT_CHART_PALETTE)]
+    text_col = _hex_to_css("$text", tc, "#18211E")
+    muted_col = _hex_to_css("$muted", tc, "#5C6863")
+    grid_col = _hex_to_css("$line", tc, "#D6D0C0")
+
+    data = el.get("data") or {}
+    cols = list(data.get("cols") or [])
+    rows = list(data.get("rows") or [])
+    series = list(el.get("series") or [])
+    col_idx = {str(c): i for i, c in enumerate(cols)}
+    if not series or not rows:
+        return ""
+
+    title_raw = el.get("title")
+    title_txt = title_raw.get("text", "") if isinstance(title_raw, dict) else (str(title_raw) if title_raw else "")
+    top_pad = 30 if title_txt else 14
+    legend_cfg = el.get("legend", True)
+    show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
+    bot_pad = 44 if show_legend else 28
+    left_pad = 44
+    right_pad = 16
+    plot_w = max(60, bw - left_pad - right_pad)
+    plot_h = max(60, bh - top_pad - bot_pad)
+
+    parts: list[str] = []
+    if title_txt:
+        parts.append(f'<text x="4" y="18" font-size="13" font-weight="700" fill="{text_col}">{html_lib.escape(title_txt)}</text>')
+
+    first_type = series[0].get("type", "bar")
+
+    if first_type in ("sankey", "heatmap", "treemap", "sunburst", "radar", "scatter", "bubble"):
+        # Clean defensive schematic preview box for specialized non-Cartesian charts
+        parts.append(f'<rect x="4" y="{top_pad}" width="{bw-8}" height="{plot_h}" fill="none" stroke="{grid_col}" stroke-width="1" stroke-dasharray="4,3"/>')
+        parts.append(f'<text x="{bw/2:.1f}" y="{top_pad + plot_h/2:.1f}" font-size="12" text-anchor="middle" fill="{muted_col}">[{first_type.upper()} CHART · {len(rows)} rows]</text>')
+    elif first_type == "pie":
+        s = series[0]
+        enc = s.get("encode") or {}
+        ci, vi = col_idx.get(enc.get("category"), 0), col_idx.get(enc.get("value"), 1)
+        vals = [(str(r[ci]), float(r[vi] or 0)) for r in rows]
+        total = sum(max(0.0, v) for _, v in vals) or 1.0
+        cx, cy = bw * 0.42, top_pad + plot_h * 0.5
+        r_out = min(plot_w * 0.36, plot_h * 0.44)
+        r_in = r_out * float(s.get("innerRadius", 0.48))
+        ang = -math.pi / 2.0
+        fills = s.get("fill")
+        for idx, (lbl, val) in enumerate(vals):
+            frac = max(0.0, val) / total
+            da = frac * 2 * math.pi
+            a1, a2 = ang, ang + da
+            col = _hex_to_css(fills[idx % len(fills)], tc) if isinstance(fills, list) and fills else palette[idx % len(palette)]
+            x1, y1 = cx + r_out * math.cos(a1), cy + r_out * math.sin(a1)
+            x2, y2 = cx + r_out * math.cos(a2), cy + r_out * math.sin(a2)
+            large = 1 if da > math.pi else 0
+            if r_in > 1:
+                ix1, iy1 = cx + r_in * math.cos(a2), cy + r_in * math.sin(a2)
+                ix2, iy2 = cx + r_in * math.cos(a1), cy + r_in * math.sin(a1)
+                d = f"M {x1:.1f},{y1:.1f} A {r_out:.1f},{r_out:.1f} 0 {large} 1 {x2:.1f},{y2:.1f} L {ix1:.1f},{iy1:.1f} A {r_in:.1f},{r_in:.1f} 0 {large} 0 {ix2:.1f},{iy2:.1f} Z"
+            else:
+                d = f"M {cx:.1f},{cy:.1f} L {x1:.1f},{y1:.1f} A {r_out:.1f},{r_out:.1f} 0 {large} 1 {x2:.1f},{y2:.1f} Z"
+            parts.append(f'<path d="{d}" fill="{col}" stroke="#FFFFFF" stroke-width="1.2"/>')
+            # Right side legend
+            ly = top_pad + 20 + idx * 24
+            lx = bw * 0.72
+            parts.append(f'<rect x="{lx:.1f}" y="{ly-9:.1f}" width="10" height="10" rx="2" fill="{col}"/>')
+            parts.append(f'<text x="{lx+16:.1f}" y="{ly:.1f}" font-size="11" fill="{text_col}">{html_lib.escape(lbl)} ({frac*100:.0f}%)</text>')
+            ang = a2
+    else:
+        # Cartesian bar / line / area / waterfall
+        enc0 = series[0].get("encode") or {}
+        xi = col_idx.get(enc0.get("x"), 0)
+        cats = [str(r[xi]) for r in rows]
+        ncat = max(1, len(cats))
+
+        all_vals = [0.0]
+        for s in series:
+            yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
+            for r in rows:
+                if yi < len(r) and r[yi] is not None:
+                    try:
+                        all_vals.append(float(r[yi]))
+                    except (ValueError, TypeError):
+                        pass
+        vmin = min(all_vals)
+        vmax = max(all_vals)
+        if vmax == vmin:
+            vmax = vmin + 10.0
+        vmax *= 1.14
+
+        def _y_pos(v: float) -> float:
+            return top_pad + plot_h - ((v - vmin) / (vmax - vmin)) * plot_h
+
+        # Subtle horizontal gridlines (4 ticks, Kimi de-defaulted style)
+        for ti in range(5):
+            tv = vmin + (vmax - vmin) * ti / 4.0
+            ty = _y_pos(tv)
+            parts.append(f'<line x1="{left_pad}" y1="{ty:.1f}" x2="{left_pad + plot_w}" y2="{ty:.1f}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
+            parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="end" fill="{muted_col}">{tv:.0f}</text>')
+
+        # Baseline
+        base_y = _y_pos(0.0 if vmin <= 0 else vmin)
+        parts.append(f'<line x1="{left_pad}" y1="{base_y:.1f}" x2="{left_pad + plot_w}" y2="{base_y:.1f}" stroke="{muted_col}" stroke-width="0.9"/>')
+
+        slot_w = plot_w / ncat
+        bar_series = [s for s in series if s.get("type") in ("bar", "waterfall")]
+        nbars = max(1, len(bar_series))
+
+        # Category labels
+        for ci, cat in enumerate(cats):
+            cx = left_pad + (ci + 0.5) * slot_w
+            parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="10.5" text-anchor="middle" fill="{muted_col}">{html_lib.escape(cat)}</text>')
+
+        # Draw bar series
+        bar_idx = 0
+        for s_idx, s in enumerate(series):
+            stype = s.get("type", "bar")
+            yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
+            col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            if stype == "bar":
+                group_w = slot_w * 0.64
+                bw_i = group_w / nbars
+                for ci, r in enumerate(rows):
+                    val = float(r[yi] or 0)
+                    x0 = left_pad + ci * slot_w + (slot_w - group_w) / 2.0 + bar_idx * bw_i
+                    y_top = min(_y_pos(val), base_y)
+                    bar_h = max(2.0, abs(_y_pos(val) - base_y))
+                    parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{max(4, bw_i - 2):.1f}" height="{bar_h:.1f}" rx="2" fill="{col}"/>')
+                    parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="600" text-anchor="middle" fill="{text_col}">{val:g}</text>')
+                bar_idx += 1
+            elif stype in ("line", "area"):
+                pts = []
+                for ci, r in enumerate(rows):
+                    if r[yi] is None:
+                        continue
+                    cx = left_pad + (ci + 0.5) * slot_w
+                    cy = _y_pos(float(r[yi]))
+                    pts.append((cx, cy, float(r[yi])))
+                if pts:
+                    if stype == "area":
+                        area_d = f"M {pts[0][0]:.1f},{base_y:.1f} " + " ".join(f"L {x:.1f},{y:.1f}" for x, y, _ in pts) + f" L {pts[-1][0]:.1f},{base_y:.1f} Z"
+                        parts.append(f'<path d="{area_d}" fill="{col}" fill-opacity="0.16"/>')
+                    d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
+                    parts.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.2"/>')
+                    for x, y, val in pts:
+                        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="#FFFFFF" stroke="{col}" stroke-width="2"/>')
+                        parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="600" text-anchor="middle" fill="{text_col}">{val:g}</text>')
+
+        # Bottom horizontal legend
+        if show_legend and len(series) >= 1:
+            lx = left_pad
+            ly = bh - 8
+            for s_idx, s in enumerate(series):
+                col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+                name = str(s.get("name") or (s.get("encode") or {}).get("y") or f"S{s_idx+1}")
+                parts.append(f'<rect x="{lx}" y="{ly - 8}" width="10" height="8" rx="1.5" fill="{col}"/>')
+                parts.append(f'<text x="{lx + 14}" y="{ly}" font-size="10.5" fill="{muted_col}">{html_lib.escape(name)}</text>')
+                lx += 26 + len(name) * 9
+
+    return (
+        f'<div class="ppt-el ppt-chart" data-id="{el_id}" data-type="chart" '
+        f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;">'
+        f'<svg width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}">{"".join(parts)}</svg></div>'
+    )
+
+
+def build_page_html(pptd: dict[str, Any], page_data: dict[str, Any], deck_root: Path) -> str:
+    w, h = pptd.get("size") or [960, 540]
+    theme = pptd.get("theme") or {}
+    tc = theme.get("colors") or {}
+    bg_css = _fill_to_css(page_data.get("background") or {"type": "solid", "color": "#FFFFFF"}, tc, deck_root)
+
+    # Collect used font names
+    used_fonts: set[str] = set()
+    for ts in (theme.get("textStyles") or {}).values():
+        ff = ts.get("fontFamily")
+        if isinstance(ff, dict):
+            used_fonts.update(str(v) for v in ff.values() if v)
+        elif isinstance(ff, str):
+            used_fonts.add(ff)
+
+    font_css = build_offline_font_css(used_fonts)
+    el_htmls: list[str] = []
+    for el in page_data.get("elements") or []:
+        et = el.get("elementType")
+        if et == "text":
+            el_htmls.append(_render_text_el(el, theme))
+        elif et == "shape":
+            el_htmls.append(_render_shape_el(el, theme, deck_root))
+        elif et == "line":
+            el_htmls.append(_render_line_el(el, theme))
+        elif et == "image":
+            el_htmls.append(_render_image_el(el, theme, deck_root))
+        elif et == "icon":
+            el_htmls.append(_render_icon_el(el, theme))
+        elif et == "table":
+            el_htmls.append(_render_table_el(el, theme, deck_root))
+        elif et == "chart":
+            el_htmls.append(_render_chart_svg(el, theme))
+
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+{font_css}
+* {{ box-sizing: border-box; margin: 0; padding: 0; }}
+html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: transparent; }}
+.slide-canvas {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; background: {bg_css}; }}
+.ppt-el {{ position: absolute; }}
+.ppt-text-inner p {{ margin: 0 0 0.25em 0; }}
+.ppt-text-inner p:last-child {{ margin-bottom: 0; }}
+.ppt-text-inner ul, .ppt-text-inner ol {{ padding-left: 1.25em; margin: 0; }}
+.ppt-text-inner li {{ margin-bottom: 0.2em; }}
+</style></head>
+<body><div class="slide-canvas">{"".join(el_htmls)}</div></body></html>"""
+
+
+def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3) -> Path:
+    """Stitch slide screenshots into a crisp numbered contact sheet for rapid VLM & user visual review."""
+    if not image_paths:
+        return out_path
+    thumb_w, thumb_h = 640, 360
+    hdr_h = 28
+    pad = 24
+    rows = math.ceil(len(image_paths) / cols)
+    sheet_w = cols * thumb_w + (cols + 1) * pad
+    sheet_h = rows * (thumb_h + hdr_h) + (rows + 1) * pad
+    canvas = Image.new("RGB", (sheet_w, sheet_h), (235, 237, 240))
+    draw = ImageDraw.Draw(canvas)
+
+    try:
+        font = ImageFont.truetype(r"C:\Windows\Fonts\arialbd.ttf", 18)
+    except Exception:
+        font = ImageFont.load_default()
+
+    for idx, p in enumerate(image_paths):
+        r, c = divmod(idx, cols)
+        x = pad + c * (thumb_w + pad)
+        y = pad + r * (thumb_h + hdr_h + pad)
+        # Clean header badge ABOVE the thumbnail so zero slide pixels are occluded
+        draw.rectangle([x, y, x + 64, y + 24], fill=(20, 24, 31))
+        draw.text((x + 12, y + 2), f"P{idx+1:02d}", fill=(255, 255, 255), font=font)
+        with Image.open(p) as im:
+            im_r = im.convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+            canvas.paste(im_r, (x, y + hdr_h))
+        draw.rectangle([x, y + hdr_h, x + thumb_w, y + hdr_h + thumb_h], outline=(180, 185, 195), width=2)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_path, quality=92)
+    return out_path
+
+
+def render_deck_screenshots(
+    deck_dir: Path,
+    out_dir: Path | None = None,
+    page_spec: str | None = None,
+    scale: int = 2,
+    make_sheet: bool = True,
+) -> dict[str, Any]:
+    """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
+    pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
+    if pptd is None:
+        raise RuntimeError(f"Cannot load .pptd in {deck_dir}")
+    entry = find_pptd_entry(deck_dir)
+    deck_root = entry.parent if entry else deck_dir
+    out_base = out_dir or (deck_root.parent / f"{deck_root.name}-screenshots")
+    pages_out = out_base / "pages"
+    pages_out.mkdir(parents=True, exist_ok=True)
+
+    w, h = [int(x) for x in (pptd.get("size") or [960, 540])]
+    exe = find_local_browser()
+    blocked_urls: list[str] = []
+    saved_paths: list[Path] = []
+
+    with sync_playwright() as pw:
+        launch_args = {"headless": True}
+        if exe:
+            launch_args["executable_path"] = exe
+        browser = pw.chromium.launch(**launch_args)
+        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
+        page = ctx.new_page()
+        page.route("**/*", make_intranet_route_blocker(blocked_urls))
+
+        for pnum, _rel, pdata in loaded_pages:
+            html_str = build_page_html(pptd, pdata, deck_root)
+            tmp_html = pages_out / f"_tmp_page_{pnum}.html"
+            tmp_html.write_text(html_str, encoding="utf-8")
+            page.goto(tmp_html.resolve().as_uri(), wait_until="load")
+            page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
+            png_path = pages_out / f"page-{pnum}.png"
+            page.screenshot(path=str(png_path), full_page=False)
+            saved_paths.append(png_path)
+            tmp_html.unlink(missing_ok=True)
+
+        browser.close()
+
+    sheet_path = None
+    if make_sheet and saved_paths:
+        sheet_path = build_contact_sheet(saved_paths, out_base / "contact_sheet.png", cols=3 if len(saved_paths) <= 9 else 4)
+
+    return {
+        "pages": [str(p) for p in saved_paths],
+        "contact_sheet": str(sheet_path) if sheet_path else None,
+        "external_urls_blocked": blocked_urls,
+    }

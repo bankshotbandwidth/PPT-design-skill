@@ -1,0 +1,266 @@
+{
+  "version": "1.0.0",
+  "policy": "opt_in_only",
+  "notes": "纯增量、默认不接管（Opt-in）企业品牌 VI & SVG Logo 资产库。仅当显式启用 use_brand_logo / use_brand_palette 时生效；未指定或未匹配品牌时 100% 保持原样零影响。内网部署时可将品牌部正式 SVG 直接覆盖 assets/brands/logos/<brand_id>/light_bg.svg 与 dark_bg.svg。",
+  "brands": {
+    "byd": {
+      "id": "byd",
+      "name": "比亚迪集团",
+      "short_label": "BYD",
+      "aliases": ["byd", "比亚迪", "比亚迪集团", "比亚迪汽车"],
+      "logo_light_bg": "logos/byd/light_bg.svg",
+      "logo_dark_bg": "logos/byd/dark_bg.svg",
+      "logo_height_px": 28,
+      "show_text_alongside": false,
+      "recommended_title_font": "display",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F6F5F2",
+          "surface": "#FFFFFF",
+          "ink": "#14171A",
+          "muted": "#4E5560",
+          "accent": "#D70C19",
+          "accent2": "#1E242B",
+          "border": "#DDDAD3",
+          "grid": "rgba(20,23,26,0.055)",
+          "wm": "rgba(20,23,26,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#0D1015",
+          "surface": "#161B24",
+          "ink": "#F8FAFC",
+          "muted": "#94A3B8",
+          "accent": "#EF3340",
+          "accent2": "#94A3B8",
+          "border": "#27303F",
+          "grid": "rgba(248,250,252,0.05)",
+          "wm": "rgba(248,250,252,0.07)"
+        }
+      }
+    },
+    "denza": {
+      "id": "denza",
+      "name": "腾势汽车",
+      "short_label": "腾势",
+      "aliases": ["denza", "腾势", "腾势汽车"],
+      "logo_light_bg": "logos/denza/light_bg.svg",
+      "logo_dark_bg": "logos/denza/dark_bg.svg",
+      "logo_height_px": 36,
+      "show_text_alongside": true,
+      "recommended_title_font": "serif",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F4F6F9",
+          "surface": "#FFFFFF",
+          "ink": "#111827",
+          "muted": "#4B5563",
+          "accent": "#0E5A9E",
+          "accent2": "#1B365D",
+          "border": "#D5DEE8",
+          "grid": "rgba(17,24,39,0.05)",
+          "wm": "rgba(14,90,158,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#0A1220",
+          "surface": "#111D32",
+          "ink": "#F8FAFC",
+          "muted": "#9FB2C9",
+          "accent": "#58A6FF",
+          "accent2": "#C5A875",
+          "border": "#223452",
+          "grid": "rgba(88,166,255,0.05)",
+          "wm": "rgba(88,166,255,0.07)"
+        }
+      }
+    },
+    "yangwang": {
+      "id": "yangwang",
+      "name": "仰望汽车",
+      "short_label": "仰望",
+      "aliases": ["yangwang", "仰望", "仰望汽车"],
+      "logo_light_bg": "logos/yangwang/light_bg.svg",
+      "logo_dark_bg": "logos/yangwang/dark_bg.svg",
+      "logo_height_px": 36,
+      "show_text_alongside": true,
+      "recommended_title_font": "serif",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F7F4EE",
+          "surface": "#FFFFFF",
+          "ink": "#171512",
+          "muted": "#5C5549",
+          "accent": "#9A7432",
+          "accent2": "#1C1A17",
+          "border": "#E0D8C8",
+          "grid": "rgba(23,21,18,0.045)",
+          "wm": "rgba(154,116,50,0.065)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#0D0C0A",
+          "surface": "#171512",
+          "ink": "#F6F0E4",
+          "muted": "#C2B69E",
+          "accent": "#E5C78B",
+          "accent2": "#B89352",
+          "border": "#332C20",
+          "grid": "rgba(229,199,139,0.04)",
+          "wm": "rgba(229,199,139,0.065)"
+        }
+      }
+    },
+    "fangchengbao": {
+      "id": "fangchengbao",
+      "name": "方程豹汽车",
+      "short_label": "方程豹",
+      "aliases": ["fangchengbao", "fcb", "方程豹", "方程豹汽车"],
+      "logo_light_bg": "logos/fangchengbao/light_bg.svg",
+      "logo_dark_bg": "logos/fangchengbao/dark_bg.svg",
+      "logo_height_px": 26,
+      "show_text_alongside": true,
+      "recommended_title_font": "display",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F4F4F1",
+          "surface": "#FFFFFF",
+          "ink": "#16181A",
+          "muted": "#52575C",
+          "accent": "#C94A1D",
+          "accent2": "#2C3E35",
+          "border": "#D6D8D4",
+          "grid": "rgba(22,24,26,0.05)",
+          "wm": "rgba(201,74,29,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#101414",
+          "surface": "#19201F",
+          "ink": "#F4F5F3",
+          "muted": "#9BA5A0",
+          "accent": "#F06434",
+          "accent2": "#5FA382",
+          "border": "#2B3634",
+          "grid": "rgba(240,100,52,0.05)",
+          "wm": "rgba(240,100,52,0.07)"
+        }
+      }
+    },
+    "findreams": {
+      "id": "findreams",
+      "name": "弗迪系",
+      "short_label": "弗迪",
+      "aliases": ["findreams", "弗迪", "弗迪电池", "弗迪动力", "弗迪科技", "弗迪精工", "弗迪视觉"],
+      "logo_light_bg": "logos/findreams/light_bg.svg",
+      "logo_dark_bg": "logos/findreams/dark_bg.svg",
+      "logo_height_px": 38,
+      "show_text_alongside": false,
+      "recommended_title_font": "sans",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F3F7FA",
+          "surface": "#FFFFFF",
+          "ink": "#0F172A",
+          "muted": "#475569",
+          "accent": "#0076B6",
+          "accent2": "#00A69C",
+          "border": "#D2E0EC",
+          "grid": "rgba(15,23,42,0.05)",
+          "wm": "rgba(0,118,182,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#09131D",
+          "surface": "#102030",
+          "ink": "#F0F7FF",
+          "muted": "#93B0C8",
+          "accent": "#29B6F6",
+          "accent2": "#26C6DA",
+          "border": "#1E3750",
+          "grid": "rgba(41,182,246,0.05)",
+          "wm": "rgba(41,182,246,0.07)"
+        }
+      }
+    },
+    "dynasty": {
+      "id": "dynasty",
+      "name": "比亚迪王朝网",
+      "short_label": "王朝",
+      "aliases": ["dynasty", "王朝", "王朝网"],
+      "logo_light_bg": "logos/dynasty/light_bg.svg",
+      "logo_dark_bg": "logos/dynasty/dark_bg.svg",
+      "logo_height_px": 26,
+      "show_text_alongside": true,
+      "recommended_title_font": "serif",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F7F3EC",
+          "surface": "#FFFFFF",
+          "ink": "#1A1715",
+          "muted": "#5A524A",
+          "accent": "#B81D24",
+          "accent2": "#A37E42",
+          "border": "#E2D9CB",
+          "grid": "rgba(26,23,21,0.045)",
+          "wm": "rgba(184,29,36,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#130E0D",
+          "surface": "#1E1615",
+          "ink": "#F8F3EB",
+          "muted": "#C6B7A6",
+          "accent": "#E6464D",
+          "accent2": "#D4AF6A",
+          "border": "#382825",
+          "grid": "rgba(230,70,77,0.045)",
+          "wm": "rgba(230,70,77,0.065)"
+        }
+      }
+    },
+    "ocean": {
+      "id": "ocean",
+      "name": "比亚迪海洋网",
+      "short_label": "海洋网",
+      "aliases": ["ocean", "海洋", "海洋网"],
+      "logo_light_bg": "logos/ocean/light_bg.svg",
+      "logo_dark_bg": "logos/ocean/dark_bg.svg",
+      "logo_height_px": 26,
+      "show_text_alongside": true,
+      "recommended_title_font": "display",
+      "palettes": {
+        "light": {
+          "dark": false,
+          "bg": "#F2F7FB",
+          "surface": "#FFFFFF",
+          "ink": "#0F172A",
+          "muted": "#475569",
+          "accent": "#006EC4",
+          "accent2": "#0891B2",
+          "border": "#D0E1F0",
+          "grid": "rgba(15,23,42,0.05)",
+          "wm": "rgba(0,110,196,0.06)"
+        },
+        "dark": {
+          "dark": true,
+          "bg": "#071524",
+          "surface": "#0E2238",
+          "ink": "#F0F8FF",
+          "muted": "#94B8D7",
+          "accent": "#38BDF8",
+          "accent2": "#22D3EE",
+          "border": "#1C3B5C",
+          "grid": "rgba(56,189,248,0.05)",
+          "wm": "rgba(56,189,248,0.07)"
+        }
+      }
+    }
+  }
+}
