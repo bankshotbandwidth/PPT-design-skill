@@ -28,9 +28,27 @@ def load_themes() -> dict[str, Any]:
     return json.loads(THEMES_PATH.read_text(encoding="utf-8")).get("themes", {})
 
 
+def resolve_theme_id(theme_ref: Any) -> str:
+    """Resolve exact theme ID OR 1-based picker number (e.g. '13', '#13', 13) to canonical theme_id."""
+    themes = load_themes()
+    if not themes:
+        return "editorial_ink_green"
+    keys = list(themes.keys())
+    raw = str(theme_ref or "").strip()
+    if raw in themes:
+        return raw
+    cleaned = raw.lstrip("#")
+    if cleaned.isdigit():
+        idx = int(cleaned)
+        if 1 <= idx <= len(keys):
+            return keys[idx - 1]
+    return keys[0]
+
+
 def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     themes = load_themes()
-    t = themes.get(theme_id) or next(iter(themes.values()))
+    resolved_id = resolve_theme_id(theme_id)
+    t = themes.get(resolved_id) or next(iter(themes.values()))
     c = dict(t["colors"])
     if "darkAccent" not in c:
         c["darkAccent"] = c.get("accent", "#E5C384")
@@ -517,9 +535,12 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
     bg: dict[str, Any] = {"type": "solid", "color": "$darkBg" if dark else "$bg"}
     if img:
         bg = {"type": "image", "src": img, "fit": {"mode": "cover"}}
-        # Subtle left scrim for guaranteed WCAG contrast
-        scrim_c = "#0F1218D9" if dark else "#F7F5EFE0"
-        scrim_end = "#0F121800" if dark else "#F7F5EF00"
+        # Subtle left scrim derived from exact theme bg/darkBg for seamless WCAG contrast
+        t_cols = deck_meta.get("theme_colors") or {}
+        base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0F1218" if dark else "#F7F5EF")
+        base_hex6 = base_hex[:7] if isinstance(base_hex, str) and base_hex.startswith("#") and len(base_hex) >= 7 else ("#0F1218" if dark else "#F7F5EF")
+        scrim_c = f"{base_hex6}D9" if dark else f"{base_hex6}E2"
+        scrim_end = f"{base_hex6}00"
         els.append({
             "elementId": "cover_scrim",
             "elementType": "shape",
@@ -2585,7 +2606,7 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
     pages_dir.mkdir(parents=True, exist_ok=True)
     media_dir.mkdir(parents=True, exist_ok=True)
 
-    theme_id = str(bp.get("theme_id") or "editorial_ink_green")
+    theme_id = resolve_theme_id(bp.get("theme_id") or "editorial_ink_green")
     theme_block = build_pptd_theme_block(theme_id)
     if isinstance(bp.get("theme_override"), dict):
         for k, v in bp["theme_override"].items():
@@ -2630,6 +2651,7 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
     deck_meta: dict[str, Any] = {
         "footer_text": str(bp.get("footer_text") or "").strip(),
         "is_dark_theme": is_dark_theme,
+        "theme_colors": dict(theme_block.get("colors") or {}),
     }
 
     # Optional Opt-In brand VI logo copy into media/
@@ -2649,30 +2671,45 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
     total = len(slides_in)
     page_refs: list[str] = []
 
+    def _localize_image_ref(ref_str: Any) -> str:
+        s = str(ref_str or "").strip()
+        if not s or s.startswith(("http://", "https://", "media/")):
+            return s
+        src_img = Path(s)
+        if not src_img.is_absolute():
+            c1 = blueprint_path.parent / src_img
+            c2 = SKILL_ROOT / "assets" / "curated_media" / src_img
+            src_img = c1 if c1.exists() else c2
+        if src_img.exists() and src_img.is_file():
+            dst_img = media_dir / src_img.name
+            if not dst_img.exists():
+                shutil.copy2(src_img, dst_img)
+            return f"media/{dst_img.name}"
+        return s
+
     for idx, slide_spec in enumerate(slides_in, start=1):
-        # Copy any referenced external local images into media/
+        # Copy any referenced external local images (macro image, background image, or raw elements image) into media/
         spec_copy = dict(slide_spec)
         if spec_copy.get("image"):
-            src_img = Path(str(spec_copy["image"]))
-            if not src_img.is_absolute():
-                # Resolve relative to blueprint or curated_media
-                c1 = blueprint_path.parent / src_img
-                c2 = SKILL_ROOT / "assets" / "curated_media" / src_img
-                src_img = c1 if c1.exists() else c2
-            if src_img.exists():
-                dst_img = media_dir / src_img.name
-                if not dst_img.exists():
-                    shutil.copy2(src_img, dst_img)
-                spec_copy["image"] = f"media/{dst_img.name}"
+            spec_copy["image"] = _localize_image_ref(spec_copy["image"])
 
         macro = spec_copy.get("macro")
         if macro and macro in MACRO_REGISTRY:
             page_obj = MACRO_REGISTRY[macro](spec_copy, idx, total, deck_meta)
         elif "elements" in spec_copy:
+            bg_raw = dict(spec_copy.get("background") or {"type": "solid", "color": "$bg"})
+            if bg_raw.get("type") == "image" and bg_raw.get("src"):
+                bg_raw["src"] = _localize_image_ref(bg_raw["src"])
+            els_localized = []
+            for raw_el in spec_copy["elements"]:
+                el_c = dict(raw_el)
+                if el_c.get("elementType") == "image" and el_c.get("src"):
+                    el_c["src"] = _localize_image_ref(el_c["src"])
+                els_localized.append(el_c)
             page_obj = {
                 "pageType": spec_copy.get("pageType", "content"),
-                "background": spec_copy.get("background", {"type": "solid", "color": "$bg"}),
-                "elements": spec_copy["elements"],
+                "background": bg_raw,
+                "elements": els_localized,
             }
         else:
             raise ValueError(f"Slide {idx} must specify a valid 'macro' or raw 'elements'")

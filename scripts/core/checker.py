@@ -13,7 +13,7 @@ from typing import Any
 
 from playwright.sync_api import sync_playwright
 
-from ..shared.browser_engine import find_local_browser, make_intranet_route_blocker
+from ..shared.browser_engine import get_browser_launch_args, make_intranet_route_blocker
 from .renderer_html import build_page_html
 from .schema import CheckIssue, find_pptd_entry, validate_deck_static
 
@@ -150,16 +150,12 @@ def check_deck_full(
 
     if dom_check and pptd is not None and loaded_pages:
         w, h = [int(x) for x in (pptd.get("size") or [960, 540])]
-        exe = find_local_browser()
         blocked_urls: list[str] = []
         tmp_dir = deck_root / ".check_tmp"
         tmp_dir.mkdir(exist_ok=True)
         try:
             with sync_playwright() as pw:
-                launch_args = {"headless": True}
-                if exe:
-                    launch_args["executable_path"] = exe
-                browser = pw.chromium.launch(**launch_args)
+                browser = pw.chromium.launch(**get_browser_launch_args())
                 ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
                 page = ctx.new_page()
                 page.route("**/*", make_intranet_route_blocker(blocked_urls))

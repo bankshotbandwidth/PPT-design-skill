@@ -1,33 +1,56 @@
-# PPTD v2 图纸语法与 14 套编辑级骨架宏速查
+# PPTD v2 图纸语法与 20 套编辑级骨架/矢量信息图宏速查
 
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
 - **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），严禁外网 HTTP URL。
-- **主题引用**：颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary` / `$accent` / `$bg` / `$surface` / `$text` / `$muted` / `$line` / `$darkBg` / `$darkText` / `$success` / `$danger`。
+  - 在 `blueprint.yaml` 中支持直接填写**用户本地图片绝对路径**或 `assets/curated_media/` 相对路径（如 `covers_16x9/cov_warm_01.jpg`、`cutouts_png/cut_02_battery.png`），`compile` 会自动拷贝进 `deck/media/`（含宏图片、背景图及自由 `elements` 图片）。
+- **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
 
 ## 二、 7 大原子元素（`.page` 中 `elements[]`）
-每个元素必填 `elementId`（页内唯一）、`elementType`、`bounds: [x, y, w, h]`：
+每个元素必填 `elementId`（页内唯一）、`elementType`、`bounds: [x, y, w, h]`，可选 `opacity`、`rotation`、`morphId`（导出为 PowerPoint `!!<morphId>` 平滑切换锚点）：
 1. `text`：`content: {text, style: "$body", fontSize, color, bold, lineHeight, align: [left|center|right, top|middle|bottom], wrap}`；`text` 支持 `<p> / <span> / <strong> / <em> / <u> / <ul> / <ol> / <li> / <a>` 富文本子集。
-2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid / gradient / image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
+2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
-4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill}`、`crop`、`cropShape`。
-5. `icon`：`iconName: "fas:microchip"`（内置 60+ 离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock` 等）、`fill: {type: solid, color: "$primary"}`。
+4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill}`、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
+5. `icon`：`iconName: "fas:microchip"`（内置 60+ 离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
-7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, fill, stack}]`、`title`、`legend`。
+7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
+   - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`、`highlight_callout: "拐点 +38%"`；
+   - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表，柱状数值自动置底内白字防重叠。
 
-## 三、 14 套去卡片化编辑级骨架宏（`blueprint.yaml` 快捷编译）
-通过 `python scripts/byd_ppt.py compile blueprint.yaml -o deck_dir` 一键展开为标准 `.pptd v2`：
-- `cover_editorial`：左侧 62% 巨型标题+核心状态条 + 右侧 38% 几何色块或分栏配图
-- `cover_split_image`：整版出血 `16:9` 左留白封面图（自动加柔和左渐变护字层）+ 杂志大标题
+## 三、 20 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
+### 顶层全局开关（`blueprint.yaml`）
+- `theme_id`：主题 ID 或 `1~16` 编号；
+- `auto_palette_from_cover: true`：自动从封面图提取 WCAG-AA 主色并派生整套色板；
+- `style_reference: "<本地参考图路径>"`：从任意参考图提取风格 DNA 迁移至整套 PPT；
+- `morph: true`：整套开启 OOXML 原生平滑切换（也可单页写 `transition: morph`）；
+- `brand_id` + `use_brand_logo: true`：Opt-In 启用 7 大品牌官方矢量 Logo。
+
+### 单页通用增强字段（适用于大多数内容页宏）
+- `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
+- `title_highlight: "核心短语"`（可选 `highlight_color: "#FDE04788"`）：标题关键词下方荧光笔高亮色带；
+- `watermark: "01"` / `"2026"`：角落 6.5% 极浅出血巨型水印纹理。
+
+### 14 套基础编辑级骨架宏
+- `cover_editorial`：左 62% 巨型标题+核心状态条 + 右 38% 几何色块或分栏配图
+- `cover_split_image`：整版出血 `16:9` 左留白封面图（自动按主题底色生成柔和左渐变护字层）+ 杂志大标题
 - `toc_editorial`：左大字目录锚点 + 右细线编号目录
-- `chapter_divider`：深色/纹理底 + `92pt` 章节巨型数字 + 标题
+- `chapter_divider`：深色/纹理底 + `92pt` 章节巨型数字 + 标题（可配 `watermark`）
 - `asymmetric_3_7`：左 30% 核心判断/大数字 + 竖细线 + 右 65% 细线编号论据
-- `kpi_editorial_row`：3~4 列竖细线分隔大数字 KPI 看板 + 底部核心结论条
-- `chart_left_insights`：左 58% 原生可编辑图表 + 右 38% 大数字锚点与 3 条洞察
+- `kpi_editorial_row`：3~4 列竖细线分隔大数字 KPI 看板 + 底部核心结论条（支持 `pill_deltas: true` 胶囊涨跌标）
+- `chart_left_insights`：左 58% 原生可编辑图表（支持聚焦退灰与双轴柱线）+ 右 38% 大数字锚点与 3 条洞察
 - `two_col_compare`：顶粗线双栏对比（现状 vs 目标 / 方案A vs 方案B）
 - `timeline_horizontal`：带箭头横向时间轴与 3~5 阶段里程碑
 - `table_three_line`：极简咨询三线表 + 底部决策建议条
 - `architecture_layers`：3~4 层直角系统架构框图 + 模块与流向箭头
-- `image_left_points`：左 `4:3` 实证图片 + 右细线编号要点
-- `quote_manifesto`：高张力定调金句 / 核心决策宣言页
+- `image_left_points`：左图右细线编号要点；支持 `image_shape: arch|pill|roundRect|ellipse|cutout`（`cutout` 专用于透明底 3D 主体破框悬浮于柔彩底板）与 `floating_badge: {value, label}` 悬浮数据小浮标
+- `quote_manifesto`：高张力定调金句页（支持 `quote_highlight` 与 `watermark`）
 - `closing_loop`：与封面呼应的行动清单闭环封底页
+
+### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
+- `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）
+- `flywheel_cycle`：环形飞轮 / 闭环生态图（`center_title / center_sub` + 3~5 段 `stages: [{title, desc}]`）
+- `funnel_pyramid`：漏斗转化 / 金字塔分层图（`variant: funnel|pyramid` + 3~5 层 `layers: [{label, value, desc}]`）
+- `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（`items: [{label, note, percent, value, status, highlight}]` 或 `{before, after}` 哑铃模式）
+- `pictogram_stats`：象形图标阵 / Waffle 图（`icon / total / active / value / headline / body / active_label / inactive_label`）
+- `matrix_2x2`：四象限气泡决策矩阵（`quadrants / x_label / y_label / items: [{name, x, y, size, color}]`，`x, y` 范围 `0~100`，`size` 范围 `1~5`）

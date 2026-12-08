@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,17 @@ def find_local_browser() -> str | None:
         if Path(p).exists():
             return p
     return None
+
+
+def get_browser_launch_args() -> dict[str, Any]:
+    """Return cross-platform Playwright launch kwargs (Windows Edge/Chrome & Linux Docker sandbox safe)."""
+    launch_args: dict[str, Any] = {"headless": True}
+    exe = find_local_browser()
+    if exe:
+        launch_args["executable_path"] = exe
+    if not sys.platform.startswith("win"):
+        launch_args["args"] = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
+    return launch_args
 
 
 @lru_cache(maxsize=1)

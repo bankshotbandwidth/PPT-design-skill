@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .schema import dump_yaml_clean, find_pptd_entry, load_yaml_safe
-from .skeleton_expander import build_pptd_theme_block
+from .skeleton_expander import build_pptd_theme_block, load_themes, resolve_theme_id
 
 
 def _snapshot_deck(deck_root: Path) -> int:
@@ -78,16 +78,21 @@ def switch_deck_theme(
         raise ValueError(err)
 
     if theme_id:
-        pptd["themeId"] = theme_id
-        pptd["theme"] = build_pptd_theme_block(theme_id)
+        resolved_tid = resolve_theme_id(theme_id)
+        pptd["themeId"] = resolved_tid
+        pptd["theme"] = build_pptd_theme_block(resolved_tid)
 
-    if brand_id:
+    themes_all = load_themes()
+    deck_is_dark = (themes_all.get(pptd.get("themeId") or "", {}).get("mode") == "dark")
+
+    eff_brand = brand_id or (pptd.get("brandId") if enable_brand_logo else None)
+    if eff_brand:
         from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, resolve_brand
-        b_entry = resolve_brand(brand_id)
+        b_entry = resolve_brand(eff_brand)
         if b_entry:
             pptd["brandId"] = b_entry["id"]
-            pal = get_brand_palette(brand_id, dark=False)
-            if pal and not theme_id:
+            pal = get_brand_palette(eff_brand, dark=deck_is_dark)
+            if pal and brand_id and not theme_id:
                 pptd.setdefault("theme", {}).setdefault("colors", {}).update({
                     "primary": pal.get("accent", "#D61F2C"),
                     "accent": pal.get("accent2", "#18222F"),
@@ -105,13 +110,14 @@ def switch_deck_theme(
                 if rel_dark and (BRANDS_DIR / rel_dark).exists():
                     logo_dark_dst = f"media/{Path(rel_dark).name}"
                     shutil.copy2(BRANDS_DIR / rel_dark, root / logo_dark_dst)
-                # Inject/update brand_logo element across pages
+                # Inject/update brand_logo element across pages (dark-theme aware!)
                 for rel_p in pptd.get("pages") or []:
                     pf = root / rel_p
                     pd, _ = load_yaml_safe(pf)
                     if not isinstance(pd, dict):
                         continue
-                    is_dark_pg = str((pd.get("background") or {}).get("color", "")).lower() in ("$darkbg", "#111317", "#121417")
+                    bg_c = str((pd.get("background") or {}).get("color", "")).lower()
+                    is_dark_pg = deck_is_dark or bg_c in ("$darkbg", "#111317", "#121417", "#0f172a")
                     chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
                     if not chosen:
                         continue

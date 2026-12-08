@@ -18,8 +18,9 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 
 from ..shared.browser_engine import (
+    FONTS_DIR,
     build_offline_font_css,
-    find_local_browser,
+    get_browser_launch_args,
     make_intranet_route_blocker,
 )
 from ..shared.icons import get_icon_svg
@@ -659,6 +660,40 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                             parts.append(f'<line x1="{cx_bar:.1f}" y1="{py_c + ch + 1:.1f}" x2="{cx_bar:.1f}" y2="{y_top - 16:.1f}" stroke="{hl_css}" stroke-width="1.2"/>')
                             parts.append(f'<polygon points="{cx_bar-3:.1f},{y_top-19:.1f} {cx_bar+3:.1f},{y_top-19:.1f} {cx_bar:.1f},{y_top-14:.1f}" fill="{hl_css}"/>')
                 bar_idx += 1
+            elif stype == "waterfall":
+                # 1:1 mirror of chart_builder._add_native_waterfall (cumulative floating bars)
+                ti = col_idx.get((s.get("encode") or {}).get("isTotal")) if (s.get("encode") or {}).get("isTotal") else None
+                inc_col = _hex_to_css((s.get("increaseBars") or {}).get("fill") or "$success", tc, "#1E6B52")
+                dec_col = _hex_to_css((s.get("decreaseBars") or {}).get("fill") or "$danger", tc, "#B83B3B")
+                tot_col = _hex_to_css((s.get("totalBars") or {}).get("fill") or "$primary", tc, col)
+                wf_bars = []
+                running = 0.0
+                for ci, r in enumerate(rows):
+                    val = float(r[yi] or 0)
+                    is_tot = bool(r[ti]) if ti is not None and r[ti] is not None else False
+                    if is_tot:
+                        lo, hi = min(0.0, val), max(0.0, val)
+                        running = val
+                        bcol = tot_col
+                    else:
+                        lo, hi = min(running, running + val), max(running, running + val)
+                        running += val
+                        bcol = inc_col if val >= 0 else dec_col
+                    wf_bars.append((ci, val, lo, hi, bcol, is_tot))
+                wf_min = min(0.0, min(b[2] for b in wf_bars)) if wf_bars else 0.0
+                wf_max = max(b[3] for b in wf_bars) * 1.18 if wf_bars else 10.0
+                if wf_max == wf_min:
+                    wf_max = wf_min + 10.0
+                for ci, val, lo, hi, bcol, is_tot in wf_bars:
+                    x0 = left_pad + ci * slot_w + slot_w * 0.18
+                    w0 = slot_w * 0.64
+                    yt = top_pad + plot_h - ((hi - wf_min) / (wf_max - wf_min)) * plot_h
+                    yb = top_pad + plot_h - ((lo - wf_min) / (wf_max - wf_min)) * plot_h
+                    bh_i = max(3.0, yb - yt)
+                    parts.append(f'<rect x="{x0:.1f}" y="{yt:.1f}" width="{w0:.1f}" height="{bh_i:.1f}" rx="3" fill="{bcol}"/>')
+                    lbl_v = f"{val:g}" if is_tot else f"{val:+g}"
+                    parts.append(f'<text x="{x0 + w0/2:.1f}" y="{yt - 4:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{text_col}">{lbl_v}</text>')
+                bar_idx += 1
             elif stype in ("line", "area"):
                 y_fn = _y_pos_sec if _is_sec(s) else _y_pos
                 val_sfx = sec_suffix if _is_sec(s) else ""
@@ -759,9 +794,15 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3) 
     canvas = Image.new("RGB", (sheet_w, sheet_h), (235, 237, 240))
     draw = ImageDraw.Draw(canvas)
 
-    try:
-        font = ImageFont.truetype(r"C:\Windows\Fonts\arialbd.ttf", 18)
-    except Exception:
+    font = None
+    for fc in (r"C:\Windows\Fonts\arialbd.ttf", str(FONTS_DIR / "Coda-Regular.ttf"), str(FONTS_DIR / "MiSans-Regular.ttf")):
+        if Path(fc).exists():
+            try:
+                font = ImageFont.truetype(fc, 18)
+                break
+            except Exception:
+                pass
+    if font is None:
         font = ImageFont.load_default()
 
     for idx, p in enumerate(image_paths):
@@ -799,15 +840,11 @@ def render_deck_screenshots(
     pages_out.mkdir(parents=True, exist_ok=True)
 
     w, h = [int(x) for x in (pptd.get("size") or [960, 540])]
-    exe = find_local_browser()
     blocked_urls: list[str] = []
     saved_paths: list[Path] = []
 
     with sync_playwright() as pw:
-        launch_args = {"headless": True}
-        if exe:
-            launch_args["executable_path"] = exe
-        browser = pw.chromium.launch(**launch_args)
+        browser = pw.chromium.launch(**get_browser_launch_args())
         ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
         page = ctx.new_page()
         page.route("**/*", make_intranet_route_blocker(blocked_urls))
