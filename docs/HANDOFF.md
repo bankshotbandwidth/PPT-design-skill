@@ -34,8 +34,8 @@
    - `style-dna`（`scripts/shared/color_extractor.py`）：`< 35ms` 纯离线参考图风格 DNA 提取，输出明暗模式、WCAG-AA 全套色板、6 色图表色板与最邻近内置主题 ID。
 
 2. **离线高审美资产库（100% 离线自包含，拦截一切外网请求）**：
-   - **152 张预烘焙无字精选视觉库**（`assets/curated_media/manifest.json`）：
-     - `covers_16x9/`：**50 张**左 55% 留白 `1920×1080` 封面（28 张科技商务/建筑 + 12 张清亮温暖 + 10 张清新插画风）；
+   - **154 张预烘焙无字精选视觉库**（`assets/curated_media/manifest.json`）：
+     - `covers_16x9/`：**52 张**左 55% 留白 `1920×1080` 封面（28 张科技商务/建筑 + 14 张清亮温暖含 `cov_warm_13/14` + 10 张清新插画风）；
      - `chapters_16x9/`：**22 张**低对比章节过渡纹理（8 浅色 + 8 深色 + 6 清亮温暖）；
      - `insets_4x3/`：**32 张**内页 `1600×1200` 实证与概念配图（20 张商务/工业 + 6 张清亮温暖 + 6 张清新插画风）；
      - `cutouts_png/`：**48 款**透明底 3D 悬浮立体主体（覆盖汽车三电/智驾、AI 研发、品质 8D、经营决策、培训与绿色能源全场景，经 `scripts/merge_cutouts_pack.py` 自动裁边压缩）；
@@ -44,11 +44,15 @@
    - **16 套真实成品主题模板速览墙**（`assets/themes/themes_picker.png`，`2360×1606`）：由 `scripts/build_themes_showcase_picker.py` 用真实引擎逐套渲染 16 张真实成品页（融入真实封面、3D 主体、Bento、双轴/聚焦图表、拱门裁切与 Opt-In 品牌 Logo）拼合而成。
    - **13 款压缩子集化免费商用字体**（`assets/fonts/`，21.8 MB）+ **7 大品牌 Opt-In 官方 VI**（`assets/brands/`）+ **7 大比亚迪本地化场景指南**（`references/scenarios/01~07`）。
 
-3. **交互流程、双端兼容与防卡死机制（`SKILL.md` & `references/pptd-spec.md`）**：
+3. **交互流程、双端兼容、可视化文档与全量 UAT 交付物**：
    - **两段式选模板门禁**：需求模糊时先一次性追问核心需求（先不发模板墙），补齐后再发 `themes_picker.png` 供选 `1~16`；用户已上传文档/大段完整文本时直接展示 `themes_picker.png` 供选风格（若已指定风格或要求“直接出”则跳过）；交付后提示可随时换主题/底图/3D 主体/加 Logo/贴参考图。
-   - **用户自有素材最高优先级**：优先扫描并使用用户本地文件夹自带的文档与真实照片/产品图，缺失处再用 152 张离线库补齐。
+   - **用户自有素材最高优先级**：优先扫描并使用用户本地文件夹自带的文档与真实照片/产品图，缺失处再用 154 张离线库补齐。
    - **多模态终检防卡死兜底**：视觉精修上限 `Max Retry <= 2`，满 2 轮且 `check` 为 `0 Error` 时强制放行导出；多模态工具临时报错/超时先重试最多 2 次，仍失败则降级跳过终检直接导出 `.pptx`。
    - **Windows 本地 / Linux 云端容器双端兼容**：`SKILL.md` CLI 路径统一使用正斜杠，`browser_engine.py` 在非 Windows 环境自动启用 `--no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage`。
+   - **面向业务与领导的配套文档与实测成品库**：
+     - 离线交互式全景工作原理网页：`docs/SKILL_GUIDE.html`（含宏观 5 步流程图、6 层乐高透视交互器、7 大组件说明、双保险质检与原生导出对比，0 外网依赖）
+     - 20 条可复制内部 UAT 测试集：`docs/INTERNAL_TEST_CASES.md`
+     - 15~18 页长版 20 例全量 UAT 报告与 14 份成品 `.pptx`：`docs/UAT_TEST_REPORT.md` + `examples/uat_20_full/`（`20/20 PASS`，平均 `8.6~10.1s`/套）
 
 ---
 
@@ -78,6 +82,10 @@ python tests/run_e2e_7scenarios_benchmark.py   # 7大比亚迪场景全量基准
 | `35a48f9` | 将 `themes_picker.png` 升级为 **16 套真实成品主题模板速览墙**（`build_themes_showcase_picker.py`） |
 | `9df80e1` / `856b3c1` / `564ac2c` | 完善模板墙触发流程、VLM 满 2 轮强制导出 + 临时报错 2 次重试降级、跨平台正斜杠路径统一 |
 | `e41c5f9` / `102f80a` | 深度审计 9 大优化（SVG 池化提速 40 倍、HTML 瀑布图、Linux 沙箱、暗色 Logo 修复、20 套宏规范手册），并保持 GitHub 内部工具绑定与本机模拟测试环境隔离 |
+| `2fa17cc` | 升级离线交互式全景工作原理网页 `docs/SKILL_GUIDE.html`（面向业务与管理层，0 外网请求） |
+| `4ceebbd` | 新增 20 例内部桌面智能体可直接复制实测的 UAT/QA 测试集 `docs/INTERNAL_TEST_CASES.md` |
+| `f09096d` | 调用本机安装版 Skill 全量跑通 15~18 页长版 20 例 UAT（`20/20 PASS`），发布 14 份长版 `.pptx` 与 `docs/UAT_TEST_REPORT.md` |
+| `812e8e7` | 新增 2 张 16:9 极简新能源建筑封面（`cov_warm_13/14`），封面库达 52 张、总离线视觉库达 **154 张** |
 
 ---
 
