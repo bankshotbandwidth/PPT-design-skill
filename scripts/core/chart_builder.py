@@ -212,14 +212,56 @@ def _upgrade_to_dual_axis_combo_ooxml(
 
         lineChart.append(ser_el)
 
-    # Data labels on lineChart
+    # Data labels on lineChart: positioned ABOVE points in crisp 9.5pt bold line accent color
+    line_col_hex = "C0563E"
+    if line_indices:
+        scfg_first = series[line_indices[0]]
+        l_col = scfg_first.get("lineColor") or scfg_first.get("fill") or palette[line_indices[0] % len(palette)]
+        l_rgb = _rgb(l_col if isinstance(l_col, str) else palette[line_indices[0] % len(palette)], tc)
+        line_col_hex = f"{l_rgb[0]:02X}{l_rgb[1]:02X}{l_rgb[2]:02X}"
+
     dlbls = etree.SubElement(lineChart, _cq("dLbls"))
+    tx_dl = etree.SubElement(dlbls, _cq("txPr"))
+    etree.SubElement(tx_dl, _aq("bodyPr"))
+    etree.SubElement(tx_dl, _aq("lstStyle"))
+    p_dl = etree.SubElement(tx_dl, _aq("p"))
+    pPr_dl = etree.SubElement(p_dl, _aq("pPr"))
+    rPr_dl = etree.SubElement(pPr_dl, _aq("defRPr"), sz="950", b="1")
+    sf_dl = etree.SubElement(rPr_dl, _aq("solidFill"))
+    etree.SubElement(sf_dl, _aq("srgbClr"), val=line_col_hex)
     etree.SubElement(dlbls, _cq("dLblPos"), val="t")
     etree.SubElement(dlbls, _cq("showLegendKey"), val="0")
     etree.SubElement(dlbls, _cq("showVal"), val="1")
     etree.SubElement(dlbls, _cq("showCatName"), val="0")
     etree.SubElement(dlbls, _cq("showSerName"), val="0")
     etree.SubElement(dlbls, _cq("showPercent"), val="0")
+
+    # Bar data labels: move INSIDE bar base (inBase) in crisp 9.5pt bold white so they NEVER collide with line labels!
+    bar_dlbls = barChart.find(_cq("dLbls"))
+    if bar_dlbls is not None:
+        barChart.remove(bar_dlbls)
+    bar_dlbls = etree.Element(_cq("dLbls"))
+    b_tx = etree.SubElement(bar_dlbls, _cq("txPr"))
+    etree.SubElement(b_tx, _aq("bodyPr"))
+    etree.SubElement(b_tx, _aq("lstStyle"))
+    b_p = etree.SubElement(b_tx, _aq("p"))
+    b_pPr = etree.SubElement(b_p, _aq("pPr"))
+    b_rPr = etree.SubElement(b_pPr, _aq("defRPr"), sz="950", b="1")
+    b_sf = etree.SubElement(b_rPr, _aq("solidFill"))
+    etree.SubElement(b_sf, _aq("srgbClr"), val="FFFFFF")
+    etree.SubElement(bar_dlbls, _cq("dLblPos"), val="inBase")
+    etree.SubElement(bar_dlbls, _cq("showLegendKey"), val="0")
+    etree.SubElement(bar_dlbls, _cq("showVal"), val="1")
+    etree.SubElement(bar_dlbls, _cq("showCatName"), val="0")
+    etree.SubElement(bar_dlbls, _cq("showSerName"), val="0")
+    etree.SubElement(bar_dlbls, _cq("showPercent"), val="0")
+    # Insert bar_dlbls right before <c:gapWidth> or <c:axId>
+    ins_idx = len(barChart)
+    for k, ch in enumerate(list(barChart)):
+        if ch.tag in (_cq("gapWidth"), _cq("overlap"), _cq("axId")):
+            ins_idx = k
+            break
+    barChart.insert(ins_idx, bar_dlbls)
 
     etree.SubElement(lineChart, _cq("marker"), val="1")
     etree.SubElement(lineChart, _cq("smooth"), val="0")

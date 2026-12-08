@@ -640,7 +640,11 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                         lbl_fill = text_col
                         lbl_fw = "600"
                     parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{max(4, bw_i - 2):.1f}" height="{bar_h:.1f}" rx="3" fill="{bar_fill}"/>')
-                    parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
+                    if has_dual_axis and bar_h >= 22:
+                        # Dual-axis combo chart: place bar value cleanly inside bar base in crisp white to avoid any line label collision
+                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{base_y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#FFFFFF">{val:g}</text>')
+                    else:
+                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
                     # Focus callout pill + downward pointer arrow above highlighted bar
                     if bar_idx == 0 and cat_name in hl_callouts:
                         ctext = hl_callouts[cat_name]
