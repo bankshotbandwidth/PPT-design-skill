@@ -79,7 +79,7 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck 
 2. **重点页放大精修（最多 2 轮止损）**：仅对疑似有排版瑕疵的 1~2 页调用 `multimodal_understanding` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
 3. **防卡死兜底放行红线（绝不阻塞 `.pptx` 导出）**：
    - **满 2 轮强制导出**：`Max Retry <= 2` 是止损上限而非死锁条件；只要第三步机器硬检 `check` 为 `0 Error`，达到 2 轮精修上限后**无论是否仍有轻微视觉瑕疵，必须立刻停止重试并进入下方 `export` 正常交付**（如有残留小瑕疵，交付时如实提示用户可局部微调）；
-   - **多模态工具异常降级**：若 `multimodal_understanding` 调用报错、超时或不可用，**直接跳过视觉终检**，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
+   - **多模态工具异常重试与降级**：若 `multimodal_understanding` 临时报错或超时，先重试最多 **2 次**；若连续重试 2 次仍失败或工具不可用，再降级跳过视觉终检，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
 4. **导出 100% 原生可编辑 `.pptx` 并交付**：
    ```powershell
    python "<SKILL_ROOT>\scripts\byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
