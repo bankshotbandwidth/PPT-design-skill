@@ -34,5 +34,26 @@
 
 ---
 
-### 附：12 套内置杂志级主题母版速览卡
+### 附 1：12 套内置杂志级主题母版速览卡
 ![12套主题速览卡](../assets/themes/themes_picker.png)
+
+---
+
+### 附 2：104 张离线无字精选视觉资产库（`seedream-5-5` 预烘焙）
+
+覆盖 **科技商务、清亮温暖、清新插画** 三大调性（总计 `50` 张 `16:9` 左留白封面 + `22` 张章节过渡纹理 + `32` 张 `4:3` 内页实证配图，详见 [`assets/curated_media/manifest.json`](../assets/curated_media/manifest.json)）：
+
+#### A. 清亮 · 明快 · 温暖风格扩展包（24 张）
+![清亮明快温暖24张速览](../assets/curated_media/warm_bright_pack_24.jpg)
+
+#### B. 清新编辑插画风扩展包（16 张）
+![清新插画风16张速览](../assets/curated_media/illus_fresh_pack_16.jpg)
+
+#### C. 全量 50 张 `16:9` 左留白封面底图总览墙
+![全量50张封面总览墙](../assets/curated_media/covers_sheet.jpg)
+
+#### D. 22 张章节过渡纹理与 32 张 `4:3` 内页实证配图总览墙
+- **章节过渡纹理（22 张）**：
+  ![章节过渡纹理总览墙](../assets/curated_media/chapters_sheet.jpg)
+- **内页实证与概念配图（32 张）**：
+  ![内页实证配图总览墙](../assets/curated_media/insets_sheet.jpg)
