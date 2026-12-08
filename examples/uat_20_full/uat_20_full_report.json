@@ -1,0 +1,266 @@
+[
+  {
+    "tc": "TC-01",
+    "name": "极模糊需求先追问后亮模板墙门禁",
+    "pass": true,
+    "detail": "两段式门禁 + 16套真实模板墙就绪"
+  },
+  {
+    "tc": "TC-02",
+    "pass": true,
+    "slides": 16,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 1444.5,
+    "elapsed_s": 9.72,
+    "pptx_rel": "examples/uat_20_full/TC-02/TC-02.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-02/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-02\\TC-02.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-02\\deck",
+    "name": "完整文本+选13号模板墙生成AI大赛汇报"
+  },
+  {
+    "tc": "TC-03",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 820.6,
+    "elapsed_s": 8.73,
+    "pptx_rel": "examples/uat_20_full/TC-03/TC-03.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-03/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-03\\TC-03.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-03\\deck",
+    "name": "指定14号主题零阻塞直出ESG汇报"
+  },
+  {
+    "tc": "TC-04",
+    "pass": true,
+    "slides": 18,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:ChineseOrphanWrap] pages/01_cover.page id=\"cover_title\" Title wrapped with single orphan char \"告\" on last line"
+    ],
+    "size_kb": 1329.1,
+    "elapsed_s": 9.69,
+    "pptx_rel": "examples/uat_20_full/TC-04/TC-04.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-04/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-04\\TC-04.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-04\\deck",
+    "name": "经营管理汇报(Bento+双轴防重叠+高亮胶囊)"
+  },
+  {
+    "tc": "TC-05",
+    "pass": true,
+    "slides": 16,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 1314.0,
+    "elapsed_s": 9.16,
+    "pptx_rel": "examples/uat_20_full/TC-05/TC-05.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-05/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-05\\TC-05.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-05\\deck",
+    "name": "研发架构评审(四层架构+飞轮+3D芯片)"
+  },
+  {
+    "tc": "TC-06",
+    "pass": true,
+    "slides": 16,
+    "errors": 0,
+    "warnings": 0,
+    "issues": [],
+    "size_kb": 1459.2,
+    "elapsed_s": 9.19,
+    "pptx_rel": "examples/uat_20_full/TC-06/TC-06.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-06/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-06\\TC-06.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-06\\deck",
+    "name": "品质8D复盘(三线表+哑铃进度+3D预警灯)"
+  },
+  {
+    "tc": "TC-07",
+    "pass": true,
+    "slides": 17,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 1744.8,
+    "elapsed_s": 10.1,
+    "pptx_rel": "examples/uat_20_full/TC-07/TC-07.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-07/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-07\\TC-07.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-07\\deck",
+    "name": "商务企划(清新插画+图色共生+漏斗+四象限)"
+  },
+  {
+    "tc": "TC-08",
+    "pass": true,
+    "slides": 16,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 734.5,
+    "elapsed_s": 9.53,
+    "pptx_rel": "examples/uat_20_full/TC-08/TC-08.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-08/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-08\\TC-08.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-08\\deck",
+    "name": "经营分析(聚焦退灰+7/10汽车阵+瀑布图)"
+  },
+  {
+    "tc": "TC-09",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 799.9,
+    "elapsed_s": 8.74,
+    "pptx_rel": "examples/uat_20_full/TC-09/TC-09.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-09/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-09\\TC-09.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-09\\deck",
+    "name": "内部培训(拱门形Arch裁切+时间轴+浮标)"
+  },
+  {
+    "tc": "TC-10",
+    "pass": true,
+    "slides": 16,
+    "errors": 0,
+    "warnings": 2,
+    "issues": [
+      "[fixed: false][Warning:ChineseOrphanWrap] pages/01_cover.page id=\"cover_title\" Title wrapped with single orphan char \"会\" on last line",
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 1070.7,
+    "elapsed_s": 9.34,
+    "pptx_rel": "examples/uat_20_full/TC-10/TC-10.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-10/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-10\\TC-10.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-10\\deck",
+    "name": "品牌发布(15号活力红+BYD官方Logo+水印+Morph)"
+  },
+  {
+    "tc": "TC-11",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 1,
+    "issues": [
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 511.5,
+    "elapsed_s": 8.66,
+    "pptx_rel": "examples/uat_20_full/TC-11/TC-11.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-11/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-11\\TC-11.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-11\\deck",
+    "name": "本地文件夹自有照片(宏+自由页自动拷入打包)"
+  },
+  {
+    "tc": "TC-12",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 2,
+    "issues": [
+      "[fixed: false][Warning:ChineseOrphanWrap] pages/01_cover.page id=\"cover_title\" Title wrapped with single orphan char \"化\" on last line",
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 556.0,
+    "elapsed_s": 8.89,
+    "pptx_rel": "examples/uat_20_full/TC-12/TC-12.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-12/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-12\\TC-12.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-12\\deck",
+    "name": "参考图Style DNA提取与一键风格迁移"
+  },
+  {
+    "tc": "TC-13",
+    "name": "15页旧PPT逆向convert+换13号主题翻新导出",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 0,
+    "size_kb": 836.0,
+    "elapsed_s": 0.97,
+    "pptx_rel": "examples/uat_20_full/TC-13/TC-13_renovated.pptx"
+  },
+  {
+    "tc": "TC-14",
+    "name": "18页PPT单页秒级改字Patch(不重做整套)",
+    "pass": true,
+    "slides": 18,
+    "errors": 0,
+    "warnings": 0,
+    "elapsed_s": 3.03,
+    "detail": "patch=0.39s, export=2.64s",
+    "pptx_rel": "examples/uat_20_full/TC-04/TC-04_patched_text.pptx"
+  },
+  {
+    "tc": "TC-15",
+    "name": "18页整套一键换7号暗黑主题+腾势反白Logo",
+    "pass": true,
+    "elapsed_s": 0.78,
+    "detail": "暗色页自动切换反白版腾势矢量Logo"
+  },
+  {
+    "tc": "TC-16",
+    "name": "18页PPT删页+快照版本无损回滚",
+    "pass": true,
+    "detail": "删除后剩 17 页 -> 回滚 rev_3 恢复 18 页"
+  },
+  {
+    "tc": "TC-17",
+    "name": "中台去部门化与默认无Logo红线",
+    "pass": true,
+    "detail": "15页全篇零未授权Logo、零硬编码开发部门"
+  },
+  {
+    "tc": "TC-18",
+    "pass": true,
+    "slides": 15,
+    "errors": 0,
+    "warnings": 2,
+    "issues": [
+      "[fixed: false][Warning:ChineseOrphanWrap] pages/01_cover.page id=\"cover_title\" Title wrapped with single orphan char \"稿\" on last line",
+      "[fixed: false][Warning:TextOverflow] pages/09_flywheel.page id=\"fw_hub_title\" Text overflows vertically by 6px (content 42px > bounds.h 36px)"
+    ],
+    "size_kb": 693.2,
+    "elapsed_s": 8.63,
+    "pptx_rel": "examples/uat_20_full/TC-18/TC-18.pptx",
+    "sheet_rel": "examples/uat_20_full/TC-18/contact_sheet.png",
+    "pptx_abs": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\examples\\uat_20_full\\TC-18\\TC-18.pptx",
+    "deck_dir": "D:\\04_个人\\海报制作skill\\byd-ppt-maker\\workspace\\_uat_20_full\\TC-18\\deck",
+    "name": "防虚构数据([待补充]占位安全渲染)"
+  },
+  {
+    "tc": "TC-19",
+    "name": "极端长文本真实字形溢出捕获压测",
+    "pass": true,
+    "detail": "精准捕获: ['TextOverflow']"
+  },
+  {
+    "tc": "TC-20",
+    "name": "双端兼容/Linux沙箱/VLM兜底验证",
+    "pass": true,
+    "detail": "正斜杠+Linux --no-sandbox+2轮兜底全部通过"
+  }
+]
