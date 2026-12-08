@@ -9,12 +9,14 @@ asymmetric 12-column grids, oversized typography, and zero rounded-card clutter.
 """
 from __future__ import annotations
 
+import colorsys
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import Any
 
-from .schema import dump_yaml_clean, load_yaml_safe
+from .schema import HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 THEMES_PATH = SKILL_ROOT / "assets" / "themes" / "themes.json"
@@ -1261,14 +1263,84 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
 def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 124 if spec.get("subtitle") else 110
-    if spec.get("image"):
+    img_src = str(spec.get("image") or "")
+    img_shape = str(spec.get("image_shape") or "").strip()
+    is_cutout = (img_shape == "cutout") or (not img_shape and ("cutouts_png" in img_src or img_src.lower().endswith(".png") and "cut_" in img_src.lower()))
+
+    if img_src:
+        if is_cutout:
+            # Pastel backdrop card + transparent PNG slightly breaking out of top/right edge
+            els.append({
+                "elementId": "left_cutout_backdrop",
+                "elementType": "shape",
+                "bounds": [48, top_y + 24, 372, 304],
+                "shapeName": "roundRect",
+                "adjustments": [6000],
+                "fill": {"type": "solid", "color": "$primary", "alpha": 0.08},
+            })
+            els.append({
+                "elementId": "left_img",
+                "elementType": "image",
+                "bounds": [62, top_y - 4, 376, 326],
+                "src": img_src,
+                "fit": {"mode": "contain"},
+            })
+        else:
+            img_el: dict[str, Any] = {
+                "elementId": "left_img",
+                "elementType": "image",
+                "bounds": [48, top_y, 396, 332],
+                "src": img_src,
+                "fit": {"mode": "cover"},
+            }
+            if img_shape in ("arch", "pill", "roundRect", "ellipse"):
+                img_el["cropShape"] = {"shapeName": img_shape}
+            els.append(img_el)
+
+    # Optional floating stat badge at bottom-right of image (100% native editable)
+    fbadge = spec.get("floating_badge")
+    if isinstance(fbadge, dict) and (fbadge.get("value") or fbadge.get("label")):
+        fb_w = 152.0
+        fb_h = 64.0
+        fb_x = 48.0 + 396.0 - fb_w - 10.0
+        fb_y = top_y + 332.0 - fb_h - 10.0
+        fb_col = str(fbadge.get("color") or "$primary")
         els.append({
-            "elementId": "left_img",
-            "elementType": "image",
-            "bounds": [48, top_y, 396, 332],
-            "src": spec["image"],
-            "fit": {"mode": "cover"},
+            "elementId": "floating_badge_bg",
+            "elementType": "shape",
+            "bounds": [fb_x, fb_y, fb_w, fb_h],
+            "shapeName": "roundRect",
+            "adjustments": [14000],
+            "fill": {"type": "solid", "color": "#FFFFFF"},
+            "shadow": {"offset": [0, 4], "blur": 12, "color": "#0F172A24"},
         })
+        els.append({
+            "elementId": "floating_badge_val",
+            "elementType": "text",
+            "bounds": [fb_x + 12, fb_y + 8, fb_w - 24, 28],
+            "content": {
+                "style": "$bigNum",
+                "fontSize": 22,
+                "color": fb_col,
+                "text": str(fbadge.get("value", "")),
+                "align": ["left", "middle"],
+                "wrap": False,
+            },
+        })
+        els.append({
+            "elementId": "floating_badge_lbl",
+            "elementType": "text",
+            "bounds": [fb_x + 12, fb_y + 38, fb_w - 24, 18],
+            "content": {
+                "style": "$caption",
+                "fontSize": 10.5,
+                "color": "$muted",
+                "text": str(fbadge.get("label", "")),
+                "align": ["left", "middle"],
+                "wrap": False,
+            },
+        })
+
     if spec.get("image_caption"):
         els.append({
             "elementId": "left_img_cap",
@@ -1783,6 +1855,634 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
     return {"pageType": "bento", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
 
+def _arc_cubic_segments(cx: float, cy: float, r: float, a0: float, a1: float, steps: int = 2) -> list[tuple[float, float, float, float, float, float]]:
+    """Approximate circular arc from angle a0 to a1 (radians) using cubic Bezier segments (exact for OOXML custGeom)."""
+    segs = []
+    da = (a1 - a0) / max(1, steps)
+    for k in range(max(1, steps)):
+        t0 = a0 + k * da
+        t1 = t0 + da
+        alpha = (4.0 / 3.0) * math.tan((t1 - t0) / 4.0)
+        x0, y0 = cx + r * math.cos(t0), cy + r * math.sin(t0)
+        x3, y3 = cx + r * math.cos(t1), cy + r * math.sin(t1)
+        x1, y1 = x0 - alpha * r * math.sin(t0), y0 + alpha * r * math.cos(t0)
+        x2, y2 = x3 + alpha * r * math.sin(t1), y3 - alpha * r * math.cos(t1)
+        segs.append((x1, y1, x2, y2, x3, y3))
+    return segs
+
+
+def _annular_wedge_svg_path(cx: float, cy: float, r_in: float, r_out: float, a0: float, a1: float) -> str:
+    """Build an M/C/L/Z SVG path for an annular arc segment (100% compatible with HTML SVG & OOXML custGeom)."""
+    sx, sy = cx + r_out * math.cos(a0), cy + r_out * math.sin(a0)
+    parts = [f"M {sx:.1f},{sy:.1f}"]
+    for x1, y1, x2, y2, x3, y3 in _arc_cubic_segments(cx, cy, r_out, a0, a1, steps=2):
+        parts.append(f"C {x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} {x3:.1f},{y3:.1f}")
+    ix0, iy0 = cx + r_in * math.cos(a1), cy + r_in * math.sin(a1)
+    parts.append(f"L {ix0:.1f},{iy0:.1f}")
+    for x1, y1, x2, y2, x3, y3 in _arc_cubic_segments(cx, cy, r_in, a1, a0, steps=2):
+        parts.append(f"C {x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} {x3:.1f},{y3:.1f}")
+    parts.append("Z")
+    return " ".join(parts)
+
+
+def _expand_flywheel_cycle(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """100% native editable vector flywheel / closed-loop cycle infographic (3~5 annular arc segments + center hub)."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 122 if spec.get("subtitle") else 108
+    stages = list(spec.get("stages") or spec.get("items") or [])[:5]
+    n = max(3, min(5, len(stages))) if stages else 4
+    if not stages:
+        stages = [{"title": f"阶段 {i+1}", "desc": ""} for i in range(n)]
+
+    # Centered flywheel ring box [330, top_y+26, 300, 300]
+    box_x, box_y, box_s = 330.0, float(top_y + 32), 300.0
+    cx, cy = box_s / 2.0, box_s / 2.0
+    r_out, r_in = 142.0, 88.0
+    gap_rad = 0.085
+    step_rad = (2.0 * math.pi) / n
+    start_offset = -math.pi / 2.0
+
+    ring_styles = [
+        {"type": "solid", "color": "$primary"},
+        {"type": "solid", "color": "$accent"},
+        {"type": "solid", "color": "$primary", "alpha": 0.72},
+        {"type": "solid", "color": "$accent", "alpha": 0.74},
+        {"type": "solid", "color": "$primary", "alpha": 0.50},
+    ]
+
+    for i, st in enumerate(stages[:n]):
+        a0 = start_offset + i * step_rad + gap_rad / 2.0
+        a1 = start_offset + (i + 1) * step_rad - gap_rad / 2.0
+        svg_d = _annular_wedge_svg_path(cx, cy, r_in, r_out, a0, a1)
+        els.append({
+            "elementId": f"fw_arc_{i+1}",
+            "elementType": "shape",
+            "bounds": [box_x, box_y, box_s, box_s],
+            "shapeName": "custom",
+            "viewBox": [int(box_s), int(box_s)],
+            "path": svg_d,
+            "fill": ring_styles[i % len(ring_styles)],
+        })
+        # Stage number label inside the arc midpoint
+        amid = (a0 + a1) / 2.0
+        rmid = (r_in + r_out) / 2.0
+        nx = box_x + cx + rmid * math.cos(amid) - 18.0
+        ny = box_y + cy + rmid * math.sin(amid) - 12.0
+        els.append({
+            "elementId": f"fw_num_{i+1}",
+            "elementType": "text",
+            "bounds": [round(nx, 1), round(ny, 1), 36.0, 24.0],
+            "content": {
+                "style": "$heading",
+                "fontSize": 14,
+                "bold": True,
+                "color": "#FFFFFF",
+                "text": f"0{i+1}",
+                "align": ["center", "middle"],
+                "wrap": False,
+            },
+        })
+
+    # Center anchor hub
+    hub_d = 152.0
+    hub_x = box_x + (box_s - hub_d) / 2.0
+    hub_y = box_y + (box_s - hub_d) / 2.0
+    els.append({
+        "elementId": "fw_hub_bg",
+        "elementType": "shape",
+        "bounds": [hub_x, hub_y, hub_d, hub_d],
+        "shapeName": "ellipse",
+        "fill": {"type": "solid", "color": "$surface"},
+        "border": {"style": "solid", "width": 1.2, "color": "$line"},
+    })
+    els.append({
+        "elementId": "fw_hub_title",
+        "elementType": "text",
+        "bounds": [hub_x + 14, hub_y + (44 if spec.get("center_sub") else 56), hub_d - 28, 36],
+        "content": {
+            "style": "$heading",
+            "fontSize": 16,
+            "color": "$primary",
+            "text": str(spec.get("center_title") or "增长飞轮"),
+            "align": ["center", "middle"],
+        },
+    })
+    if spec.get("center_sub"):
+        els.append({
+            "elementId": "fw_hub_sub",
+            "elementType": "text",
+            "bounds": [hub_x + 16, hub_y + 82, hub_d - 32, 34],
+            "content": {
+                "style": "$caption",
+                "fontSize": 10.5,
+                "color": "$muted",
+                "text": str(spec["center_sub"]),
+                "align": ["center", "top"],
+            },
+        })
+
+    # Place stage callout descriptions symmetrically on right & left columns
+    right_slots = []
+    left_slots = []
+    for i, st in enumerate(stages[:n]):
+        amid = start_offset + (i + 0.5) * step_rad
+        if math.cos(amid) >= -0.05:
+            right_slots.append((i, st))
+        else:
+            left_slots.append((i, st))
+
+    def _emit_side_notes(slot_list: list[tuple[int, Any]], x_text: float, align_h: str) -> None:
+        m = len(slot_list)
+        if not m:
+            return
+        avail = 320.0
+        row_h = min(130.0, avail / m)
+        start_y = box_y + max(0.0, (box_s - row_h * m) / 2.0)
+        for k, (idx_orig, st) in enumerate(slot_list):
+            sy = start_y + k * row_h
+            st_t = st.get("title", "") if isinstance(st, dict) else str(st)
+            st_d = st.get("desc", "") if isinstance(st, dict) else ""
+            col = "$primary" if idx_orig % 2 == 0 else "$accent"
+            els.append({
+                "elementId": f"fw_st_h_{idx_orig+1}",
+                "elementType": "text",
+                "bounds": [x_text, sy + 4, 248.0, 24.0],
+                "content": {
+                    "style": "$heading",
+                    "fontSize": 14,
+                    "color": col,
+                    "text": f"0{idx_orig+1}  {st_t}",
+                    "align": [align_h, "top"],
+                },
+            })
+            if st_d:
+                els.append({
+                    "elementId": f"fw_st_b_{idx_orig+1}",
+                    "elementType": "text",
+                    "bounds": [x_text, sy + 30, 248.0, max(36.0, row_h - 38.0)],
+                    "content": {
+                        "style": "$body",
+                        "fontSize": 12,
+                        "color": "$muted",
+                        "text": st_d,
+                        "align": [align_h, "top"],
+                    },
+                })
+
+    _emit_side_notes(left_slots, 48.0, "right")
+    _emit_side_notes(right_slots, 664.0, "left")
+
+    return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
+def _expand_funnel_pyramid(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """100% native editable vector funnel or pyramid layers (custom trapezoids + leader lines + right annotations)."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 124 if spec.get("subtitle") else 110
+    layers = list(spec.get("layers") or spec.get("stages") or [])[:5]
+    n = max(1, len(layers))
+    is_pyramid = str(spec.get("variant") or "funnel").strip().lower() == "pyramid"
+
+    avail_h = 486.0 - top_y
+    gap = 10.0
+    layer_h = (avail_h - gap * (n - 1)) / n
+    center_x = 248.0
+    max_w, min_w = 380.0, 128.0
+
+    fills = [
+        {"type": "solid", "color": "$primary"},
+        {"type": "solid", "color": "$primary", "alpha": 0.80},
+        {"type": "solid", "color": "$primary", "alpha": 0.62},
+        {"type": "solid", "color": "$accent", "alpha": 0.85},
+        {"type": "solid", "color": "$accent"},
+    ]
+
+    for i, ly in enumerate(layers):
+        y = top_y + i * (layer_h + gap)
+        t0 = i / n
+        t1 = (i + 1) / n
+        if is_pyramid:
+            w_top = min_w + (max_w - min_w) * t0
+            w_bot = min_w + (max_w - min_w) * t1
+        else:
+            w_top = max_w - (max_w - min_w) * t0
+            w_bot = max_w - (max_w - min_w) * t1
+
+        box_w = max(w_top, w_bot)
+        bx = center_x - box_w / 2.0
+        dx_top = (box_w - w_top) / 2.0
+        dx_bot = (box_w - w_bot) / 2.0
+        path_d = (
+            f"M {dx_top:.1f},0 L {dx_top + w_top:.1f},0 "
+            f"L {dx_bot + w_bot:.1f},{layer_h:.1f} L {dx_bot:.1f},{layer_h:.1f} Z"
+        )
+        els.append({
+            "elementId": f"fp_trap_{i+1}",
+            "elementType": "shape",
+            "bounds": [round(bx, 1), round(y, 1), round(box_w, 1), round(layer_h, 1)],
+            "shapeName": "custom",
+            "viewBox": [int(round(box_w)), int(round(layer_h))],
+            "path": path_d,
+            "fill": fills[i % len(fills)],
+        })
+
+        lbl = ly.get("label", ly.get("title", f"Layer {i+1}")) if isinstance(ly, dict) else str(ly)
+        val = str(ly.get("value", "")) if isinstance(ly, dict) else ""
+        desc = str(ly.get("desc", ly.get("note", ""))) if isinstance(ly, dict) else ""
+        in_txt = f"{lbl}  {val}".strip() if (val and len(lbl) <= 8) else lbl
+        els.append({
+            "elementId": f"fp_in_{i+1}",
+            "elementType": "text",
+            "bounds": [round(center_x - min(w_top, w_bot) * 0.48, 1), round(y + 4, 1), round(min(w_top, w_bot) * 0.96, 1), round(layer_h - 8, 1)],
+            "content": {
+                "style": "$heading",
+                "fontSize": 13.5,
+                "bold": True,
+                "color": "#FFFFFF",
+                "text": in_txt,
+                "align": ["center", "middle"],
+            },
+        })
+
+        # Horizontal leader line from right trapezoid midpoint to right annotation column
+        right_edge = center_x + ((w_top + w_bot) / 4.0) + 8.0
+        line_end = 472.0
+        mid_y = y + layer_h / 2.0
+        if line_end > right_edge + 6:
+            els.append({
+                "elementId": f"fp_line_{i+1}",
+                "elementType": "line",
+                "bounds": [round(right_edge, 1), round(mid_y, 1), round(line_end - right_edge, 1), 1],
+                "viewBox": [max(1, int(round(line_end - right_edge))), 1],
+                "points": f"0,0 {max(1, int(round(line_end - right_edge)))},0",
+                "border": {"style": "dash", "width": 0.9, "color": "$line"},
+            })
+
+        if val:
+            els.append({
+                "elementId": f"fp_val_{i+1}",
+                "elementType": "text",
+                "bounds": [482.0, round(y + 4, 1), 108.0, round(layer_h - 8, 1)],
+                "content": {
+                    "style": "$bigNum",
+                    "fontSize": 22,
+                    "color": "$primary" if i < n - 1 else "$accent",
+                    "text": val,
+                    "align": ["left", "middle"],
+                    "wrap": False,
+                },
+            })
+        els.append({
+            "elementId": f"fp_desc_{i+1}",
+            "elementType": "text",
+            "bounds": [598.0 if val else 482.0, round(y + 4, 1), 314.0 if val else 430.0, round(layer_h - 8, 1)],
+            "content": {
+                "style": "$body",
+                "fontSize": 12.5,
+                "color": "$text" if not val else "$muted",
+                "text": desc or lbl,
+                "align": ["left", "middle"],
+            },
+        })
+
+    return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
+def _expand_progress_bars_board(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """100% native editable pill progress bars or before/after dumbbell comparison board."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 126 if spec.get("subtitle") else 112
+    items = list(spec.get("items") or [])[:6]
+    n = max(1, len(items))
+    avail_h = 486.0 - top_y
+    row_h = min(72.0, avail_h / n)
+    track_x, track_w, track_h = 316.0, 388.0, 14.0
+
+    for i, it in enumerate(items):
+        y = top_y + i * row_h
+        lbl = str(it.get("label", f"指标 {i+1}"))
+        note = str(it.get("note", ""))
+        status = str(it.get("status", ""))
+        els.append({
+            "elementId": f"pb_lbl_{i+1}",
+            "elementType": "text",
+            "bounds": [48.0, round(y + 6, 1), 252.0, 22.0],
+            "content": {"style": "$heading", "fontSize": 13.5, "text": lbl, "align": ["left", "middle"]},
+        })
+        if note:
+            els.append({
+                "elementId": f"pb_note_{i+1}",
+                "elementType": "text",
+                "bounds": [48.0, round(y + 28, 1), 252.0, 20.0],
+                "content": {"style": "$caption", "fontSize": 10.5, "color": "$muted", "text": note, "align": ["left", "top"]},
+            })
+
+        bar_y = y + 16.0
+        # Background pill track
+        els.append({
+            "elementId": f"pb_trk_{i+1}",
+            "elementType": "shape",
+            "bounds": [track_x, round(bar_y, 1), track_w, track_h],
+            "shapeName": "roundRect",
+            "adjustments": [50000],
+            "fill": {"type": "solid", "color": "$surface"},
+        })
+
+        if "before" in it and "after" in it:
+            # Dumbbell before -> after comparison mode
+            b_pct = max(0.0, min(100.0, float(it["before"])))
+            a_pct = max(0.0, min(100.0, float(it["after"])))
+            lo_x = track_x + (min(b_pct, a_pct) / 100.0) * track_w
+            hi_x = track_x + (max(b_pct, a_pct) / 100.0) * track_w
+            els.append({
+                "elementId": f"pb_span_{i+1}",
+                "elementType": "shape",
+                "bounds": [round(lo_x, 1), round(bar_y + 3, 1), max(6.0, round(hi_x - lo_x, 1)), track_h - 6],
+                "shapeName": "roundRect",
+                "adjustments": [50000],
+                "fill": {"type": "solid", "color": "$primary", "alpha": 0.45},
+            })
+            for tag_k, px_v, col_v in [("b", b_pct, "$muted"), ("a", a_pct, "$primary")]:
+                dx = track_x + (px_v / 100.0) * track_w - 8.0
+                els.append({
+                    "elementId": f"pb_dot_{tag_k}_{i+1}",
+                    "elementType": "shape",
+                    "bounds": [round(dx, 1), round(bar_y - 1, 1), 16.0, 16.0],
+                    "shapeName": "ellipse",
+                    "fill": {"type": "solid", "color": col_v},
+                })
+            val_txt = str(it.get("value") or f"{b_pct:g}% → {a_pct:g}%")
+        else:
+            pct = max(0.0, min(100.0, float(it.get("percent", 0))))
+            fill_w = max(14.0, round((pct / 100.0) * track_w, 1))
+            bar_col = str(it.get("color") or ("$accent" if it.get("highlight") else "$primary"))
+            els.append({
+                "elementId": f"pb_fill_{i+1}",
+                "elementType": "shape",
+                "bounds": [track_x, round(bar_y, 1), fill_w, track_h],
+                "shapeName": "roundRect",
+                "adjustments": [50000],
+                "fill": {"type": "solid", "color": bar_col},
+            })
+            val_txt = str(it.get("value") or f"{pct:g}%")
+
+        els.append({
+            "elementId": f"pb_val_{i+1}",
+            "elementType": "text",
+            "bounds": [718.0, round(y + 8, 1), 94.0, 28.0],
+            "content": {
+                "style": "$heading",
+                "fontSize": 16,
+                "bold": True,
+                "color": "$accent" if it.get("highlight") else "$primary",
+                "text": val_txt,
+                "align": ["right", "middle"],
+                "wrap": False,
+            },
+        })
+        if status:
+            st_col = "$danger" if any(k in status for k in ("风险", "滞后", "预警")) else ("$success" if any(k in status for k in ("达标", "完成", "闭环", "超额")) else "$primary")
+            p_els, _ = _make_pastel_pill(
+                f"pb_st_{i+1}",
+                status,
+                822.0,
+                round(y + 12, 1),
+                color=st_col,
+                bg_alpha=0.12,
+                font_size=10.0,
+                height=21.0,
+                min_w=54.0,
+                max_w=90.0,
+            )
+            els.extend(p_els)
+        if i < n - 1:
+            els.append({
+                "elementId": f"pb_rule_{i+1}",
+                "elementType": "line",
+                "bounds": [48.0, round(y + row_h - 4, 1), 864.0, 1],
+                "viewBox": [864, 1],
+                "points": "0,0 864,0",
+                "border": {"style": "solid", "width": 0.5, "color": "$line"},
+            })
+
+    return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
+def _expand_pictogram_stats(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """100% native editable vector pictogram / waffle icon grid (e.g. 7 out of 10 icons highlighted)."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 126 if spec.get("subtitle") else 112
+
+    total_cnt = max(5, min(25, int(spec.get("total", 10))))
+    active_cnt = max(0, min(total_cnt, int(spec.get("active", 7))))
+    icon_name = str(spec.get("icon") or "fas:car")
+    active_col = str(spec.get("active_color") or "$primary")
+    inactive_col = str(spec.get("inactive_color") or "#CBD5E1")
+
+    # Left hero insight zone (x=48..366)
+    ly = float(top_y + 18)
+    if spec.get("tag"):
+        p_els, _ = _make_pastel_pill("pic_tag", str(spec["tag"]), 48.0, ly, color=active_col, bg_alpha=0.12)
+        els.extend(p_els)
+        ly += 34.0
+    val_str = str(spec.get("value") or f"{active_cnt} / {total_cnt}")
+    els.append({
+        "elementId": "pic_val",
+        "elementType": "text",
+        "bounds": [48.0, ly, 316.0, 74.0],
+        "content": {"style": "$bigNum", "fontSize": 56, "color": active_col, "text": val_str, "align": ["left", "middle"], "wrap": False},
+    })
+    ly += 82.0
+    if spec.get("headline"):
+        els.append({
+            "elementId": "pic_head",
+            "elementType": "text",
+            "bounds": [48.0, ly, 316.0, 56.0],
+            "content": {"style": "$heading", "fontSize": 18, "color": "$text", "text": str(spec["headline"]), "align": ["left", "top"]},
+        })
+        ly += 62.0
+    if spec.get("body"):
+        els.append({
+            "elementId": "pic_body",
+            "elementType": "text",
+            "bounds": [48.0, ly, 316.0, max(48.0, 482.0 - ly)],
+            "content": {"style": "$body", "fontSize": 13, "color": "$muted", "text": str(spec["body"]), "align": ["left", "top"]},
+        })
+
+    # Right soft backdrop + native icon matrix (x=396..912)
+    panel_x, panel_y, panel_w, panel_h = 396.0, float(top_y + 6), 516.0, 356.0
+    els.append({
+        "elementId": "pic_panel_bg",
+        "elementType": "shape",
+        "bounds": [panel_x, panel_y, panel_w, panel_h],
+        "shapeName": "roundRect",
+        "adjustments": [5500],
+        "fill": {"type": "solid", "color": "$surface"},
+    })
+    cols = 5
+    rows = math.ceil(total_cnt / cols)
+    pad_x, pad_y = 44.0, 40.0
+    grid_w = panel_w - pad_x * 2
+    grid_h = panel_h - pad_y * 2 - 36.0
+    cell_w = grid_w / cols
+    cell_h = grid_h / max(1, rows)
+    icon_sz = min(58.0, cell_w * 0.64, cell_h * 0.68)
+
+    for idx in range(total_cnt):
+        r, c = divmod(idx, cols)
+        ix = panel_x + pad_x + c * cell_w + (cell_w - icon_sz) / 2.0
+        iy = panel_y + pad_y + r * cell_h + (cell_h - icon_sz) / 2.0
+        els.append({
+            "elementId": f"pic_ic_{idx+1}",
+            "elementType": "icon",
+            "bounds": [round(ix, 1), round(iy, 1), round(icon_sz, 1), round(icon_sz, 1)],
+            "iconName": icon_name,
+            "fill": {"type": "solid", "color": active_col if idx < active_cnt else inactive_col},
+        })
+
+    # Bottom legend inside panel
+    leg_y = panel_y + panel_h - 34.0
+    els.append({
+        "elementId": "pic_leg_dot1",
+        "elementType": "shape",
+        "bounds": [panel_x + 44, leg_y + 4, 10, 10],
+        "shapeName": "ellipse",
+        "fill": {"type": "solid", "color": active_col},
+    })
+    els.append({
+        "elementId": "pic_leg_txt1",
+        "elementType": "text",
+        "bounds": [panel_x + 60, leg_y, 180, 18],
+        "content": {"style": "$caption", "fontSize": 11, "bold": True, "color": "$text", "text": str(spec.get("active_label") or f"已达成 / 选装 ({active_cnt})"), "align": ["left", "middle"], "wrap": False},
+    })
+    els.append({
+        "elementId": "pic_leg_dot2",
+        "elementType": "shape",
+        "bounds": [panel_x + 260, leg_y + 4, 10, 10],
+        "shapeName": "ellipse",
+        "fill": {"type": "solid", "color": inactive_col},
+    })
+    els.append({
+        "elementId": "pic_leg_txt2",
+        "elementType": "text",
+        "bounds": [panel_x + 276, leg_y, 180, 18],
+        "content": {"style": "$caption", "fontSize": 11, "color": "$muted", "text": str(spec.get("inactive_label") or f"其余 ({total_cnt - active_cnt})"), "align": ["left", "middle"], "wrap": False},
+    })
+
+    return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
+def _expand_matrix_2x2(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """100% native editable 2x2 bubble decision matrix (quadrant tints + axes + sized bubbles)."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 122 if spec.get("subtitle") else 108
+
+    mx, my, mw, mh = 92.0, float(top_y + 12), 808.0, 344.0
+    half_w, half_h = mw / 2.0, mh / 2.0
+    q_labels = list(spec.get("quadrants") or ["高价值 · 审慎推进", "核心战略 · 优先投入", "维持现状 · 观察", "速赢项目 · 敏捷落地"])
+    q_specs = [
+        ("tl", mx, my, "$surface", 0.55, q_labels[0] if len(q_labels) > 0 else ""),
+        ("tr", mx + half_w, my, "$primary", 0.08, q_labels[1] if len(q_labels) > 1 else ""),
+        ("bl", mx, my + half_h, "$surface", 0.35, q_labels[2] if len(q_labels) > 2 else ""),
+        ("br", mx + half_w, my + half_h, "$accent", 0.07, q_labels[3] if len(q_labels) > 3 else ""),
+    ]
+    for qid, qx, qy, qcol, qalpha, qtxt in q_specs:
+        els.append({
+            "elementId": f"mx_qbg_{qid}",
+            "elementType": "shape",
+            "bounds": [round(qx, 1), round(qy, 1), round(half_w, 1), round(half_h, 1)],
+            "shapeName": "rect",
+            "fill": {"type": "solid", "color": qcol, "alpha": qalpha},
+        })
+        if qtxt:
+            is_right = qid in ("tr", "br")
+            is_bot = qid in ("bl", "br")
+            els.append({
+                "elementId": f"mx_qlbl_{qid}",
+                "elementType": "text",
+                "bounds": [round(qx + 12, 1), round(qy + (half_h - 28 if is_bot else 10), 1), round(half_w - 24, 1), 20.0],
+                "content": {
+                    "style": "$kicker",
+                    "fontSize": 10.5,
+                    "color": "$primary" if qid == "tr" else "$muted",
+                    "text": qtxt,
+                    "align": ["right" if is_right else "left", "middle"],
+                    "wrap": False,
+                },
+            })
+
+    # Center crosshair axes with stealth arrowheads
+    els.append({
+        "elementId": "mx_axis_x",
+        "elementType": "line",
+        "bounds": [mx, round(my + half_h, 1), mw, 2],
+        "viewBox": [int(mw), 2],
+        "points": f"0,1 {int(mw)},1",
+        "arrow": [None, "stealth"],
+        "border": {"style": "solid", "width": 1.2, "color": "$muted"},
+    })
+    els.append({
+        "elementId": "mx_axis_y",
+        "elementType": "line",
+        "bounds": [round(mx + half_w, 1), my, 2, mh],
+        "viewBox": [2, int(mh)],
+        "points": f"1,{int(mh)} 1,0",
+        "arrow": [None, "stealth"],
+        "border": {"style": "solid", "width": 1.2, "color": "$muted"},
+    })
+
+    # Axis labels
+    x_lbl = str(spec.get("x_label") or "落地可行性 / 投入效率 →")
+    y_lbl = str(spec.get("y_label") or "↑ 战略价值")
+    els.append({
+        "elementId": "mx_xlabel",
+        "elementType": "text",
+        "bounds": [mx + mw - 220, my + mh + 6, 220, 20],
+        "content": {"style": "$caption", "fontSize": 10.5, "bold": True, "color": "$muted", "text": x_lbl, "align": ["right", "middle"], "wrap": False},
+    })
+    els.append({
+        "elementId": "mx_ylabel",
+        "elementType": "text",
+        "bounds": [48, my, 42, 76],
+        "content": {"style": "$caption", "fontSize": 10.5, "bold": True, "color": "$muted", "text": y_lbl, "align": ["center", "top"]},
+    })
+
+    # Plot native bubbles (x, y in 0..100; size in 1..5)
+    for bi, item in enumerate(list(spec.get("items") or [])[:10]):
+        xv = max(8.0, min(92.0, float(item.get("x", 50))))
+        yv = max(10.0, min(90.0, float(item.get("y", 50))))
+        sz = max(1.0, min(5.0, float(item.get("size", 3))))
+        diam = 26.0 + sz * 9.0
+        cx = mx + (xv / 100.0) * mw
+        cy = my + (1.0 - yv / 100.0) * mh
+        bcol = str(item.get("color") or ("$primary" if (xv >= 50 and yv >= 50) else ("$accent" if xv >= 50 else "$muted")))
+        els.append({
+            "elementId": f"mx_bub_{bi+1}",
+            "elementType": "shape",
+            "bounds": [round(cx - diam / 2.0, 1), round(cy - diam / 2.0, 1), round(diam, 1), round(diam, 1)],
+            "shapeName": "ellipse",
+            "fill": {"type": "solid", "color": bcol, "alpha": 0.86},
+            "border": {"style": "solid", "width": 1.5, "color": "#FFFFFF"},
+        })
+        name = str(item.get("name", f"P{bi+1}"))
+        els.append({
+            "elementId": f"mx_blbl_{bi+1}",
+            "elementType": "text",
+            "bounds": [round(cx - 56.0, 1), round(cy + diam / 2.0 + 2.0, 1), 112.0, 18.0],
+            "content": {
+                "style": "$caption",
+                "fontSize": 10.5,
+                "bold": True,
+                "color": "$text",
+                "text": name,
+                "align": ["center", "top"],
+                "wrap": False,
+            },
+        })
+
+    return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
 MACRO_REGISTRY = {
     "cover_editorial": lambda s, p, t, m: _expand_cover_editorial(s, m),
     "cover_split_image": lambda s, p, t, m: _expand_cover_split_image(s, m),
@@ -1799,7 +2499,53 @@ MACRO_REGISTRY = {
     "quote_manifesto": _expand_quote_manifesto,
     "closing_loop": lambda s, p, t, m: _expand_closing_loop(s, m),
     "bento_asymmetric": _expand_bento_asymmetric,
+    "flywheel_cycle": _expand_flywheel_cycle,
+    "funnel_pyramid": _expand_funnel_pyramid,
+    "progress_bars_board": _expand_progress_bars_board,
+    "pictogram_stats": _expand_pictogram_stats,
+    "matrix_2x2": _expand_matrix_2x2,
 }
+
+
+def _apply_auto_palette_from_cover(
+    cover_img: Path,
+    theme_block: dict[str, Any],
+    is_dark: bool,
+) -> None:
+    """Chameleon Auto-Palette: extract harmonious WCAG-AA primary/accent/surface/chartPalette from cover image."""
+    from ..shared.color_extractor import extract_palette_from_image
+
+    pal = extract_palette_from_image(cover_img, force_mode="dark" if is_dark else "light")
+    if not pal:
+        return
+    colors = theme_block.setdefault("colors", {})
+    prim = pal.get("accent")
+    acc2 = pal.get("accent2")
+    if isinstance(prim, str) and HEX_RE.match(prim):
+        colors["primary"] = prim
+        r, g, b, _ = parse_hex_rgba(prim)
+        h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+        # Derive harmonious light pastel surface & border from extracted primary hue
+        if not is_dark:
+            sr, sg, sb = colorsys.hls_to_rgb(h, 0.955, min(0.45, max(0.18, s * 0.55)))
+            lr, lg, lb = colorsys.hls_to_rgb(h, 0.87, min(0.35, max(0.14, s * 0.45)))
+            colors["surface"] = f"#{int(sr*255):02X}{int(sg*255):02X}{int(sb*255):02X}"
+            colors["line"] = f"#{int(lr*255):02X}{int(lg*255):02X}{int(lb*255):02X}"
+        # Complementary warm/cool accent shift (+0.42 hue) for vibrant contrast
+        ar, ag, ab = colorsys.hls_to_rgb((h + 0.42) % 1.0, 0.52 if not is_dark else 0.64, min(0.82, max(0.55, s)))
+        comp_hex = f"#{int(ar*255):02X}{int(ag*255):02X}{int(ab*255):02X}"
+        colors["accent"] = comp_hex
+        # Derived 6-color harmonious chart palette
+        m1r, m1g, m1b = colorsys.hls_to_rgb((h + 0.08) % 1.0, 0.58, min(0.70, max(0.35, s * 0.8)))
+        mid_hex = f"#{int(m1r*255):02X}{int(m1g*255):02X}{int(m1b*255):02X}"
+        theme_block["chartPalette"] = [
+            prim,
+            comp_hex,
+            mid_hex,
+            "#94A3B8",
+            acc2 if isinstance(acc2, str) and HEX_RE.match(acc2) else prim,
+            "#CBD5E1",
+        ]
 
 
 def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
@@ -1825,9 +2571,28 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
                 theme_block[k].update(v)
 
     themes_all = load_themes()
+    is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
+
+    # Optional P1 Chameleon Auto-Palette from cover image
+    if bp.get("auto_palette_from_cover"):
+        cover_ref = bp.get("cover_image")
+        if not cover_ref:
+            for sl in (bp.get("slides") or []):
+                if isinstance(sl, dict) and sl.get("image"):
+                    cover_ref = sl["image"]
+                    break
+        if cover_ref:
+            c_path = Path(str(cover_ref))
+            if not c_path.is_absolute():
+                c1 = blueprint_path.parent / c_path
+                c2 = SKILL_ROOT / "assets" / "curated_media" / c_path
+                c_path = c1 if c1.exists() else c2
+            if c_path.exists():
+                _apply_auto_palette_from_cover(c_path, theme_block, is_dark_theme)
+
     deck_meta: dict[str, Any] = {
         "footer_text": str(bp.get("footer_text") or "").strip(),
-        "is_dark_theme": (themes_all.get(theme_id, {}).get("mode") == "dark"),
+        "is_dark_theme": is_dark_theme,
     }
 
     # Optional Opt-In brand VI logo copy into media/

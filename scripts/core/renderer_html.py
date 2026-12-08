@@ -187,7 +187,7 @@ def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
         vw, vh = el.get("viewBox") or [bw, bh]
         f_col = "none"
         if isinstance(el.get("fill"), dict) and el["fill"].get("type") == "solid":
-            f_col = _hex_to_css(el["fill"].get("color", "#000000"), tc)
+            f_col = _fill_to_css(el["fill"], tc, deck_root)
         b_col = "none"
         b_w = 0
         if isinstance(el.get("border"), dict):
@@ -297,11 +297,17 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     shadow_css = _shadow_to_css(el.get("shadow"), tc)
     cs = el.get("cropShape") or {}
     rad = ""
-    if cs.get("shapeName") == "roundRect":
+    cs_name = cs.get("shapeName")
+    if cs_name == "roundRect":
         adj = (cs.get("adjustments") or [15000])[0]
         rad = f"border-radius:{min(bw, bh) * float(adj) / 100000.0:.1f}px;"
-    elif cs.get("shapeName") == "ellipse":
+    elif cs_name == "ellipse":
         rad = "border-radius:50%;"
+    elif cs_name == "arch":
+        arch_r = min(bw / 2.0, bh * 0.72)
+        rad = f"border-radius:{arch_r:.1f}px {arch_r:.1f}px 0 0;"
+    elif cs_name == "pill":
+        rad = f"border-radius:{min(bw, bh) / 2.0:.1f}px;"
 
     return (
         f'<div class="ppt-el ppt-image" data-id="{el_id}" data-type="image" '

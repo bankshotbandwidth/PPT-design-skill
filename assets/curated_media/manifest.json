@@ -1,6 +1,6 @@
 {
-  "version": "1.2-fresh-illus-104",
-  "total": 104,
+  "version": "1.3-p1-cutouts-128",
+  "total": 128,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -749,6 +749,224 @@
       "tone": "light",
       "mood": "fresh_illustration",
       "tag": "日系水粉手绘本彩色文具与清茶桌面"
+    }
+  ],
+  "cutouts_png": [
+    {
+      "id": "cut_01_ev_suv",
+      "file": "cutouts_png/cut_01_ev_suv.png",
+      "scenario": "07-brand-product-launch",
+      "tag": "珍珠白现代新能源SUV 3D悬浮主体",
+      "transparent": true,
+      "width": 860,
+      "height": 509
+    },
+    {
+      "id": "cut_02_battery",
+      "file": "cutouts_png/cut_02_battery.png",
+      "scenario": "02-tech-engineering",
+      "tag": "电光蓝刀片动力电池模组3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 673
+    },
+    {
+      "id": "cut_03_ai_chip",
+      "file": "cutouts_png/cut_03_ai_chip.png",
+      "scenario": "02-tech-engineering",
+      "tag": "精密AI芯片与磨砂核心3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 573
+    },
+    {
+      "id": "cut_04_rocket",
+      "file": "cutouts_png/cut_04_rocket.png",
+      "scenario": "04-business-proposal",
+      "tag": "白蓝珊瑚焰升空火箭3D主体",
+      "transparent": true,
+      "width": 777,
+      "height": 860
+    },
+    {
+      "id": "cut_05_robot_arm",
+      "file": "cutouts_png/cut_05_robot_arm.png",
+      "scenario": "03-quality-8d-review",
+      "tag": "智造工厂银蓝机械臂3D主体",
+      "transparent": true,
+      "width": 811,
+      "height": 860
+    },
+    {
+      "id": "cut_06_cloud_server",
+      "file": "cutouts_png/cut_06_cloud_server.png",
+      "scenario": "02-tech-engineering",
+      "tag": "悬浮云端算力集群节点3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 545
+    },
+    {
+      "id": "cut_07_green_energy",
+      "file": "cutouts_png/cut_07_green_energy.png",
+      "scenario": "04-business-proposal",
+      "tag": "风电与光伏绿电微网微缩3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 851
+    },
+    {
+      "id": "cut_08_shield_ok",
+      "file": "cutouts_png/cut_08_shield_ok.png",
+      "scenario": "03-quality-8d-review",
+      "tag": "磨砂玻璃安全合规对勾盾牌3D主体",
+      "transparent": true,
+      "width": 809,
+      "height": 860
+    },
+    {
+      "id": "cut_09_ev_charger",
+      "file": "cutouts_png/cut_09_ev_charger.png",
+      "scenario": "07-brand-product-launch",
+      "tag": "薄荷光环超充桩3D主体",
+      "transparent": true,
+      "width": 512,
+      "height": 860
+    },
+    {
+      "id": "cut_10_target",
+      "file": "cutouts_png/cut_10_target.png",
+      "scenario": "01-management-report",
+      "tag": "战略靶心与精准命中箭矢3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 809
+    },
+    {
+      "id": "cut_11_prism",
+      "file": "cutouts_png/cut_11_prism.png",
+      "scenario": "05-analysis-decision",
+      "tag": "光学棱镜柔彩分光3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 834
+    },
+    {
+      "id": "cut_12_gears",
+      "file": "cutouts_png/cut_12_gears.png",
+      "scenario": "03-quality-8d-review",
+      "tag": "黄铜与电光蓝精密咬合齿轮3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 790
+    },
+    {
+      "id": "cut_13_growth_bars",
+      "file": "cutouts_png/cut_13_growth_bars.png",
+      "scenario": "01-management-report",
+      "tag": "磨砂玻璃上升柱状图与珊瑚箭头3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 641
+    },
+    {
+      "id": "cut_14_globe",
+      "file": "cutouts_png/cut_14_globe.png",
+      "scenario": "04-business-proposal",
+      "tag": "薄荷海洋蓝全球航线陶瓷地球3D主体",
+      "transparent": true,
+      "width": 844,
+      "height": 860
+    },
+    {
+      "id": "cut_15_trophy",
+      "file": "cutouts_png/cut_15_trophy.png",
+      "scenario": "01-management-report",
+      "tag": "哑光香槟金荣誉奖杯3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 686
+    },
+    {
+      "id": "cut_16_study_desk",
+      "file": "cutouts_png/cut_16_study_desk.png",
+      "scenario": "06-education-training",
+      "tag": "北欧橡木台灯与手账笔记本3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 586
+    },
+    {
+      "id": "cut_17_idea_bulb",
+      "file": "cutouts_png/cut_17_idea_bulb.png",
+      "scenario": "06-education-training",
+      "tag": "暖琥珀创新灯泡与嫩芽3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 776
+    },
+    {
+      "id": "cut_18_plant",
+      "file": "cutouts_png/cut_18_plant.png",
+      "scenario": "06-education-training",
+      "tag": "奶白陶盆清新绿植3D主体",
+      "transparent": true,
+      "width": 776,
+      "height": 860
+    },
+    {
+      "id": "cut_19_cargo_ship",
+      "file": "cutouts_png/cut_19_cargo_ship.png",
+      "scenario": "05-analysis-decision",
+      "tag": "全球出海滚装货轮3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 538
+    },
+    {
+      "id": "cut_20_analytics_lens",
+      "file": "cutouts_png/cut_20_analytics_lens.png",
+      "scenario": "05-analysis-decision",
+      "tag": "数据洞察放大镜与晶核3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 646
+    },
+    {
+      "id": "cut_21_books",
+      "file": "cutouts_png/cut_21_books.png",
+      "scenario": "06-education-training",
+      "tag": "柔彩精装书堆知识体系3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 658
+    },
+    {
+      "id": "cut_22_hourglass",
+      "file": "cutouts_png/cut_22_hourglass.png",
+      "scenario": "01-management-report",
+      "tag": "磨砂玻璃流金沙漏里程碑3D主体",
+      "transparent": true,
+      "width": 697,
+      "height": 860
+    },
+    {
+      "id": "cut_23_paper_plane",
+      "file": "cutouts_png/cut_23_paper_plane.png",
+      "scenario": "04-business-proposal",
+      "tag": "天蓝珊瑚折纸飞机启航3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 517
+    },
+    {
+      "id": "cut_24_puzzle",
+      "file": "cutouts_png/cut_24_puzzle.png",
+      "scenario": "01-management-report",
+      "tag": "蓝青珊瑚三色协同拼图3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 595
     }
   ]
 }

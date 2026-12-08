@@ -401,12 +401,157 @@ slides:
     print("  [P0 Vibrant Themes + Pills + Highlighter + Bento + Chart Highlight]: PASS")
 
 
+def test_p1_visual_upgrade_features() -> None:
+    """Verify P1 features: 24 transparent cutouts, 5 native vector infographic macros, arch/cutout/badge & auto_palette."""
+    manifest = json.loads((ROOT / "assets" / "curated_media" / "manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest.get("cutouts_png", [])) == 24, "Expected 24 transparent PNG cutouts"
+    assert manifest.get("total") == 128, f"Expected total=128, got {manifest.get('total')}"
+    assert (ROOT / "assets" / "curated_media" / "cutouts_sheet.jpg").exists()
+
+    d = WORK / "p1_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp_path = WORK / "p1_showcase_blueprint.yaml"
+    bp_path.write_text("""
+title: "P1 视觉代差跃迁全能力样板"
+theme_id: vibrant_cobalt_coral
+auto_palette_from_cover: true
+footer_text: "BYD PPT Maker · P1 矢量信息图与破框美学验证"
+slides:
+  - macro: cover_split_image
+    slug: cover_chameleon
+    image: "covers_16x9/cov_illus_04.jpg"
+    kicker: "P1 VISUAL LEAP · CHAMELEON PALETTE"
+    title: "原生矢量信息图与图像破框美学"
+    subtitle: "24款透明底3D主体 · 5大原生信息图宏 · 拱门裁切 · 图色共生自动取色"
+    org: "企业级演示设计引擎"
+    date: "2026.12"
+  - macro: flywheel_cycle
+    slug: flywheel
+    section: "01 · 闭环生态"
+    title: "数据与算法双轮驱动智驾能力持续正向迭代"
+    title_highlight: "持续正向迭代"
+    tags: ["原生矢量飞轮"]
+    center_title: "智驾数据飞轮"
+    center_sub: "月度自进化闭环"
+    stages:
+      - {title: "实车众包回传", desc: "百万级量产车队自动触发高价值长尾场景脱敏回流。"}
+      - {title: "自动化真值标注", desc: "4D 标注大模型将单帧标注成本压降 82%，吞吐提升 6 倍。"}
+      - {title: "端到端云端训练", desc: "万卡智算集群周级迭代世界模型，规划拟人度显著跃升。"}
+      - {title: "车端影子验证", desc: "百万公里仿真与影子模式双门禁校验后 OTA 推送全量车主。"}
+  - macro: funnel_pyramid
+    slug: funnel
+    section: "02 · 转化漏斗"
+    title: "全域线索精细化运营推动试驾到下定转化提升"
+    title_highlight: "试驾到下定"
+    tags: ["原生漏斗图"]
+    variant: funnel
+    layers:
+      - {label: "全域曝光触达", value: "1,280万", desc: "线上短视频与线下商超展厅联合触达潜在增换购人群"}
+      - {label: "高意向留资线索", value: "42.6万", desc: "AI 意向评分过滤低质线索，有效线索率提升至 33.4%"}
+      - {label: "到店深度试驾", value: "14.8万", desc: "一键预约智驾体验路线，到店试驾转化率达到 34.7%"}
+      - {label: "大定锁单交付", value: "4.9万", desc: "金融权益与交付周期透明化，锁单转化率环比提升 4.2pp"}
+  - macro: progress_bars_board
+    slug: progress
+    section: "03 · 目标达成"
+    title: "年度五大核心工程专项整体进度超前于基线"
+    title_highlight: "整体进度超前"
+    items:
+      - {label: "端到端智驾全国无图开城", note: "覆盖 300+ 地级市", percent: 94, value: "94%", status: "超额推进", highlight: true}
+      - {label: "新一代刀片电池量产爬坡", note: "良率达 99.4%", percent: 88, value: "88%", status: "按期达标"}
+      - {label: "海外欧洲产线本地化投产", note: "冲压与总装联调中", percent: 76, value: "76%", status: "重点跟进"}
+      - {label: "产线 AI 视觉质检覆盖率", note: "哑铃对比：年初 42% → 当前 92%", before: 42, after: 92, value: "42%→92%", status: "已闭环"}
+  - macro: pictogram_stats
+    slug: pictogram
+    section: "04 · 渗透率洞察"
+    title: "每 10 台交付新车中已有 7 台选装高阶智驾包"
+    title_highlight: "7 台选装高阶智驾"
+    tag: "象形图标阵"
+    icon: "fas:car"
+    total: 10
+    active: 7
+    value: "7 / 10"
+    headline: "高阶智驾渗透率突破 70% 关键拐点"
+    body: "20 万以上主力车型高阶智驾选装率同比提升 28 个百分点，成为拉动单车毛利与品牌溢价的核心引擎。"
+    active_label: "选装高阶智驾 (70%)"
+    inactive_label: "基础辅助驾驶 (30%)"
+  - macro: matrix_2x2
+    slug: matrix
+    section: "05 · 战略排期"
+    title: "四象限评估锁定高价值且高可行性核心专项"
+    title_highlight: "核心专项"
+    x_label: "落地可行性 / 投入效率 →"
+    y_label: "↑ 战略价值"
+    items:
+      - {name: "端到端NOA", x: 78, y: 86, size: 5}
+      - {name: "兆瓦闪充", x: 68, y: 74, size: 4}
+      - {name: "座舱Agent", x: 84, y: 64, size: 3.5}
+      - {name: "全固态电池", x: 28, y: 82, size: 4.5}
+      - {name: "智能底盘", x: 62, y: 36, size: 3}
+      - {name: "渠道数字化", x: 78, y: 28, size: 2.5}
+  - macro: image_left_points
+    slug: cutout_breakout
+    section: "06 · 破框主体"
+    title: "新一代刀片动力电池实现能量密度与安全双跃迁"
+    title_highlight: "能量密度与安全双跃迁"
+    image: "cutouts_png/cut_02_battery.png"
+    image_shape: cutout
+    floating_badge:
+      value: "99.94%"
+      label: "针刺与热失控零起火"
+    points:
+      - {heading: "透明底 3D 主体破框悬浮", body: "预烘焙无背景透明 PNG 直接悬浮于柔彩底板之上，立体纵深感远超传统矩形贴图。"}
+      - {heading: "超快充倍率升级至 5C", body: "10%~80% SOC 补能时间缩短至 12 分钟，显著缓解长途出行里程焦虑。"}
+      - {heading: "CTB 车身一体化结构", body: "整车扭转刚度提升 32%，电池包体积利用率突破 68%。"}
+  - macro: image_left_points
+    slug: arch_crop
+    section: "07 · 异形画框"
+    title: "光储充一体化绿色园区构建零碳智造标杆"
+    title_highlight: "零碳智造标杆"
+    image: "insets_4x3/ins_28.jpg"
+    image_shape: arch
+    floating_badge:
+      value: "-42%"
+      label: "单车制造碳排放"
+    points:
+      - {heading: "杂志级拱门形异形裁切", body: "上圆下直的 Arch 画框打破呆板直角相框，兼具画册级呼吸感与原生无损导出。"}
+      - {heading: "绿电自给率达 65%", body: "屋顶分布式光伏与储能微网协同削峰填谷，年节约电费超 4,200 万元。"}
+""", encoding="utf-8")
+
+    comp = run_cli("compile", str(bp_path), "-o", str(d))
+    assert comp.returncode == 0, f"P1 compile failed: {comp.stderr}"
+
+    # Verify auto_palette_from_cover adapted primary color from cover image (different from default #2563EB)
+    pptd_txt = (d / "deck.pptd").read_text(encoding="utf-8")
+    assert "primary:" in pptd_txt and "#2563EB" not in pptd_txt, "auto_palette_from_cover should adapt primary color from cover!"
+
+    chk = run_cli("check", str(d), "--json")
+    chk_d = json.loads(chk.stdout)
+    assert chk_d["ok"], f"P1 showcase failed check: {chk_d['lines']}"
+    issue_types = {i["type"] for i in chk_d["issues"]}
+    assert "AiCardPatternWarning" not in issue_types, f"Unexpected AiCardPatternWarning: {chk_d['lines']}"
+    assert "TextOcclusion" not in issue_types, f"Unexpected TextOcclusion: {chk_d['lines']}"
+    assert "TextOverflow" not in issue_types, f"Unexpected TextOverflow: {chk_d['lines']}"
+
+    shot = run_cli("screenshot", str(d), "-o", str(WORK / "p1_shots"), "--scale", "2")
+    assert shot.returncode == 0, f"P1 screenshot failed: {shot.stderr}"
+
+    pptx_out = WORK / "p1_showcase.pptx"
+    exp = run_cli("export", str(d), "-o", str(pptx_out))
+    assert exp.returncode == 0 and pptx_out.exists(), f"P1 export failed: {exp.stderr}"
+
+    prs = Presentation(str(pptx_out))
+    assert len(prs.slides) == 8
+    print("  [P1 24 Cutouts + 5 Native Infographic Macros + Arch/Badge + Auto-Palette]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
     test_negative_checks_and_autofix()
     test_all_7_atomic_elements_and_charts()
     test_p0_visual_upgrade_features()
+    test_p1_visual_upgrade_features()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

@@ -1,6 +1,6 @@
 ---
 name: byd-ppt-maker
-description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 104 张离线无字高定视觉库、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
+description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 128 张离线无字高定视觉库（含 24 款透明底 3D 悬浮主体）、16 套预置主题母版、20 套原生可编辑骨架与矢量信息图宏、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
 ---
 
 # 比亚迪集团企业级 PPT 制作 Skill（`byd-ppt-maker`）
@@ -8,7 +8,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ## 配套能力与路径约定
 - **Skill 根目录（`SKILL_ROOT`）**：`d:\04_个人\海报制作skill\byd-ppt-maker`（部署后替换为桌面智能体实际安装目录）。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
 - **多模态视觉终检（`{{TOOL_VLM_INSPECT}}`）**：直接调用宿主内置多模态读图工具（如 `read_file` / 内部 `Qwen-VL`）审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
-- **可选实时生图（`{{TOOL_IMAGE_GENERATE}}`）**：默认 100% 优先从 `assets/curated_media/manifest.json`（**104 张离线无字精选图：50 张 `16:9` 左留白封面（涵盖科技商务、清亮温暖与清新插画三大风格） + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图**）匹配；仅当用户明确要求定制特定具象视觉时调用内部生图工具，失败或超时立即回退离线图库。
+- **可选实时生图（`{{TOOL_IMAGE_GENERATE}}`）**：默认 100% 优先从 `assets/curated_media/manifest.json`（**128 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 24 款透明底 3D 悬浮主体 `cutouts_png/`**）匹配；仅当用户明确要求定制特定具象视觉时调用内部生图工具，失败或超时立即回退离线图库。
 
 ---
 
@@ -53,7 +53,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
 2. **底图匹配**：读取 `assets/curated_media/manifest.json`，仅在**封面页（`covers_16x9`）**、**章节过渡页（`chapters_16x9`）**与**左图右文实证页（`insets_4x3`）**挂载契合的高清离线图；**正文数据/表格/架构页保持纯净纸感底色，严禁铺满花哨照片底图**。
 3. **双轨生成图纸**：
-   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 15 套去卡片化编辑级骨架宏 `macro`——含 Apple Keynote 级 `bento_asymmetric` 非对称拼图宏，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`pill_deltas` 胶囊涨跌标与图表 `highlight_categories` 单柱聚焦退灰——以及自定义 `elements`），执行：
+   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 **20 套**去卡片化编辑级骨架与原生矢量信息图宏 `macro`——含 `bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`progress_bars_board`、`pictogram_stats`、`matrix_2x2`，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`image_shape: arch|pill|cutout`、`floating_badge`、`auto_palette_from_cover: true` 图色共生取色与图表 `highlight_categories` 单柱聚焦退灰——以及自定义 `elements`），执行：
      ```powershell
      python "<SKILL_ROOT>\scripts\byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
      ```

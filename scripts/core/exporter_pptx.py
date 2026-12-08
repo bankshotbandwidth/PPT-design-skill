@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from lxml import etree
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -290,19 +290,27 @@ def _prepare_image_bytes(
         else:
             im = im.resize((tw, th), Image.Resampling.LANCZOS)
 
-        # Optional cropShape alpha mask
+        # Optional cropShape alpha mask (roundRect / ellipse / arch / pill)
         if isinstance(crop_shape, dict):
             sname = crop_shape.get("shapeName")
-            if sname in ("roundRect", "ellipse"):
+            if sname in ("roundRect", "ellipse", "arch", "pill"):
                 mask = Image.new("L", (tw, th), 0)
                 draw = ImageDraw.Draw(mask)
                 if sname == "ellipse":
                     draw.ellipse([0, 0, tw - 1, th - 1], fill=255)
+                elif sname == "pill":
+                    rad = min(tw, th) // 2
+                    draw.rounded_rectangle([0, 0, tw - 1, th - 1], radius=rad, fill=255)
+                elif sname == "arch":
+                    rad = int(round(min(tw / 2.0, th * 0.72)))
+                    draw.rounded_rectangle([0, 0, tw - 1, th - 1], radius=rad, fill=255)
+                    draw.rectangle([0, rad, tw - 1, th - 1], fill=255)
                 else:
                     adj = (crop_shape.get("adjustments") or [15000])[0]
                     rad = int(min(tw, th) * float(adj) / 100000.0)
                     draw.rounded_rectangle([0, 0, tw - 1, th - 1], radius=rad, fill=255)
-                im.putalpha(mask)
+                existing_a = im.split()[3]
+                im.putalpha(ImageChops.multiply(existing_a, mask))
 
         out = io.BytesIO()
         if im.mode == "RGBA" and im.getextrema()[3][0] < 255:
