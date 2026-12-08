@@ -1,6 +1,6 @@
 {
-  "version": "1.1-bright-warm-88",
-  "total": 88,
+  "version": "1.2-fresh-illus-104",
+  "total": 104,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -333,6 +333,96 @@
       "tone": "light",
       "mood": "bright_warm",
       "accent": "#8F5E14"
+    },
+    {
+      "id": "cov_illus_01",
+      "file": "covers_16x9/cov_illus_01.jpg",
+      "scenario": "01-management-report",
+      "tag": "清新水彩淡彩现代绿色总部园区",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#3A778F"
+    },
+    {
+      "id": "cov_illus_02",
+      "file": "covers_16x9/cov_illus_02.jpg",
+      "scenario": "06-education-training",
+      "tag": "扁平几何天蓝薄荷纸飞机穿越云阶",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#496E81"
+    },
+    {
+      "id": "cov_illus_03",
+      "file": "covers_16x9/cov_illus_03.jpg",
+      "scenario": "06-education-training",
+      "tag": "日系水粉阳光窗边书桌绿植咖啡",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#866537"
+    },
+    {
+      "id": "cov_illus_04",
+      "file": "covers_16x9/cov_illus_04.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "法式清线海岸绿道新能源车与风车",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#247799"
+    },
+    {
+      "id": "cov_illus_05",
+      "file": "covers_16x9/cov_illus_05.jpg",
+      "scenario": "01-management-report",
+      "tag": "北欧扁平柔彩拼图指南针与创新树叶",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#7D6A33"
+    },
+    {
+      "id": "cov_illus_06",
+      "file": "covers_16x9/cov_illus_06.jpg",
+      "scenario": "01-management-report",
+      "tag": "现代东方淡雅青绿远山朝阳飞鹤",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#796944"
+    },
+    {
+      "id": "cov_illus_07",
+      "file": "covers_16x9/cov_illus_07.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "清新植物水彩阳光玻璃温室翠叶",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#796744"
+    },
+    {
+      "id": "cov_illus_08",
+      "file": "covers_16x9/cov_illus_08.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "清新蓝白跨海大桥城市天际线海鸥",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#3E7598"
+    },
+    {
+      "id": "cov_illus_09",
+      "file": "covers_16x9/cov_illus_09.jpg",
+      "scenario": "06-education-training",
+      "tag": "珍珠白浅蓝蜜桃色飘浮书页与丝带",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#3A6F8F"
+    },
+    {
+      "id": "cov_illus_10",
+      "file": "covers_16x9/cov_illus_10.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "清新等距微缩光伏生态园区与绿道",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "accent": "#4D6889"
     }
   ],
   "chapters_16x9": [
@@ -617,6 +707,48 @@
       "tone": "light",
       "mood": "bright_warm",
       "tag": "明快纸艺白帆船与浅海蓝波纹"
+    },
+    {
+      "id": "ins_27",
+      "file": "insets_4x3/ins_27.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "清新扁平插画阳光创意白板协作室"
+    },
+    {
+      "id": "ins_28",
+      "file": "insets_4x3/ins_28.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "清新等距插画光储充绿电微网园区"
+    },
+    {
+      "id": "ins_29",
+      "file": "insets_4x3/ins_29.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "日系水彩阳光原木阶梯图书馆"
+    },
+    {
+      "id": "ins_30",
+      "file": "insets_4x3/ins_30.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "清新概念插画阶梯数据柱与嫩芽指南针"
+    },
+    {
+      "id": "ins_31",
+      "file": "insets_4x3/ins_31.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "法式清线插画碧海晴空白帆船启航"
+    },
+    {
+      "id": "ins_32",
+      "file": "insets_4x3/ins_32.jpg",
+      "tone": "light",
+      "mood": "fresh_illustration",
+      "tag": "日系水粉手绘本彩色文具与清茶桌面"
     }
   ]
 }
