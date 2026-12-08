@@ -42,6 +42,7 @@ SLIDE_DOM_INSPECTOR_JS = """
 
   textEls.forEach((el) => {
     const elId = el.getAttribute('data-id') || '';
+    if (elId.startsWith('watermark_')) return;
     const inner = el.querySelector('.ppt-text-inner');
     if (!inner) return;
     const boxH = el.clientHeight;
@@ -107,6 +108,7 @@ SLIDE_DOM_INSPECTOR_JS = """
   for (let i = 0; i < allEls.length; i++) {
     const a = allEls[i];
     if (a.getAttribute('data-type') !== 'text') continue;
+    if ((a.getAttribute('data-id') || '').startsWith('watermark_')) continue;
     const ra = a.getBoundingClientRect();
     const areaA = ra.width * ra.height;
     if (areaA <= 0) continue;

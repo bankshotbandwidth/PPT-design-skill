@@ -545,6 +545,116 @@ slides:
     print("  [P1 24 Cutouts + 5 Native Infographic Macros + Arch/Badge + Auto-Palette]: PASS")
 
 
+def test_p2_tier3_visual_upgrade_features() -> None:
+    """Verify P2 (Tier 3) features: dual-axis combo chart (bar+line), bleed watermark, OOXML Morph + !!morphId, style-dna CLI."""
+    # 1. Test style-dna CLI
+    ref_img = ROOT / "assets" / "curated_media" / "covers_16x9" / "cov_04_biz_01.jpg"
+    dna_res = run_cli("style-dna", str(ref_img))
+    assert dna_res.returncode == 0, f"style-dna failed: {dna_res.stderr}"
+    dna = json.loads(dna_res.stdout)
+    assert dna["ok"] and dna["recommended_theme_id"] and len(dna["chartPalette"]) == 6
+
+    # 2. Compile Tier-3 showcase deck with morph: true, style_reference, dual-axis combo chart & bleed watermark
+    d = WORK / "p2_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp_path = WORK / "p2_showcase_blueprint.yaml"
+    bp_path.write_text("""
+title: "P2 王炸级视觉与动效验证样板"
+theme_id: vibrant_cobalt_coral
+style_reference: "covers_16x9/cov_04_biz_01.jpg"
+morph: true
+footer_text: "BYD PPT Maker · P2 双轴组合图 / 出血水印 / Morph 平滑切换"
+slides:
+  - macro: chapter_divider
+    slug: ch_watermark
+    number: "01"
+    title: "营收规模与同比增速双轮驱动"
+    subtitle: "复合双轴原生图表 · 出血巨型水印 · OOXML Morph 平滑切换"
+    watermark: "01"
+    transition:
+      type: morph
+      duration: 800
+  - macro: chart_left_insights
+    slug: combo_dual_axis
+    section: "01 · 经营增长"
+    title: "营收稳步扩张同时同比增速持续维持高位"
+    title_highlight: "同比增速持续维持高位"
+    tags: ["复合双轴图", "原生可编辑"]
+    watermark: "Q4"
+    callout_number: "218亿"
+    callout_label: "Q4 单季营收创历史新高"
+    chart:
+      title: "季度营收规模（亿元）与同比增速（%）"
+      data:
+        cols: [季度, 营收, 增速]
+        rows:
+          - [Q1, 142, 18.5]
+          - [Q2, 168, 24.2]
+          - [Q3, 191, 29.8]
+          - [Q4, 218, 34.6]
+      series:
+        - {type: bar, name: "营收(亿)", encode: {x: 季度, y: 营收}}
+        - {type: line, name: "同比增速(%)", yAxisIndex: 1, encode: {x: 季度, y: 增速}}
+    insights:
+      - heading: "原生 Excel 复合双轴图表"
+        body: "左侧主轴展示营收柱状量，右侧次轴展示同比增速折线，导出后仍支持直接双击改数。"
+      - heading: "Coda 几何数字与出血水印"
+        body: "超大指标数字采用几何展示字，页面角落叠加 6.5% 透明出血水印打破纯色空洞感。"
+  - macro: quote_manifesto
+    slug: quote_wm
+    dark: false
+    watermark: "2026"
+    quote: "从静态清晰排版跃迁至发布会级流畅演示体验"
+    quote_highlight: "发布会级流畅演示体验"
+    attribution: "BYD PPT Maker · P2 视觉上限跃迁"
+  - slug: morph_anchor
+    pageType: content
+    background: {type: solid, color: "$bg"}
+    transition: morph
+    elements:
+      - elementId: morph_orb
+        elementType: shape
+        morphId: "hero_orb"
+        bounds: [380, 170, 200, 200]
+        shapeName: ellipse
+        fill: {type: solid, color: "$primary", alpha: 0.16}
+      - elementId: morph_txt
+        elementType: text
+        bounds: [280, 248, 400, 44]
+        content: {style: "$pageTitle", color: "$primary", text: "Morph 平滑切换锚点演示", align: ["center", "middle"]}
+""", encoding="utf-8")
+
+    comp = run_cli("compile", str(bp_path), "-o", str(d))
+    assert comp.returncode == 0, f"P2 compile failed: {comp.stderr}"
+
+    chk = run_cli("check", str(d), "--json")
+    chk_d = json.loads(chk.stdout)
+    assert chk_d["ok"], f"P2 showcase failed check: {chk_d['lines']}"
+    assert chk_d["warning_count"] == 0, f"Expected 0 warnings on P2 showcase, got: {chk_d['lines']}"
+
+    shot = run_cli("screenshot", str(d), "-o", str(WORK / "p2_shots"), "--scale", "2")
+    assert shot.returncode == 0, f"P2 screenshot failed: {shot.stderr}"
+
+    pptx_out = WORK / "p2_showcase.pptx"
+    exp = run_cli("export", str(d), "-o", str(pptx_out))
+    assert exp.returncode == 0 and pptx_out.exists(), f"P2 export failed: {exp.stderr}"
+
+    prs = Presentation(str(pptx_out))
+    assert len(prs.slides) == 4
+    # 1) Verify Morph XML on slide 1
+    sld0_xml = prs.slides[0]._element.xml
+    assert "morph" in sld0_xml and "p159" in sld0_xml, "Expected native OOXML p159:morph transition!"
+    # 2) Verify dual-axis combo chart XML on slide 2 (both barChart and lineChart + secondary valAx on right)
+    chart_shps = [sh for sh in prs.slides[1].shapes if sh.has_chart]
+    assert len(chart_shps) == 1
+    chart_xml = chart_shps[0].chart._chartSpace.xml
+    assert "barChart" in chart_xml and "lineChart" in chart_xml and 'axPos val="r"' in chart_xml, "Expected native dual-axis bar+line combo chart XML!"
+    # 3) Verify !!hero_orb morph anchor name on slide 4
+    assert any(sh.name == "!!hero_orb" for sh in prs.slides[3].shapes), "Expected !!hero_orb morph anchor shape name!"
+    print("  [P2 Dual-Axis Combo Chart + Bleed Watermark + OOXML Morph + Style DNA]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -552,6 +662,7 @@ def main() -> None:
     test_all_7_atomic_elements_and_charts()
     test_p0_visual_upgrade_features()
     test_p1_visual_upgrade_features()
+    test_p2_tier3_visual_upgrade_features()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

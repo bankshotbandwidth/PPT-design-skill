@@ -84,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
     p_pat.add_argument("--no-brand-logo", action="store_true")
     p_pat.add_argument("--rev", type=int, default=1)
 
+    # style-dna
+    p_dna = sub.add_parser("style-dna", help="Extract offline Style DNA (palette, mode & nearest theme) from any reference image")
+    p_dna.add_argument("image", type=Path)
+
     args = parser.parse_args(argv)
 
     if args.cmd == "compile":
@@ -144,6 +148,15 @@ def main(argv: list[str] | None = None) -> int:
         else:
             raise ValueError(args.action)
         print(json.dumps({"ok": True, **res}, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "style-dna":
+        from scripts.shared.color_extractor import extract_style_dna
+        dna = extract_style_dna(args.image)
+        if not dna:
+            print(json.dumps({"ok": False, "error": f"Cannot extract style DNA from {args.image}"}, ensure_ascii=False))
+            return 1
+        print(json.dumps({"ok": True, **dna}, ensure_ascii=False, indent=2))
         return 0
 
     return 0

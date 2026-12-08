@@ -176,6 +176,64 @@ class _RichTextParser(HTMLParser):
         return m
 
 
+def _apply_morph_transition_ooxml(slide, transition_cfg: Any) -> None:
+    """Inject native PowerPoint 2019+/365 & WPS Morph Transition XML (<mc:AlternateContent><p159:morph>)."""
+    if not transition_cfg:
+        return
+    if transition_cfg is True or transition_cfg == "morph":
+        t_type, dur_ms = "morph", 700
+    elif isinstance(transition_cfg, dict):
+        t_type = str(transition_cfg.get("type", "morph")).lower()
+        dur_ms = int(transition_cfg.get("duration", 700))
+    else:
+        return
+    if t_type != "morph":
+        return
+
+    mc_ns = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+    p_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    p14_ns = "http://schemas.microsoft.com/office/powerpoint/2010/main"
+    p159_ns = "http://schemas.microsoft.com/office/powerpoint/2015/09/main"
+
+    sld = slide._element
+    # Remove any existing transition / AlternateContent transition blocks
+    for old in list(sld.findall(f"{{{p_ns}}}transition")):
+        sld.remove(old)
+
+    nsmap = {"mc": mc_ns, "p": p_ns, "p14": p14_ns, "p159": p159_ns}
+    alt = etree.Element(f"{{{mc_ns}}}AlternateContent", nsmap=nsmap)
+    choice = etree.SubElement(alt, f"{{{mc_ns}}}Choice", Requires="p159")
+    tr = etree.SubElement(choice, f"{{{p_ns}}}transition", spd="med")
+    tr.set(f"{{{p14_ns}}}dur", str(max(200, min(3000, dur_ms))))
+    etree.SubElement(tr, f"{{{p159_ns}}}morph", option="byObject")
+
+    fb = etree.SubElement(alt, f"{{{mc_ns}}}Fallback")
+    tr_fb = etree.SubElement(fb, f"{{{p_ns}}}transition", spd="med")
+    etree.SubElement(tr_fb, f"{{{p_ns}}}fade")
+
+    # Insert right after <p:clrMapOvr> or <p:cSld> per OOXML schema order
+    insert_pos = len(sld)
+    for idx, ch in enumerate(list(sld)):
+        if ch.tag in (f"{{{p_ns}}}timing", f"{{{p_ns}}}extLst"):
+            insert_pos = idx
+            break
+    sld.insert(insert_pos, alt)
+
+
+def _apply_morph_anchor_name(shape_obj, el: dict[str, Any]) -> None:
+    """Set PowerPoint !!morphId anchor name on shape cNvPr for cross-slide Morph matching."""
+    mid = el.get("morphId") or el.get("morph_id")
+    if not mid:
+        return
+    name = str(mid).strip()
+    if not name.startswith("!!"):
+        name = f"!!{name}"
+    try:
+        shape_obj.name = name
+    except Exception:
+        pass
+
+
 def _write_rich_text_frame(
     tf,
     raw_text: str,
@@ -184,6 +242,7 @@ def _write_rich_text_frame(
     wrap: bool,
     theme_colors: dict[str, str],
     safe_office_fonts: bool = True,
+    opacity: float = 1.0,
 ) -> None:
     tf.word_wrap = bool(wrap)
     tf.auto_size = MSO_AUTO_SIZE.NONE
@@ -228,6 +287,15 @@ def _write_rich_text_frame(
             if rst.get("underline"):
                 run.font.underline = True
             run.font.color.rgb = _rgb(rst.get("color", base_col), theme_colors)
+            if opacity < 0.999:
+                rPr = run._r.get_or_add_rPr()
+                sfill = rPr.find(qn("a:solidFill"))
+                if sfill is not None:
+                    srgb = sfill.find(qn("a:srgbClr"))
+                    if srgb is not None:
+                        for old_a in srgb.findall(qn("a:alpha")):
+                            srgb.remove(old_a)
+                        etree.SubElement(srgb, qn("a:alpha"), val=str(int(round(max(0.0, min(1.0, opacity)) * 100000))))
             _set_run_fonts(run, lat_font, ea_font, letter_spacing_pt=base_ls)
             if rst.get("href"):
                 run.hyperlink.address = rst["href"]
@@ -395,6 +463,13 @@ def export_pptd_to_pptx(
         if pdata.get("notes"):
             slide.notes_slide.notes_text_frame.text = str(pdata["notes"])
 
+        # Optional OOXML native Morph transition (page-level or deck-level morph: true)
+        tr_cfg = pdata.get("transition")
+        if tr_cfg is None and pptd.get("morph"):
+            tr_cfg = "morph"
+        if tr_cfg:
+            _apply_morph_transition_ooxml(slide, tr_cfg)
+
         # Elements in z-order
         for el in pdata.get("elements") or []:
             et = el.get("elementType")
@@ -410,6 +485,7 @@ def export_pptd_to_pptx(
                     if k in content and content[k] is not None:
                         base[k] = content[k]
                 tb = slide.shapes.add_textbox(Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                _apply_morph_anchor_name(tb, el)
                 if el.get("rotation"):
                     tb.rotation = float(el["rotation"])
                 _write_rich_text_frame(
@@ -420,10 +496,12 @@ def export_pptd_to_pptx(
                     content.get("wrap", True),
                     tc,
                     safe_office_fonts=safe_office_fonts,
+                    opacity=float(el.get("opacity", 1.0)),
                 )
 
             elif et == "shape":
                 shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                _apply_morph_anchor_name(shp, el)
                 spPr = shp._element.spPr
                 sname = str(el.get("shapeName", "rect"))
                 if sname == "custom" and el.get("path"):
@@ -451,6 +529,7 @@ def export_pptd_to_pptx(
                 x1, y1 = bx + coords[0][0] * sx, by + coords[0][1] * sy
                 x2, y2 = bx + coords[-1][0] * sx, by + coords[-1][1] * sy
                 conn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
+                _apply_morph_anchor_name(conn, el)
                 apply_border_ooxml(conn._element.spPr, el.get("border") or {"width": 1, "color": "$line"}, tc, arrow=el.get("arrow"))
 
             elif et == "image":
@@ -462,6 +541,7 @@ def export_pptd_to_pptx(
                         img_p, bw, bh, fit_mode=fit_mode, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2
                     )
                     pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                    _apply_morph_anchor_name(pic, el)
                     if el.get("rotation"):
                         pic.rotation = float(el["rotation"])
 

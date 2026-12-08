@@ -37,6 +37,7 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     f = t["fonts"]
     disp_font = {"latin": f.get("latin", "Arial"), "ea": f.get("display", "MiSans")}
     body_font = {"latin": f.get("latin", "Arial"), "ea": f.get("body", "MiSans")}
+    num_font = {"latin": "Coda", "ea": f.get("display", "阿里妈妈数黑体")}
     return {
         "colors": dict(c),
         "textStyles": {
@@ -47,7 +48,7 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
             "heading": {"fontSize": 15, "bold": True, "color": "$text", "fontFamily": body_font, "lineHeight": 1.3},
             "body": {"fontSize": 13, "color": "$text", "fontFamily": body_font, "lineHeight": 1.5},
             "muted": {"fontSize": 11, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.4},
-            "bigNum": {"fontSize": 48, "bold": True, "color": "$primary", "fontFamily": disp_font, "lineHeight": 1.0},
+            "bigNum": {"fontSize": 48, "bold": True, "color": "$primary", "fontFamily": num_font, "lineHeight": 1.0},
             "caption": {"fontSize": 9, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.3},
         },
         "tableStyles": {
@@ -179,6 +180,27 @@ def _make_highlighter_bar(
         "bounds": [round(hx, 1), round(hy, 1), round(hw, 1), bar_h],
         "shapeName": "rect",
         "fill": {"type": "solid", "color": color},
+    }
+
+
+def _make_bleed_watermark(text: str, dark: bool = False) -> dict[str, Any]:
+    """Build a subtle 6.5% opacity oversized bleed watermark element placed behind slide content."""
+    txt = str(text or "").strip().upper()
+    fs = 196 if len(txt) <= 3 else (142 if len(txt) <= 6 else 108)
+    return {
+        "elementId": "watermark_bleed",
+        "elementType": "text",
+        "bounds": [480, 290, 464, 240],
+        "opacity": 0.075 if dark else 0.065,
+        "content": {
+            "style": "$bigNum",
+            "fontSize": fs,
+            "bold": True,
+            "color": "$darkText" if dark else "$primary",
+            "text": txt,
+            "align": ["right", "bottom"],
+            "wrap": False,
+        },
     }
 
 
@@ -2573,8 +2595,23 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
     themes_all = load_themes()
     is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
 
-    # Optional P1 Chameleon Auto-Palette from cover image
-    if bp.get("auto_palette_from_cover"):
+    # Optional P1/P2 Chameleon Auto-Palette from cover image or explicit style_reference image
+    ref_img_spec = bp.get("style_reference")
+    if ref_img_spec:
+        ref_p = Path(str(ref_img_spec))
+        if not ref_p.is_absolute():
+            c1 = blueprint_path.parent / ref_p
+            c2 = SKILL_ROOT / "assets" / "curated_media" / ref_p
+            ref_p = c1 if c1.exists() else c2
+        if ref_p.exists():
+            from ..shared.color_extractor import extract_style_dna
+            dna = extract_style_dna(ref_p, THEMES_PATH)
+            if dna.get("colors"):
+                theme_block.setdefault("colors", {}).update(dna["colors"])
+                if dna.get("chartPalette"):
+                    theme_block["chartPalette"] = dna["chartPalette"]
+                is_dark_theme = (dna.get("mode") == "dark")
+    elif bp.get("auto_palette_from_cover"):
         cover_ref = bp.get("cover_image")
         if not cover_ref:
             for sl in (bp.get("slides") or []):
@@ -2640,6 +2677,15 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
         else:
             raise ValueError(f"Slide {idx} must specify a valid 'macro' or raw 'elements'")
 
+        if spec_copy.get("watermark"):
+            wm_txt = str(spec_copy.get("number") or spec_copy.get("kicker") or "01") if spec_copy["watermark"] is True else str(spec_copy["watermark"])
+            bg_c = str((page_obj.get("background") or {}).get("color", "")).lower()
+            wm_dark = is_dark_theme or bg_c == "$darkbg"
+            page_obj.setdefault("elements", []).insert(0, _make_bleed_watermark(wm_txt, dark=wm_dark))
+
+        if spec_copy.get("transition"):
+            page_obj["transition"] = spec_copy["transition"]
+
         if spec_copy.get("notes"):
             page_obj["notes"] = str(spec_copy["notes"])
 
@@ -2656,6 +2702,8 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
         "theme": theme_block,
         "pages": page_refs,
     }
+    if bp.get("morph"):
+        pptd_obj["morph"] = True
     if brand_id:
         pptd_obj["brandId"] = brand_id
     entry_path = out_dir / "deck.pptd"

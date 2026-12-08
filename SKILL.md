@@ -53,7 +53,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
 2. **底图匹配**：读取 `assets/curated_media/manifest.json`，仅在**封面页（`covers_16x9`）**、**章节过渡页（`chapters_16x9`）**与**左图右文实证页（`insets_4x3`）**挂载契合的高清离线图；**正文数据/表格/架构页保持纯净纸感底色，严禁铺满花哨照片底图**。
 3. **双轨生成图纸**：
-   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 **20 套**去卡片化编辑级骨架与原生矢量信息图宏 `macro`——含 `bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`progress_bars_board`、`pictogram_stats`、`matrix_2x2`，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`image_shape: arch|pill|cutout`、`floating_badge`、`auto_palette_from_cover: true` 图色共生取色与图表 `highlight_categories` 单柱聚焦退灰——以及自定义 `elements`），执行：
+   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 **20 套**去卡片化编辑级骨架与原生矢量信息图宏 `macro`——含 `bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`progress_bars_board`、`pictogram_stats`、`matrix_2x2`，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`image_shape: arch|pill|cutout`、`floating_badge`、`auto_palette_from_cover: true` / `style_reference` 风格 DNA 迁移、`watermark` 出血巨型水印、复合双轴原生图表（柱+线）、`highlight_categories` 单柱聚焦退灰及 `morph: true` 原生平滑切换）以及自定义 `elements`，执行：
      ```powershell
      python "<SKILL_ROOT>\scripts\byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
      ```

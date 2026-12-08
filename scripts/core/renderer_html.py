@@ -488,9 +488,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
     top_pad = (58 if hl_callouts else 30) if title_txt else (42 if hl_callouts else 14)
     legend_cfg = el.get("legend", True)
     show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
+    series_types_all = {str(s.get("type", "bar")) for s in series}
+    has_dual_axis = ("bar" in series_types_all and "line" in series_types_all) or any(
+        s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary")
+        for s in series
+    )
     bot_pad = 44 if show_legend else 28
     left_pad = 44
-    right_pad = 16
+    right_pad = 42 if has_dual_axis else 16
     plot_w = max(60, bw - left_pad - right_pad)
     plot_h = max(60, bh - top_pad - bot_pad)
 
@@ -543,30 +548,53 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         cats = [str(r[xi]) for r in rows]
         ncat = max(1, len(cats))
 
-        all_vals = [0.0]
+        def _is_sec(s_item: dict[str, Any]) -> bool:
+            if s_item.get("yAxisIndex") in (1, "1", "right", "secondary") or s_item.get("axis") in ("right", "secondary"):
+                return True
+            return has_dual_axis and s_item.get("type") == "line"
+
+        pri_vals = [0.0]
+        sec_vals: list[float] = []
         for s in series:
             yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
+            target_list = sec_vals if _is_sec(s) else pri_vals
             for r in rows:
                 if yi < len(r) and r[yi] is not None:
                     try:
-                        all_vals.append(float(r[yi]))
+                        target_list.append(float(r[yi]))
                     except (ValueError, TypeError):
                         pass
-        vmin = min(all_vals)
-        vmax = max(all_vals)
+        vmin = min(pri_vals)
+        vmax = max(pri_vals)
         if vmax == vmin:
             vmax = vmin + 10.0
         vmax *= 1.14
 
+        if sec_vals:
+            svmin = min(0.0, min(sec_vals))
+            svmax = max(sec_vals)
+            if svmax == svmin:
+                svmax = svmin + 10.0
+            svmax *= 1.18
+        else:
+            svmin, svmax = vmin, vmax
+
         def _y_pos(v: float) -> float:
             return top_pad + plot_h - ((v - vmin) / (vmax - vmin)) * plot_h
 
+        def _y_pos_sec(v: float) -> float:
+            return top_pad + plot_h - ((v - svmin) / (svmax - svmin)) * plot_h
+
         # Subtle horizontal gridlines (4 ticks, Kimi de-defaulted style)
+        sec_suffix = "%" if any("%" in str(s.get("name", "")) or "率" in str(s.get("name", "")) or "增速" in str(s.get("name", "")) for s in series if _is_sec(s)) else ""
         for ti in range(5):
             tv = vmin + (vmax - vmin) * ti / 4.0
             ty = _y_pos(tv)
             parts.append(f'<line x1="{left_pad}" y1="{ty:.1f}" x2="{left_pad + plot_w}" y2="{ty:.1f}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
             parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="end" fill="{muted_col}">{tv:.0f}</text>')
+            if sec_vals:
+                stv = svmin + (svmax - svmin) * ti / 4.0
+                parts.append(f'<text x="{left_pad + plot_w + 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="start" fill="{muted_col}">{stv:.0f}{sec_suffix}</text>')
 
         # Baseline
         base_y = _y_pos(0.0 if vmin <= 0 else vmin)
@@ -628,12 +656,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                             parts.append(f'<polygon points="{cx_bar-3:.1f},{y_top-19:.1f} {cx_bar+3:.1f},{y_top-19:.1f} {cx_bar:.1f},{y_top-14:.1f}" fill="{hl_css}"/>')
                 bar_idx += 1
             elif stype in ("line", "area"):
+                y_fn = _y_pos_sec if _is_sec(s) else _y_pos
+                val_sfx = sec_suffix if _is_sec(s) else ""
                 pts = []
                 for ci, r in enumerate(rows):
                     if r[yi] is None:
                         continue
                     cx = left_pad + (ci + 0.5) * slot_w
-                    cy = _y_pos(float(r[yi]))
+                    cy = y_fn(float(r[yi]))
                     pts.append((cx, cy, float(r[yi])))
                 if pts:
                     if stype == "area":
@@ -642,8 +672,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
                     parts.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.2"/>')
                     for x, y, val in pts:
-                        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="#FFFFFF" stroke="{col}" stroke-width="2"/>')
-                        parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="600" text-anchor="middle" fill="{text_col}">{val:g}</text>')
+                        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
+                        parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
 
         # Bottom horizontal legend
         if show_legend and len(series) >= 1:

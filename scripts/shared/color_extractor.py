@@ -195,6 +195,98 @@ def detect_safe_text_zone(image_path: str | Path) -> dict[str, Any]:
     }
 
 
+def extract_style_dna(image_path: str | Path, themes_json_path: str | Path | None = None) -> dict[str, Any]:
+    """
+    100% offline Reference Image Style DNA Extractor (< 35ms).
+    Extracts mode, WCAG-AA PPTD color palette, 6-color chartPalette, visual mood,
+    and nearest built-in theme_id from any reference slide or poster image.
+    """
+    p = Path(image_path)
+    if not p.exists():
+        return {}
+    pal = extract_palette_from_image(p)
+    if not pal:
+        return {}
+
+    is_dark = bool(pal.get("dark", False))
+    prim = str(pal.get("accent", "#2563EB"))
+    acc2 = str(pal.get("accent2", "#FF6B4A"))
+
+    def _hex_rgb(h: str) -> tuple[int, int, int]:
+        s = h.lstrip("#")
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+    pr, pg, pb = _hex_rgb(prim)
+    ph, pl, ps = colorsys.rgb_to_hls(pr / 255.0, pg / 255.0, pb / 255.0)
+    # Complementary accent shift
+    ar, ag, ab = colorsys.hls_to_rgb((ph + 0.42) % 1.0, 0.52 if not is_dark else 0.65, min(0.82, max(0.52, ps)))
+    comp_accent = _rgb_to_hex((int(ar * 255), int(ag * 255), int(ab * 255)))
+    m1r, m1g, m1b = colorsys.hls_to_rgb((ph + 0.08) % 1.0, 0.58, min(0.70, max(0.35, ps * 0.8)))
+    mid_hex = _rgb_to_hex((int(m1r * 255), int(m1g * 255), int(m1b * 255)))
+
+    if not is_dark:
+        sr, sg, sb = colorsys.hls_to_rgb(ph, 0.955, min(0.45, max(0.16, ps * 0.55)))
+        lr, lg, lb = colorsys.hls_to_rgb(ph, 0.87, min(0.35, max(0.14, ps * 0.45)))
+        colors = {
+            "bg": pal.get("bg", "#FAFCFF"),
+            "surface": _rgb_to_hex((int(sr * 255), int(sg * 255), int(sb * 255))),
+            "primary": prim,
+            "accent": comp_accent,
+            "text": pal.get("ink", "#0F172A"),
+            "muted": pal.get("muted", "#52627A"),
+            "line": _rgb_to_hex((int(lr * 255), int(lg * 255), int(lb * 255))),
+            "darkBg": "#0F172A",
+            "darkText": "#F8FAFC",
+            "darkAccent": comp_accent,
+        }
+    else:
+        sr, sg, sb = colorsys.hls_to_rgb(ph, 0.14, min(0.30, max(0.10, ps * 0.45)))
+        lr, lg, lb = colorsys.hls_to_rgb(ph, 0.24, min(0.28, max(0.10, ps * 0.40)))
+        colors = {
+            "bg": pal.get("bg", "#111317"),
+            "surface": _rgb_to_hex((int(sr * 255), int(sg * 255), int(sb * 255))),
+            "primary": prim,
+            "accent": comp_accent,
+            "text": "#F5F7FA",
+            "muted": "#9AA3B2",
+            "line": _rgb_to_hex((int(lr * 255), int(lg * 255), int(lb * 255))),
+            "darkBg": pal.get("bg", "#0B0D0F"),
+            "darkText": "#F5F7FA",
+            "darkAccent": comp_accent,
+        }
+
+    chart_palette = [prim, comp_accent, mid_hex, "#94A3B8", acc2, "#CBD5E1"]
+    mood = "dark_tech" if is_dark else ("vibrant" if ps >= 0.48 else "editorial")
+
+    # Match nearest built-in theme if themes.json is available
+    rec_theme = "obsidian_pioneer_red" if is_dark else "vibrant_cobalt_coral"
+    tpath = Path(themes_json_path) if themes_json_path else (Path(__file__).resolve().parents[2] / "assets" / "themes" / "themes.json")
+    if tpath.exists():
+        try:
+            tdata = json.loads(tpath.read_text(encoding="utf-8")).get("themes", {})
+            best_dist = 1e9
+            for tid, cfg in tdata.items():
+                if (cfg.get("mode") == "dark") != is_dark:
+                    continue
+                t_prim = cfg.get("colors", {}).get("primary", "#123B2F")
+                tr, tg, tb = _hex_rgb(t_prim)
+                dist = (pr - tr) ** 2 + (pg - tg) ** 2 + (pb - tb) ** 2
+                if dist < best_dist:
+                    best_dist = dist
+                    rec_theme = tid
+        except Exception:
+            pass
+
+    return {
+        "source": str(p),
+        "mode": "dark" if is_dark else "light",
+        "visual_mood": mood,
+        "recommended_theme_id": rec_theme,
+        "colors": colors,
+        "chartPalette": chart_palette,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Extract WCAG-AA poster palette & safe text zone from local hero image")
     parser.add_argument("image_path", type=Path)

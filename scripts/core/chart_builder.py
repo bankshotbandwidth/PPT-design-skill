@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import parse_hex_rgba, resolve_color
@@ -123,6 +125,137 @@ def _add_chart_callout_badge(
             Pt(bar_top_y - 4),
         )
         apply_border_ooxml(conn._element.spPr, {"style": "solid", "width": 1.0, "color": color_ref}, tc, arrow=[None, "stealth"])
+
+
+def _is_secondary_series(s: dict[str, Any], has_bar_and_line: bool) -> bool:
+    if s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary"):
+        return True
+    return has_bar_and_line and s.get("type") == "line"
+
+
+def _upgrade_to_dual_axis_combo_ooxml(
+    chart,
+    series: list[dict[str, Any]],
+    palette: list[str],
+    tc: dict[str, str],
+) -> None:
+    """Convert a COLUMN_CLUSTERED OOXML chart with mixed bar+line series into a genuine native dual-axis combo chart."""
+    c_ns = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+    def _cq(tag: str) -> str:
+        return f"{{{c_ns}}}{tag}"
+
+    def _aq(tag: str) -> str:
+        return f"{{{a_ns}}}{tag}"
+
+    plotArea = chart._chartSpace.chart.plotArea
+    barChart = plotArea.find(_cq("barChart"))
+    if barChart is None:
+        return
+
+    all_sers = list(barChart.findall(_cq("ser")))
+    if len(all_sers) < 2:
+        return
+
+    line_indices = [i for i, s in enumerate(series) if _is_secondary_series(s, True)]
+    if not line_indices or len(line_indices) == len(series):
+        return
+
+    # Find existing catAx & primary valAx IDs
+    ax_ids = [el.get("val") for el in barChart.findall(_cq("axId"))]
+    if len(ax_ids) < 2:
+        return
+    cat_ax_id = ax_ids[0]
+    sec_val_ax_id = "209900001"
+
+    # Create <c:lineChart> right after <c:barChart>
+    lineChart = etree.Element(_cq("lineChart"))
+    etree.SubElement(lineChart, _cq("grouping"), val="standard")
+    etree.SubElement(lineChart, _cq("varyColors"), val="0")
+
+    for idx in line_indices:
+        if idx >= len(all_sers):
+            continue
+        ser_el = all_sers[idx]
+        barChart.remove(ser_el)
+        # Apply crisp line stroke + circle marker styling
+        scfg = series[idx]
+        col = scfg.get("lineColor") or scfg.get("fill") or palette[idx % len(palette)]
+        rgb_c = _rgb(col if isinstance(col, str) else palette[idx % len(palette)], tc)
+        hex_v = f"{rgb_c[0]:02X}{rgb_c[1]:02X}{rgb_c[2]:02X}"
+
+        for old_sp in list(ser_el.findall(_cq("spPr"))):
+            ser_el.remove(old_sp)
+        spPr = etree.SubElement(ser_el, _cq("spPr"))
+        ln = etree.SubElement(spPr, _aq("ln"), w="28575")  # 2.25pt
+        sf = etree.SubElement(ln, _aq("solidFill"))
+        etree.SubElement(sf, _aq("srgbClr"), val=hex_v)
+
+        # Clean circle marker
+        for old_mk in list(ser_el.findall(_cq("marker"))):
+            ser_el.remove(old_mk)
+        mk = etree.SubElement(ser_el, _cq("marker"))
+        etree.SubElement(mk, _cq("symbol"), val="circle")
+        etree.SubElement(mk, _cq("size"), val="6")
+        msp = etree.SubElement(mk, _cq("spPr"))
+        msf = etree.SubElement(msp, _aq("solidFill"))
+        etree.SubElement(msf, _aq("srgbClr"), val="FFFFFF")
+        mln = etree.SubElement(msp, _aq("ln"), w="19050")
+        mlsf = etree.SubElement(mln, _aq("solidFill"))
+        etree.SubElement(mlsf, _aq("srgbClr"), val=hex_v)
+
+        # Smooth line = 0 (crisp analytical segments)
+        for old_sm in list(ser_el.findall(_cq("smooth"))):
+            ser_el.remove(old_sm)
+        etree.SubElement(ser_el, _cq("smooth"), val="0")
+
+        lineChart.append(ser_el)
+
+    # Data labels on lineChart
+    dlbls = etree.SubElement(lineChart, _cq("dLbls"))
+    etree.SubElement(dlbls, _cq("dLblPos"), val="t")
+    etree.SubElement(dlbls, _cq("showLegendKey"), val="0")
+    etree.SubElement(dlbls, _cq("showVal"), val="1")
+    etree.SubElement(dlbls, _cq("showCatName"), val="0")
+    etree.SubElement(dlbls, _cq("showSerName"), val="0")
+    etree.SubElement(dlbls, _cq("showPercent"), val="0")
+
+    etree.SubElement(lineChart, _cq("marker"), val="1")
+    etree.SubElement(lineChart, _cq("smooth"), val="0")
+    etree.SubElement(lineChart, _cq("axId"), val=cat_ax_id)
+    etree.SubElement(lineChart, _cq("axId"), val=sec_val_ax_id)
+
+    bar_pos = list(plotArea).index(barChart)
+    plotArea.insert(bar_pos + 1, lineChart)
+
+    # Add secondary <c:valAx> on right side
+    muted_rgb = _rgb("$muted", tc, "#5C6863")
+    muted_hex = f"{muted_rgb[0]:02X}{muted_rgb[1]:02X}{muted_rgb[2]:02X}"
+    secAx = etree.Element(_cq("valAx"))
+    etree.SubElement(secAx, _cq("axId"), val=sec_val_ax_id)
+    scaling = etree.SubElement(secAx, _cq("scaling"))
+    etree.SubElement(scaling, _cq("orientation"), val="minMax")
+    etree.SubElement(secAx, _cq("delete"), val="0")
+    etree.SubElement(secAx, _cq("axPos"), val="r")
+    etree.SubElement(secAx, _cq("majorTickMark"), val="none")
+    etree.SubElement(secAx, _cq("minorTickMark"), val="none")
+    etree.SubElement(secAx, _cq("tickLblPos"), val="nextTo")
+    sp_ax = etree.SubElement(secAx, _cq("spPr"))
+    ln_ax = etree.SubElement(sp_ax, _aq("ln"))
+    etree.SubElement(ln_ax, _aq("noFill"))
+    txPr = etree.SubElement(secAx, _cq("txPr"))
+    etree.SubElement(txPr, _aq("bodyPr"))
+    etree.SubElement(txPr, _aq("lstStyle"))
+    p_el = etree.SubElement(txPr, _aq("p"))
+    pPr = etree.SubElement(p_el, _aq("pPr"))
+    defRPr = etree.SubElement(pPr, _aq("defRPr"), sz="900")
+    tsf = etree.SubElement(defRPr, _aq("solidFill"))
+    etree.SubElement(tsf, _aq("srgbClr"), val=muted_hex)
+    etree.SubElement(secAx, _cq("crossAx"), val=cat_ax_id)
+    etree.SubElement(secAx, _cq("crosses"), val="max")
+    etree.SubElement(secAx, _cq("crossBetween"), val="between")
+    plotArea.append(secAx)
 
 
 def _rgb(hex_str: str, tc: dict[str, str], default: str = "#16283C") -> RGBColor:
@@ -385,5 +518,10 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             ca.tick_labels.font.size = Pt(9.5)
             ca.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
             ca.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
+
+        # Upgrade mixed bar + line series into genuine native dual-axis combo chart
+        series_types = {str(s.get("type", "bar")) for s in series}
+        if "bar" in series_types and "line" in series_types:
+            _upgrade_to_dual_axis_combo_ooxml(chart, series, palette, tc)
     except Exception:
         pass
