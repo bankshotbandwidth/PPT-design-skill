@@ -404,8 +404,8 @@ slides:
 def test_p1_visual_upgrade_features() -> None:
     """Verify P1 features: 24 transparent cutouts, 5 native vector infographic macros, arch/cutout/badge & auto_palette."""
     manifest = json.loads((ROOT / "assets" / "curated_media" / "manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest.get("cutouts_png", [])) == 24, "Expected 24 transparent PNG cutouts"
-    assert manifest.get("total") == 128, f"Expected total=128, got {manifest.get('total')}"
+    assert len(manifest.get("cutouts_png", [])) == 48, "Expected 48 transparent PNG cutouts"
+    assert manifest.get("total") == 152, f"Expected total=152, got {manifest.get('total')}"
     assert (ROOT / "assets" / "curated_media" / "cutouts_sheet.jpg").exists()
 
     d = WORK / "p1_showcase_deck"

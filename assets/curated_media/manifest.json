@@ -1,6 +1,6 @@
 {
-  "version": "1.3-p1-cutouts-128",
-  "total": 128,
+  "version": "1.4-cutouts-48-total-152",
+  "total": 152,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -967,6 +967,222 @@
       "transparent": true,
       "width": 860,
       "height": 595
+    },
+    {
+      "id": "cut_25_smart_cockpit",
+      "file": "cutouts_png/cut_25_smart_cockpit.png",
+      "scenario": "07-brand-product-launch",
+      "tag": "未来智能座舱曲面屏与方向盘3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 739
+    },
+    {
+      "id": "cut_26_lidar_sensor",
+      "file": "cutouts_png/cut_26_lidar_sensor.png",
+      "scenario": "02-tech-engineering",
+      "tag": "车顶激光雷达精密光学传感器3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 564
+    },
+    {
+      "id": "cut_27_adas_highway",
+      "file": "cutouts_png/cut_27_adas_highway.png",
+      "scenario": "07-brand-product-launch",
+      "tag": "高阶智驾3D道路导航与新能源车主体",
+      "transparent": true,
+      "width": 860,
+      "height": 545
+    },
+    {
+      "id": "cut_28_e_motor",
+      "file": "cutouts_png/cut_28_e_motor.png",
+      "scenario": "02-tech-engineering",
+      "tag": "拉丝铝电光蓝精密电驱总成3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 580
+    },
+    {
+      "id": "cut_29_offroad_suv",
+      "file": "cutouts_png/cut_29_offroad_suv.png",
+      "scenario": "07-brand-product-launch",
+      "tag": "哑光银硬派新能源越野SUV 3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 511
+    },
+    {
+      "id": "cut_30_showroom",
+      "file": "cutouts_png/cut_30_showroom.png",
+      "scenario": "04-business-proposal",
+      "tag": "极简玻璃汽车智慧展厅微缩3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 720
+    },
+    {
+      "id": "cut_31_ai_agent",
+      "file": "cutouts_png/cut_31_ai_agent.png",
+      "scenario": "02-tech-engineering",
+      "tag": "白蓝AI智能体小机器人助手3D主体",
+      "transparent": true,
+      "width": 776,
+      "height": 860
+    },
+    {
+      "id": "cut_32_neural_net",
+      "file": "cutouts_png/cut_32_neural_net.png",
+      "scenario": "02-tech-engineering",
+      "tag": "磨砂玻璃3D神经网络发光节点球体",
+      "transparent": true,
+      "width": 860,
+      "height": 859
+    },
+    {
+      "id": "cut_33_dashboard",
+      "file": "cutouts_png/cut_33_dashboard.png",
+      "scenario": "05-analysis-decision",
+      "tag": "悬浮磨砂玻璃数据看板大屏3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 504
+    },
+    {
+      "id": "cut_34_database",
+      "file": "cutouts_png/cut_34_database.png",
+      "scenario": "02-tech-engineering",
+      "tag": "电光蓝发光圆柱数据库集群3D主体",
+      "transparent": true,
+      "width": 787,
+      "height": 860
+    },
+    {
+      "id": "cut_35_multi_device",
+      "file": "cutouts_png/cut_35_multi_device.png",
+      "scenario": "06-education-training",
+      "tag": "电脑平板手机多端协同生态3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 601
+    },
+    {
+      "id": "cut_36_workflow",
+      "file": "cutouts_png/cut_36_workflow.png",
+      "scenario": "02-tech-engineering",
+      "tag": "自动化工作流节点与精密齿轮3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 632
+    },
+    {
+      "id": "cut_37_cost_scale",
+      "file": "cutouts_png/cut_37_cost_scale.png",
+      "scenario": "05-analysis-decision",
+      "tag": "黄铜天平与降本增效金币决策3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 830
+    },
+    {
+      "id": "cut_38_handshake",
+      "file": "cutouts_png/cut_38_handshake.png",
+      "scenario": "04-business-proposal",
+      "tag": "白蓝生态合作握手徽章3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 856
+    },
+    {
+      "id": "cut_39_okr_calendar",
+      "file": "cutouts_png/cut_39_okr_calendar.png",
+      "scenario": "01-management-report",
+      "tag": "OKR日历与绿色对勾待办清单3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 557
+    },
+    {
+      "id": "cut_40_milestone_steps",
+      "file": "cutouts_png/cut_40_milestone_steps.png",
+      "scenario": "01-management-report",
+      "tag": "蓝白上升阶梯与珊瑚里程碑旗帜3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 603
+    },
+    {
+      "id": "cut_41_quality_beacon",
+      "file": "cutouts_png/cut_41_quality_beacon.png",
+      "scenario": "03-quality-8d-review",
+      "tag": "工业琥珀品质预警信号灯3D主体",
+      "transparent": true,
+      "width": 777,
+      "height": 860
+    },
+    {
+      "id": "cut_42_logistics",
+      "file": "cutouts_png/cut_42_logistics.png",
+      "scenario": "03-quality-8d-review",
+      "tag": "智慧供应链仓储物流箱与集装箱3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 583
+    },
+    {
+      "id": "cut_43_microphone",
+      "file": "cutouts_png/cut_43_microphone.png",
+      "scenario": "06-education-training",
+      "tag": "哑光银发布会演讲麦克风3D主体",
+      "transparent": true,
+      "width": 525,
+      "height": 860
+    },
+    {
+      "id": "cut_44_medal",
+      "file": "cutouts_png/cut_44_medal.png",
+      "scenario": "06-education-training",
+      "tag": "香槟金质量认证勋章与玻璃徽章3D主体",
+      "transparent": true,
+      "width": 707,
+      "height": 860
+    },
+    {
+      "id": "cut_45_esg_leaf",
+      "file": "cutouts_png/cut_45_esg_leaf.png",
+      "scenario": "04-business-proposal",
+      "tag": "翡翠绿叶磨砂光环碳中和ESG 3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 771
+    },
+    {
+      "id": "cut_46_speech_bubbles",
+      "file": "cutouts_png/cut_46_speech_bubbles.png",
+      "scenario": "06-education-training",
+      "tag": "蓝橘团队协作对话气泡3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 536
+    },
+    {
+      "id": "cut_47_coffee_notes",
+      "file": "cutouts_png/cut_47_coffee_notes.png",
+      "scenario": "06-education-training",
+      "tag": "暖白咖啡杯与创意手账铅笔3D主体",
+      "transparent": true,
+      "width": 725,
+      "height": 860
+    },
+    {
+      "id": "cut_48_smart_city",
+      "file": "cutouts_png/cut_48_smart_city.png",
+      "scenario": "04-business-proposal",
+      "tag": "绿色光伏智慧城市街区微缩3D主体",
+      "transparent": true,
+      "width": 860,
+      "height": 568
     }
   ]
 }
