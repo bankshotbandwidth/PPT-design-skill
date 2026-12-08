@@ -7,8 +7,8 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 
 ## 配套能力与路径约定
 - **Skill 根目录（`SKILL_ROOT`）**：本 `SKILL.md` 所在目录。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
-- **多模态视觉终检（`read_file`）**：直接调用内置多模态读图工具 `read_file` 审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
-- **可选实时生图（`seedream-5-5` MCP）**：素材采用三级优先级——① **优先扫描并使用用户本地文件夹中自带的文档与真实图片/产品图**（必要时用 `read_file` 识别用户图片内容后精准排版，绝对路径图片在 `compile` 阶段自动拷入 `media/`）；② 缺失封面/过渡/立体配图时优先匹配 `assets/curated_media/manifest.json`（**152 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）；③ 仅当用户明确要求定制特定具象视觉时调用即梦 5.5 MCP（`seedream-5-5`：`generate_image` / `batch_generate_images`），失败或超时立即回退离线图库。
+- **多模态视觉终检（`multimodal_understanding`）**：直接调用内部多模态视觉理解工具 `multimodal_understanding` 审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
+- **可选实时生图（`text2img-drawer`）**：素材采用三级优先级——① **优先扫描并使用用户本地文件夹中自带的文档与真实图片/产品图**（必要时用 `multimodal_understanding` 识别用户图片内容后精准排版，绝对路径图片在 `compile` 阶段自动拷入 `media/`）；② 缺失封面/过渡/立体配图时优先匹配 `assets/curated_media/manifest.json`（**152 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）；③ 仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
 
 ---
 
@@ -75,11 +75,11 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" check workspace/<session_id>/deck --lev
 ```powershell
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
 ```
-1. **全局漏斗目检**：先调用 `read_file` 读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
-2. **重点页放大精修（最多 2 轮止损）**：仅对疑似有排版瑕疵的 1~2 页调用 `read_file` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
+1. **全局漏斗目检**：先调用 `multimodal_understanding` 读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
+2. **重点页放大精修（最多 2 轮止损）**：仅对疑似有排版瑕疵的 1~2 页调用 `multimodal_understanding` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
 3. **防卡死兜底放行红线（绝不阻塞 `.pptx` 导出）**：
    - **满 2 轮强制导出**：`Max Retry <= 2` 是止损上限而非死锁条件；只要第三步机器硬检 `check` 为 `0 Error`，达到 2 轮精修上限后**无论是否仍有轻微视觉瑕疵，必须立刻停止重试并进入下方 `export` 正常交付**（如有残留小瑕疵，交付时如实提示用户可局部微调）；
-   - **多模态工具异常重试与降级**：若 `read_file` 临时报错或超时，先重试最多 **2 次**；若连续重试 2 次仍失败或工具不可用，再降级跳过视觉终检，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
+   - **多模态工具异常重试与降级**：若 `multimodal_understanding` 临时报错或超时，先重试最多 **2 次**；若连续重试 2 次仍失败或工具不可用，再降级跳过视觉终检，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
 4. **导出 100% 原生可编辑 `.pptx` 并交付**：
    ```powershell
    python "<SKILL_ROOT>/scripts/byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
