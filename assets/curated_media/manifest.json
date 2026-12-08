@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "total": 64,
+  "version": "1.1-bright-warm-88",
+  "total": 88,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -225,6 +225,114 @@
       "tag": "深海蓝拉丝钛金属与细腻皮质内饰",
       "tone": "dark",
       "accent": "#718CD6"
+    },
+    {
+      "id": "cov_warm_01",
+      "file": "covers_16x9/cov_warm_01.jpg",
+      "scenario": "01-management-report",
+      "tag": "清晨暖米弧形洞石庭院与橄榄枝日影",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#866437"
+    },
+    {
+      "id": "cov_warm_02",
+      "file": "covers_16x9/cov_warm_02.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "晴空天蓝纯白折纸风帆轻盈跃升",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#206EB6"
+    },
+    {
+      "id": "cov_warm_03",
+      "file": "covers_16x9/cov_warm_03.jpg",
+      "scenario": "06-education-training",
+      "tag": "暖阳百叶窗原木与白陶尤加利静物",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#986131"
+    },
+    {
+      "id": "cov_warm_04",
+      "file": "covers_16x9/cov_warm_04.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "明亮海滨极简白露台与晴朗蔚蓝海天",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#316EA5"
+    },
+    {
+      "id": "cov_warm_05",
+      "file": "covers_16x9/cov_warm_05.jpg",
+      "scenario": "01-management-report",
+      "tag": "暖杏宣纸晨雾远山新中式清雅意境",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#925E1E"
+    },
+    {
+      "id": "cov_warm_06",
+      "file": "covers_16x9/cov_warm_06.jpg",
+      "scenario": "06-education-training",
+      "tag": "柔粉杏乳白哑光陶瓷流线暖阳长影",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#9D5C39"
+    },
+    {
+      "id": "cov_warm_07",
+      "file": "covers_16x9/cov_warm_07.jpg",
+      "scenario": "01-management-report",
+      "tag": "珍珠白浅杏半透明丝绸柔光波纹",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#8F5F3A"
+    },
+    {
+      "id": "cov_warm_08",
+      "file": "covers_16x9/cov_warm_08.jpg",
+      "scenario": "06-education-training",
+      "tag": "清亮白墙拱门与薄荷青瓷晴空光影",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#7E6658"
+    },
+    {
+      "id": "cov_warm_09",
+      "file": "covers_16x9/cov_warm_09.jpg",
+      "scenario": "06-education-training",
+      "tag": "明快天蓝暖橘纸艺阶梯与折纸飞机",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#796744"
+    },
+    {
+      "id": "cov_warm_10",
+      "file": "covers_16x9/cov_warm_10.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "通透阳光玻璃温室清翠绿植晨光",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#7E6658"
+    },
+    {
+      "id": "cov_warm_11",
+      "file": "covers_16x9/cov_warm_11.jpg",
+      "scenario": "05-analysis-decision",
+      "tag": "清透浅湖蓝水波光斑折射白色大理石",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#33757D"
+    },
+    {
+      "id": "cov_warm_12",
+      "file": "covers_16x9/cov_warm_12.jpg",
+      "scenario": "01-management-report",
+      "tag": "暖奶油珊瑚橘与蜂蜜玻璃日出积木",
+      "tone": "light",
+      "mood": "bright_warm",
+      "accent": "#8F5E14"
     }
   ],
   "chapters_16x9": [
@@ -323,6 +431,48 @@
       "file": "chapters_16x9/ch_dark_08.jpg",
       "tone": "dark",
       "tag": "深靛蓝几何网格微光"
+    },
+    {
+      "id": "ch_warm_01",
+      "file": "chapters_16x9/ch_warm_01.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "柔光晨曦暖杏棉纸渐变"
+    },
+    {
+      "id": "ch_warm_02",
+      "file": "chapters_16x9/ch_warm_02.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "清新浅天蓝水彩晕染纸纹"
+    },
+    {
+      "id": "ch_warm_03",
+      "file": "chapters_16x9/ch_warm_03.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "暖阳透橄榄叶影落白墙"
+    },
+    {
+      "id": "ch_warm_04",
+      "file": "chapters_16x9/ch_warm_04.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "珍珠白与浅金丝滑光晕"
+    },
+    {
+      "id": "ch_warm_05",
+      "file": "chapters_16x9/ch_warm_05.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "清透薄荷白长虹玻璃柔光"
+    },
+    {
+      "id": "ch_warm_06",
+      "file": "chapters_16x9/ch_warm_06.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "温柔浅桃暖米晨云地平线"
     }
   ],
   "insets_4x3": [
@@ -425,6 +575,48 @@
       "id": "ins_20",
       "file": "insets_4x3/ins_20.jpg",
       "tag": "洞石墨绿大理石黄铜雕塑"
+    },
+    {
+      "id": "ins_21",
+      "file": "insets_4x3/ins_21.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "阳光明媚绿色园区木廊步道"
+    },
+    {
+      "id": "ins_22",
+      "file": "insets_4x3/ins_22.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "暖阳原木共创桌面手冲咖啡与笔记本"
+    },
+    {
+      "id": "ins_23",
+      "file": "insets_4x3/ins_23.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "蓝天晴空绿色生态社区与碧水河道"
+    },
+    {
+      "id": "ins_24",
+      "file": "insets_4x3/ins_24.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "温暖北欧白桦木阅读休闲空间"
+    },
+    {
+      "id": "ins_25",
+      "file": "insets_4x3/ins_25.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "阳光折射琥珀天蓝玻璃球彩虹光影"
+    },
+    {
+      "id": "ins_26",
+      "file": "insets_4x3/ins_26.jpg",
+      "tone": "light",
+      "mood": "bright_warm",
+      "tag": "明快纸艺白帆船与浅海蓝波纹"
     }
   ]
 }
