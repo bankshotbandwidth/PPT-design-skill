@@ -311,6 +311,18 @@ def _validate_chart(
         if len(modes) > 1:
             issues.append(CheckIssue("Error", "StackModeMismatchError", file_rel, el_id, f"Mixed stack modes {modes} for '{stype}'"))
 
+    # Optional P0 focus-highlight color validation
+    if el.get("highlight_color"):
+        _check_color_ref(el["highlight_color"], theme_colors, issues, file_rel, el_id, "highlight_color")
+    if el.get("dim_color"):
+        _check_color_ref(el["dim_color"], theme_colors, issues, file_rel, el_id, "dim_color")
+    hl_obj = el.get("highlight")
+    if isinstance(hl_obj, dict):
+        if hl_obj.get("color"):
+            _check_color_ref(hl_obj["color"], theme_colors, issues, file_rel, el_id, "highlight.color")
+        if hl_obj.get("dimColor"):
+            _check_color_ref(hl_obj["dimColor"], theme_colors, issues, file_rel, el_id, "highlight.dimColor")
+
 
 def validate_deck_static(
     deck_dir: Path,
@@ -388,7 +400,7 @@ def validate_deck_static(
             continue
 
         seen_ids: set[str] = set()
-        card_shapes = 0
+        card_rects: list[tuple[float, float, bool]] = []
 
         for idx, el in enumerate(elements):
             if not isinstance(el, dict):
@@ -473,7 +485,8 @@ def validate_deck_static(
                 if isinstance(fill, dict) and fill.get("type") == "solid":
                     _check_color_ref(fill.get("color"), theme_colors, issues, rel, el_id, "fill.color")
                 if sname == "roundRect" and bw >= 140 and bh >= 90 and bw < w_canvas * 0.7:
-                    card_shapes += 1
+                    has_border = isinstance(el.get("border"), dict)
+                    card_rects.append((bw, bh, has_border))
 
             elif etype == "image":
                 src = str(el.get("src") or "")
@@ -502,12 +515,21 @@ def validate_deck_static(
             elif etype == "chart":
                 _validate_chart(el, theme_colors, issues, rel)
 
-        # Anti-AI-Card-Slop editorial warning
-        if card_shapes >= 4:
-            issues.append(CheckIssue(
-                "Warning", "AiCardPatternWarning", rel, "",
-                f"Detected {card_shapes} large roundRect cards; prefer hairlines, whitespace & asymmetric grids"
-            ))
+        # Anti-AI-Card-Slop editorial warning (distinguish repetitive equal-sized cards from asymmetric borderless Bento)
+        if len(card_rects) >= 4:
+            size_buckets = {(round(w / 24.0), round(h / 24.0)) for w, h, _ in card_rects}
+            areas = [w * h for w, h, _ in card_rects]
+            area_ratio = (max(areas) / max(1.0, min(areas))) if areas else 1.0
+            any_border = any(hb for _, _, hb in card_rects)
+            is_asymmetric_bento = (
+                pdata.get("pageType") == "bento"
+                or (not any_border and len(size_buckets) >= 3 and area_ratio >= 1.8)
+            )
+            if not is_asymmetric_bento:
+                issues.append(CheckIssue(
+                    "Warning", "AiCardPatternWarning", rel, "",
+                    f"Detected {len(card_rects)} large roundRect cards; prefer hairlines, whitespace & asymmetric grids"
+                ))
 
         if page_dirty and auto_fix:
             ppath.write_text(dump_yaml_clean(pdata), encoding="utf-8")

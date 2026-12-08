@@ -14,8 +14,8 @@ from typing import Any
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
-from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Pt
 
 from .schema import parse_hex_rgba, resolve_color
@@ -25,6 +25,104 @@ DEFAULT_PALETTE = [
     "#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949",
     "#16283C", "#C0652B", "#4A6B8A", "#5E1F2D", "#8A84C7",
 ]
+
+
+def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
+    """Parse Economist/Apple-style focus highlight config from chart or series dict."""
+    hl_cats: set[str] = set()
+    hl_color: str | None = el.get("highlight_color") or scfg.get("highlight_color")
+    dim_color: str = str(el.get("dim_color") or scfg.get("dim_color") or "#CBD5E1")
+    callouts: dict[str, str] = {}
+
+    raw_cats = el.get("highlight_categories") or scfg.get("highlight_categories")
+    if isinstance(raw_cats, list):
+        hl_cats.update(str(c) for c in raw_cats if c is not None)
+    elif isinstance(raw_cats, str) and raw_cats.strip():
+        hl_cats.add(raw_cats.strip())
+
+    hl_obj = el.get("highlight") or scfg.get("highlight")
+    if isinstance(hl_obj, list):
+        hl_cats.update(str(c) for c in hl_obj if c is not None)
+    elif isinstance(hl_obj, str) and hl_obj.strip():
+        hl_cats.add(hl_obj.strip())
+    elif isinstance(hl_obj, dict):
+        cats_v = hl_obj.get("categories") or hl_obj.get("category")
+        if isinstance(cats_v, list):
+            hl_cats.update(str(c) for c in cats_v if c is not None)
+        elif isinstance(cats_v, str) and cats_v.strip():
+            hl_cats.add(cats_v.strip())
+        if hl_obj.get("color"):
+            hl_color = str(hl_obj["color"])
+        if hl_obj.get("dimColor") or hl_obj.get("dim_color"):
+            dim_color = str(hl_obj.get("dimColor") or hl_obj.get("dim_color"))
+        if isinstance(hl_obj.get("callouts"), dict):
+            callouts.update({str(k): str(v) for k, v in hl_obj["callouts"].items()})
+        if hl_obj.get("callout") and hl_cats:
+            target_c = str(cats_v[-1]) if isinstance(cats_v, list) and cats_v else sorted(hl_cats)[-1]
+            callouts.setdefault(target_c, str(hl_obj["callout"]))
+
+    if isinstance(el.get("highlight_callouts"), dict):
+        callouts.update({str(k): str(v) for k, v in el["highlight_callouts"].items()})
+    if el.get("highlight_callout") and hl_cats:
+        last_cat = str(raw_cats[-1]) if isinstance(raw_cats, list) and raw_cats else sorted(hl_cats)[-1]
+        callouts.setdefault(last_cat, str(el["highlight_callout"]))
+
+    return hl_cats, hl_color, dim_color, callouts
+
+
+def _add_chart_callout_badge(
+    slide,
+    bx: float,
+    by: float,
+    bw: float,
+    bh: float,
+    cat_idx: int,
+    total_cats: int,
+    val: float,
+    max_val: float,
+    text: str,
+    color_ref: str,
+    tc: dict[str, str],
+) -> None:
+    """Add a 100% native editable pill callout badge + leader arrow above a highlighted bar."""
+    left_p, right_p, top_p, bot_p = 44.0, 16.0, 34.0, 42.0
+    plot_w = max(40.0, bw - left_p - right_p)
+    plot_h = max(40.0, bh - top_p - bot_p)
+    cx = bx + left_p + (cat_idx + 0.5) * (plot_w / max(1, total_cats))
+    bar_top_y = by + top_p + plot_h * (1.0 - max(0.0, min(1.0, val / max(1e-6, max_val * 1.18))))
+
+    est_w = max(62.0, min(148.0, len(text) * 9.0 + 20.0))
+    pill_h = 20.0
+    px = max(bx + 6.0, min(bx + bw - est_w - 6.0, cx - est_w / 2.0))
+    py = max(by + 20.0, bar_top_y - 38.0)
+
+    shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(px), Pt(py), Pt(est_w), Pt(pill_h))
+    set_preset_geometry(shp._element.spPr, "roundRect", [50000])
+    apply_fill_ooxml(shp._element.spPr, {"type": "solid", "color": color_ref}, tc)
+    apply_border_ooxml(shp._element.spPr, None, tc)
+
+    tb = slide.shapes.add_textbox(Pt(px + 4), Pt(py), Pt(est_w - 8), Pt(pill_h))
+    tf = tb.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    run = p.add_run()
+    run.text = text
+    run.font.size = Pt(9)
+    run.font.bold = True
+    run.font.color.rgb = RGBColor(255, 255, 255)
+
+    # Short leader line down toward bar top
+    if bar_top_y > py + pill_h + 6:
+        conn = slide.shapes.add_connector(
+            MSO_CONNECTOR.STRAIGHT,
+            Pt(cx),
+            Pt(py + pill_h + 1),
+            Pt(cx),
+            Pt(bar_top_y - 4),
+        )
+        apply_border_ooxml(conn._element.spPr, {"style": "solid", "width": 1.0, "color": color_ref}, tc, arrow=[None, "stealth"])
 
 
 def _rgb(hex_str: str, tc: dict[str, str], default: str = "#16283C") -> RGBColor:
@@ -227,13 +325,31 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             plot.data_labels.show_value = False
             plot.data_labels.font.size = Pt(9.5)
         else:
+            enc0 = series[0].get("encode") or {}
+            cat_col = enc0.get("category") if first_type in ("pie", "radar") else enc0.get("x")
+            ci_cat = cidx.get(cat_col, 0)
+            cat_labels = [str(r[ci_cat]) for r in rows]
+            hl_cats, hl_col_ref, dim_col_ref, hl_callouts = _parse_chart_highlight(el, series[0])
+
             for si, ser in enumerate(plot.series):
                 scfg = series[si] if si < len(series) else {}
                 col = scfg.get("fill") or scfg.get("lineColor") or palette[si % len(palette)]
-                rgb_c = _rgb(col if isinstance(col, str) else palette[si % len(palette)], tc)
+                base_col_ref = col if isinstance(col, str) else palette[si % len(palette)]
+                rgb_c = _rgb(base_col_ref, tc)
                 if first_type in ("line", "radar"):
                     ser.format.line.color.rgb = rgb_c
                     ser.format.line.width = Pt(2.0)
+                elif first_type == "bar" and hl_cats:
+                    hl_rgb = _rgb(hl_col_ref or base_col_ref, tc)
+                    dim_rgb = _rgb(dim_col_ref, tc, "#CBD5E1")
+                    ser.format.fill.solid()
+                    ser.format.fill.fore_color.rgb = dim_rgb
+                    ser.format.line.fill.background()
+                    for pi, pt_obj in enumerate(ser.points):
+                        is_hl = pi < len(cat_labels) and cat_labels[pi] in hl_cats
+                        pt_obj.format.fill.solid()
+                        pt_obj.format.fill.fore_color.rgb = hl_rgb if is_hl else dim_rgb
+                        pt_obj.format.line.fill.background()
                 else:
                     ser.format.fill.solid()
                     ser.format.fill.fore_color.rgb = rgb_c
@@ -242,6 +358,18 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             plot.has_data_labels = True
             plot.data_labels.font.size = Pt(9)
             plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
+
+            # Optional native editable callout badges for highlighted bar categories
+            if first_type == "bar" and hl_callouts:
+                vi0 = cidx.get(enc0.get("y"), 1)
+                vals0 = [float(r[vi0]) if r[vi0] is not None else 0.0 for r in rows]
+                vmax0 = max(vals0) if vals0 else 1.0
+                badge_col = hl_col_ref or (series[0].get("fill") if isinstance(series[0].get("fill"), str) else None) or palette[0]
+                for pi, clbl in enumerate(cat_labels):
+                    if clbl in hl_callouts:
+                        _add_chart_callout_badge(
+                            slide, bx, by, bw, bh, pi, len(cat_labels), vals0[pi], vmax0, hl_callouts[clbl], badge_col, tc
+                        )
 
         # Soften axes & gridlines
         if hasattr(chart, "value_axis"):

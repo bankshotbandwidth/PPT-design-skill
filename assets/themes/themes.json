@@ -255,6 +255,95 @@
       },
       "fonts": { "display": "思源宋体", "body": "MiSans", "latin": "Oranienbaum" },
       "chartPalette": ["#163366", "#B89552", "#3C6299", "#7F99BF", "#0E2244", "#D4B67B"]
+    },
+    "vibrant_cobalt_coral": {
+      "name": "晴空电光蓝珊瑚橘 · 现代科技",
+      "category": "02-tech-engineering",
+      "mode": "light",
+      "description": "Apple/Linear现代高明度科技风：极净亮白底 + 电光蓝主色 + 珊瑚暖橘活力点缀",
+      "colors": {
+        "bg": "#FAFCFF",
+        "surface": "#EFF6FF",
+        "primary": "#2563EB",
+        "accent": "#FF6B4A",
+        "text": "#0F172A",
+        "muted": "#52627A",
+        "line": "#DBEAFE",
+        "darkBg": "#0F172A",
+        "darkText": "#F8FAFC",
+        "darkAccent": "#60A5FA",
+        "danger": "#E11D48",
+        "success": "#059669"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#2563EB", "#FF6B4A", "#38BDF8", "#94A3B8", "#1D4ED8", "#FB923C"]
+    },
+    "fresh_mint_amber": {
+      "name": "薄荷青阳光暖黄 · 轻盈协作",
+      "category": "06-education-training",
+      "mode": "light",
+      "description": "Notion轻盈活力协作与培训风：清透白底 + 薄荷青主色 + 阳光琥珀黄点缀",
+      "colors": {
+        "bg": "#F9FCFB",
+        "surface": "#ECFDF5",
+        "primary": "#0D9488",
+        "accent": "#F59E0B",
+        "text": "#132A24",
+        "muted": "#4E6B63",
+        "line": "#CCFBF1",
+        "darkBg": "#0F2E28",
+        "darkText": "#F0FDFA",
+        "darkAccent": "#34D399",
+        "danger": "#DC2626",
+        "success": "#059669"
+      },
+      "fonts": { "display": "MiSans", "body": "MiSans", "latin": "QuattrocentoSans" },
+      "chartPalette": ["#0D9488", "#F59E0B", "#2DD4BF", "#94A3B8", "#0F766E", "#FBBF24"]
+    },
+    "byd_vibrant_white_red": {
+      "name": "比亚迪活力亮白红 · 年轻宣发（Opt-In）",
+      "category": "07-brand-product-launch",
+      "mode": "light",
+      "brand_id": "byd",
+      "description": "年轻化活力品牌路演与战报风：纯亮白底 + 活力玫红主色 + 晴空青撞色点缀",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F1F5F9",
+        "primary": "#E11D48",
+        "accent": "#0284C7",
+        "text": "#0F172A",
+        "muted": "#526071",
+        "line": "#E2E8F0",
+        "darkBg": "#0F172A",
+        "darkText": "#FFFFFF",
+        "darkAccent": "#FB7185",
+        "danger": "#E11D48",
+        "success": "#059669"
+      },
+      "fonts": { "display": "阿里妈妈数黑体", "body": "MiSans", "latin": "Arial" },
+      "chartPalette": ["#E11D48", "#0284C7", "#38BDF8", "#94A3B8", "#BE123C", "#0EA5E9"]
+    },
+    "sunrise_peach_indigo": {
+      "name": "晨曦奶白靛蓝蜜桃 · 清新插画",
+      "category": "04-business-proposal",
+      "mode": "light",
+      "description": "插画清新与文化活动最佳拍档：晨曦奶白底 + 深靛蓝结构 + 活力蜜桃橘点缀",
+      "colors": {
+        "bg": "#FFFDF9",
+        "surface": "#FFF3E8",
+        "primary": "#3730A3",
+        "accent": "#F97316",
+        "text": "#1E1B4B",
+        "muted": "#5B587A",
+        "line": "#FDE6D2",
+        "darkBg": "#1E1B4B",
+        "darkText": "#FFFDF9",
+        "darkAccent": "#FB923C",
+        "danger": "#DC2626",
+        "success": "#0D9488"
+      },
+      "fonts": { "display": "LXGW Bright", "body": "MiSans", "latin": "Liter" },
+      "chartPalette": ["#3730A3", "#F97316", "#6366F1", "#94A3B8", "#4338CA", "#FB923C"]
     }
   }
 }

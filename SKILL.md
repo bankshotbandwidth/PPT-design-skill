@@ -33,7 +33,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
      - 请**一次性**用极简清单追问 3~4 个最关键问题（绝不连环追问）：
        1. **核心主题与核心结论/数据要点**（或直接贴入会议纪要/Word/飞书文档）；
        2. **汇报对象与期望页数**（如向部门总监汇报约 8~10 页，或全员培训约 12~15 页）；
-       3. **视觉风格偏好**（可同时用 Markdown 图片语法 0 秒发送 `assets/themes/themes_picker.png` 供回复编号 `1~12`，以及是否需开启 BYD/子品牌官方 Logo）。
+       3. **视觉风格偏好**（可同时用 Markdown 图片语法 0 秒发送 `assets/themes/themes_picker.png` 供回复编号 `1~16`——包含 4 套高明度活力主题如电光蓝珊瑚橘、薄荷青暖黄、活力亮白红与晨曦蜜桃靛蓝，以及是否需开启 BYD/子品牌官方 Logo）。
      - 若用户已提供较完整文档、大纲或清晰要点，**不要阻塞出图**，直接识别 7 大场景之一进入下一步！
   2. **命中场景指南（按需仅加载对应 1 份）**：
      | 场景 ID | 典型触发需求 | 对应规范文档 |
@@ -53,7 +53,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
 2. **底图匹配**：读取 `assets/curated_media/manifest.json`，仅在**封面页（`covers_16x9`）**、**章节过渡页（`chapters_16x9`）**与**左图右文实证页（`insets_4x3`）**挂载契合的高清离线图；**正文数据/表格/架构页保持纯净纸感底色，严禁铺满花哨照片底图**。
 3. **双轨生成图纸**：
-   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 14 套去卡片化编辑级骨架宏 `macro` 与自定义 `elements`），执行：
+   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 15 套去卡片化编辑级骨架宏 `macro`——含 Apple Keynote 级 `bento_asymmetric` 非对称拼图宏，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`pill_deltas` 胶囊涨跌标与图表 `highlight_categories` 单柱聚焦退灰——以及自定义 `elements`），执行：
      ```powershell
      python "<SKILL_ROOT>\scripts\byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
      ```
@@ -84,7 +84,7 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck 
    交付时向用户提供：
    - 原生可编辑 `.pptx` 绝对路径链接；
    - 聊天框直接展示 `contact_sheet.png` 高清全览预览图；
-   - 一句极简引导：“如需修改某页文字/图表数据、增删页面、切换 12 套主题风格、套用品牌官方 Logo 或回滚版本，直接回复即可秒级重出。”
+   - 一句极简引导：“如需修改某页文字/图表数据、增删页面、切换 16 套主题风格、套用品牌官方 Logo 或回滚版本，直接回复即可秒级重出。”
 
 ---
 

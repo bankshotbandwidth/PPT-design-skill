@@ -78,6 +78,108 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     }
 
 
+def _estimate_text_width_pt(text: str, font_size: float) -> float:
+    """Estimate rendered width in pt for CJK + ASCII text (used for pills & highlighters)."""
+    w = 0.0
+    for ch in str(text or ""):
+        if ord(ch) > 127:
+            w += font_size * 1.02
+        elif ch.isupper():
+            w += font_size * 0.66
+        elif ch == " ":
+            w += font_size * 0.32
+        else:
+            w += font_size * 0.56
+    return w
+
+
+def _make_pastel_pill(
+    el_prefix: str,
+    text: str,
+    x: float,
+    y: float,
+    color: str = "$primary",
+    bg_alpha: float = 0.12,
+    font_size: float = 10.5,
+    height: float = 22.0,
+    min_w: float = 48.0,
+    max_w: float = 220.0,
+) -> tuple[list[dict[str, Any]], float]:
+    """Build a borderless full-pill native roundRect + centered label (100% editable OOXML)."""
+    txt = str(text or "").strip()
+    est_w = _estimate_text_width_pt(txt, font_size) + 20.0
+    pill_w = round(max(min_w, min(max_w, est_w)), 1)
+    els = [
+        {
+            "elementId": f"{el_prefix}_bg",
+            "elementType": "shape",
+            "bounds": [round(x, 1), round(y, 1), pill_w, height],
+            "shapeName": "roundRect",
+            "adjustments": [50000],
+            "fill": {"type": "solid", "color": color, "alpha": bg_alpha},
+        },
+        {
+            "elementId": f"{el_prefix}_txt",
+            "elementType": "text",
+            "bounds": [round(x + 6, 1), round(y, 1), round(pill_w - 12, 1), height],
+            "content": {
+                "style": "$kicker",
+                "fontSize": font_size,
+                "bold": True,
+                "color": color,
+                "letterSpacing": 0.4,
+                "text": txt,
+                "align": ["center", "middle"],
+                "wrap": False,
+            },
+        },
+    ]
+    return els, pill_w
+
+
+def _make_highlighter_bar(
+    el_id: str,
+    full_text: str,
+    phrase: Any,
+    text_x: float,
+    text_y: float,
+    font_size: float = 22.0,
+    max_w: float = 864.0,
+    color: str = "#FDE04788",
+    bar_h: float = 8.5,
+) -> dict[str, Any] | None:
+    """Build a semi-transparent native rect highlighter bar positioned behind a target phrase."""
+    full_s = str(full_text or "")
+    if not full_s or not phrase:
+        return None
+    if isinstance(phrase, bool):
+        hx = text_x
+        hw = min(max_w, _estimate_text_width_pt(full_s, font_size) + 6.0)
+    else:
+        sub = str(phrase).strip()
+        if not sub:
+            return None
+        pos = full_s.find(sub)
+        if pos >= 0:
+            prefix_w = _estimate_text_width_pt(full_s[:pos], font_size)
+            sub_w = _estimate_text_width_pt(sub, font_size) + 4.0
+            hx = text_x + max(0.0, prefix_w - 2.0)
+            hw = min(max_w - max(0.0, hx - text_x), sub_w)
+        else:
+            hx = text_x
+            hw = min(max_w, _estimate_text_width_pt(sub, font_size) + 6.0)
+    if hw <= 6:
+        return None
+    hy = text_y + font_size * 0.82
+    return {
+        "elementId": el_id,
+        "elementType": "shape",
+        "bounds": [round(hx, 1), round(hy, 1), round(hw, 1), bar_h],
+        "shapeName": "rect",
+        "fill": {"type": "solid", "color": color},
+    }
+
+
 def _header_and_footer(
     spec: dict[str, Any],
     page_num: int,
@@ -85,7 +187,7 @@ def _header_and_footer(
     deck_meta: dict[str, Any],
     dark: bool = False,
 ) -> list[dict[str, Any]]:
-    """Recurring editorial motif: top-left section tag + action title + hairline footer."""
+    """Recurring editorial motif: top-left section tag + optional pastel pills + action title + highlighter + hairline footer."""
     els: list[dict[str, Any]] = []
     is_dark = dark or bool(deck_meta.get("is_dark_theme", False))
     text_col = "$darkText" if is_dark else "$text"
@@ -119,8 +221,52 @@ def _header_and_footer(
             },
         })
 
-    # Action title (conclusion-first)
+    # Optional top-right pastel pill tags (positioned left of brand_logo if logo is active)
+    raw_tags = spec.get("tags") or ([spec["badge"]] if spec.get("badge") else [])
+    if isinstance(raw_tags, list) and raw_tags:
+        has_logo = bool(deck_meta.get("brand_logo_dark" if is_dark else "brand_logo_light"))
+        cursor_right = 804.0 if has_logo else 912.0
+        pill_items = list(raw_tags)[:3]
+        for ti, tg in enumerate(reversed(pill_items)):
+            t_txt = tg.get("text", "") if isinstance(tg, dict) else str(tg)
+            t_col = (tg.get("color") if isinstance(tg, dict) else None) or ("$accent" if ti == 0 and len(pill_items) > 1 else primary_col)
+            if not str(t_txt).strip():
+                continue
+            est_w = max(48.0, min(160.0, _estimate_text_width_pt(str(t_txt).strip(), 10.0) + 20.0))
+            px = cursor_right - est_w
+            if px < 420.0:
+                break
+            p_els, p_w = _make_pastel_pill(
+                f"hdr_pill_{len(pill_items) - ti}",
+                str(t_txt).strip(),
+                px,
+                23.0,
+                color=t_col,
+                bg_alpha=0.18 if is_dark else 0.12,
+                font_size=10.0,
+                height=21.0,
+                min_w=48.0,
+                max_w=160.0,
+            )
+            els.extend(p_els)
+            cursor_right = px - 8.0
+
+    # Action title (conclusion-first) + optional highlighter bar behind keyword
     if title:
+        if spec.get("title_highlight"):
+            hl_bar = _make_highlighter_bar(
+                "title_highlighter",
+                title,
+                spec["title_highlight"],
+                text_x=48.0,
+                text_y=48.0,
+                font_size=22.0,
+                max_w=864.0,
+                color=str(spec.get("highlight_color") or "#FDE04788"),
+                bar_h=8.5,
+            )
+            if hl_bar:
+                els.append(hl_bar)
         els.append({
             "elementId": "action_title",
             "elementType": "text",
@@ -731,12 +877,27 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
         if m.get("delta"):
             delta_s = str(m["delta"])
             d_col = "$danger" if delta_s.startswith("-") else "$success"
-            els.append({
-                "elementId": f"kpi_delta_{i+1}",
-                "elementType": "text",
-                "bounds": [inner_x, top_y + 110, inner_w, 22],
-                "content": {"style": "$heading", "fontSize": 12, "color": d_col, "text": delta_s, "align": ["left", "top"]},
-            })
+            if spec.get("pill_deltas", False):
+                p_els, _ = _make_pastel_pill(
+                    f"kpi_delta_pill_{i+1}",
+                    delta_s,
+                    inner_x,
+                    top_y + 108,
+                    color=d_col,
+                    bg_alpha=0.12,
+                    font_size=11.0,
+                    height=22.0,
+                    min_w=56.0,
+                    max_w=inner_w,
+                )
+                els.extend(p_els)
+            else:
+                els.append({
+                    "elementId": f"kpi_delta_{i+1}",
+                    "elementType": "text",
+                    "bounds": [inner_x, top_y + 110, inner_w, 22],
+                    "content": {"style": "$heading", "fontSize": 12, "color": d_col, "text": delta_s, "align": ["left", "top"]},
+                })
         if m.get("note"):
             els.append({
                 "elementId": f"kpi_note_{i+1}",
@@ -1158,6 +1319,8 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
 def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     dark = bool(spec.get("dark", True))
     acc_col = "$darkAccent" if dark else "$accent"
+    q_text = str(spec.get("quote") or spec.get("title") or "")
+    q_fs = int(spec.get("font_size", 34))
     els: list[dict[str, Any]] = [
         {
             "elementId": "manifesto_bar",
@@ -1166,20 +1329,34 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
             "shapeName": "rect",
             "fill": {"type": "solid", "color": acc_col},
         },
-        {
-            "elementId": "manifesto_text",
-            "elementType": "text",
-            "bounds": [72, 168, 816, 210],
-            "content": {
-                "style": "$coverTitle",
-                "fontSize": int(spec.get("font_size", 34)),
-                "lineHeight": 1.38,
-                "color": "$darkText" if dark else "$text",
-                "text": str(spec.get("quote") or spec.get("title") or ""),
-                "align": ["left", "top"],
-            },
-        },
     ]
+    if spec.get("quote_highlight"):
+        hl = _make_highlighter_bar(
+            "manifesto_highlighter",
+            q_text,
+            spec["quote_highlight"],
+            text_x=72.0,
+            text_y=168.0,
+            font_size=float(q_fs),
+            max_w=816.0,
+            color=str(spec.get("highlight_color") or ("#FDE04755" if dark else "#FDE04788")),
+            bar_h=11.0,
+        )
+        if hl:
+            els.append(hl)
+    els.append({
+        "elementId": "manifesto_text",
+        "elementType": "text",
+        "bounds": [72, 168, 816, 210],
+        "content": {
+            "style": "$coverTitle",
+            "fontSize": q_fs,
+            "lineHeight": 1.38,
+            "color": "$darkText" if dark else "$text",
+            "text": q_text,
+            "align": ["left", "top"],
+        },
+    })
     if spec.get("attribution"):
         els.append({
             "elementId": "manifesto_attr",
@@ -1272,6 +1449,340 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
     return {"pageType": "final", "background": {"type": "solid", "color": "$darkBg" if dark else "$bg"}, "elements": els}
 
 
+def _bento_tile_fill(tone: str, default_color: str = "$surface", default_alpha: float | None = None) -> tuple[dict[str, Any], bool]:
+    """Return (fill_dict, is_dark_tile) for borderless Apple Keynote Bento tiles."""
+    t = str(tone or "").strip().lower()
+    if t == "dark":
+        return {"type": "solid", "color": "$darkBg"}, True
+    if t == "primary":
+        return {"type": "solid", "color": "$primary", "alpha": 0.08}, False
+    if t == "accent":
+        return {"type": "solid", "color": "$accent", "alpha": 0.10}, False
+    if t == "success":
+        return {"type": "solid", "color": "$success", "alpha": 0.09}, False
+    if t == "surface":
+        return {"type": "solid", "color": "$surface"}, False
+    fill: dict[str, Any] = {"type": "solid", "color": default_color}
+    if default_alpha is not None:
+        fill["alpha"] = default_alpha
+    return fill, False
+
+
+def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """Apple Keynote-grade asymmetric borderless Editorial Bento grid (1 hero + 1 wide + 2 small)."""
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
+    top_y = 122 if spec.get("subtitle") else 108
+    bot_y = 492
+    avail_h = bot_y - top_y
+    gap = 16
+    top_h = int(round((avail_h - gap) * 0.46))
+    sub_y = top_y + top_h + gap
+    sub_h = avail_h - top_h - gap
+
+    # Support either explicit keys (hero/top_right/bottom_left/bottom_right) or a 4-item `tiles` list
+    tiles_list = list(spec.get("tiles") or [])
+    hero = dict(spec.get("hero") or (tiles_list[0] if len(tiles_list) > 0 else {}))
+    top_r = dict(spec.get("top_right") or (tiles_list[1] if len(tiles_list) > 1 else {}))
+    bot_l = dict(spec.get("bottom_left") or (tiles_list[2] if len(tiles_list) > 2 else {}))
+    bot_r = dict(spec.get("bottom_right") or (tiles_list[3] if len(tiles_list) > 3 else {}))
+
+    # 1) Left Hero Vertical Block (380 x avail_h)
+    hx, hy, hw, hh = 48.0, float(top_y), 380.0, float(avail_h)
+    h_fill, h_dark = _bento_tile_fill(hero.get("tone", "primary"), "$primary", 0.08)
+    h_txt = "$darkText" if h_dark else "$text"
+    h_muted = "#CBD5E1" if h_dark else "$muted"
+    h_accent = "$darkAccent" if h_dark else "$primary"
+    els.append({
+        "elementId": "bento_hero_bg",
+        "elementType": "shape",
+        "bounds": [hx, hy, hw, hh],
+        "shapeName": "roundRect",
+        "adjustments": [4500],
+        "fill": h_fill,
+    })
+    cur_y = hy + 22.0
+    if hero.get("tag"):
+        p_els, _ = _make_pastel_pill(
+            "bento_hero_pill",
+            str(hero["tag"]),
+            hx + 24.0,
+            cur_y,
+            color=h_accent,
+            bg_alpha=0.22 if h_dark else 0.13,
+            font_size=10.5,
+            height=22.0,
+            max_w=240.0,
+        )
+        els.extend(p_els)
+    if hero.get("icon"):
+        els.append({
+            "elementId": "bento_hero_icon",
+            "elementType": "icon",
+            "bounds": [hx + hw - 52.0, hy + 20.0, 28.0, 28.0],
+            "iconName": str(hero["icon"]),
+            "fill": {"type": "solid", "color": h_accent},
+        })
+    if hero.get("tag") or hero.get("icon"):
+        cur_y += 40.0
+    if hero.get("value"):
+        els.append({
+            "elementId": "bento_hero_val",
+            "elementType": "text",
+            "bounds": [hx + 24.0, cur_y, hw - 48.0, 58.0],
+            "content": {
+                "style": "$bigNum",
+                "fontSize": 48,
+                "color": h_accent,
+                "text": str(hero["value"]),
+                "align": ["left", "middle"],
+                "wrap": False,
+            },
+        })
+        cur_y += 62.0
+    if hero.get("delta"):
+        ds = str(hero["delta"])
+        dc = "$danger" if ds.startswith("-") else ("$darkAccent" if h_dark else "$success")
+        p_els, _ = _make_pastel_pill(
+            "bento_hero_delta",
+            ds,
+            hx + 24.0,
+            cur_y,
+            color=dc,
+            bg_alpha=0.20 if h_dark else 0.13,
+            font_size=11.0,
+            height=22.0,
+            max_w=200.0,
+        )
+        els.extend(p_els)
+        cur_y += 32.0
+    if hero.get("title"):
+        els.append({
+            "elementId": "bento_hero_title",
+            "elementType": "text",
+            "bounds": [hx + 24.0, cur_y + 4.0, hw - 48.0, 52.0],
+            "content": {
+                "style": "$heading",
+                "fontSize": 18,
+                "color": h_txt,
+                "text": str(hero["title"]),
+                "align": ["left", "top"],
+            },
+        })
+        cur_y += 58.0
+    if hero.get("body"):
+        rem_h = max(36.0, hy + hh - cur_y - 20.0)
+        els.append({
+            "elementId": "bento_hero_body",
+            "elementType": "text",
+            "bounds": [hx + 24.0, cur_y, hw - 48.0, rem_h],
+            "content": {
+                "style": "$body",
+                "fontSize": 13,
+                "color": h_muted,
+                "text": str(hero["body"]),
+                "align": ["left", "top"],
+            },
+        })
+
+    # 2) Right-Top Wide Horizontal Block (468 x top_h)
+    tx, ty, tw, th = 444.0, float(top_y), 468.0, float(top_h)
+    t_fill, t_dark = _bento_tile_fill(top_r.get("tone", "accent"), "$accent", 0.10)
+    t_txt = "$darkText" if t_dark else "$text"
+    t_muted = "#CBD5E1" if t_dark else "$muted"
+    t_accent = "$darkAccent" if t_dark else "$accent"
+    els.append({
+        "elementId": "bento_top_bg",
+        "elementType": "shape",
+        "bounds": [tx, ty, tw, th],
+        "shapeName": "roundRect",
+        "adjustments": [9000],
+        "fill": t_fill,
+    })
+    if top_r.get("value"):
+        if top_r.get("tag"):
+            p_els, _ = _make_pastel_pill(
+                "bento_top_pill",
+                str(top_r["tag"]),
+                tx + 20.0,
+                ty + 18.0,
+                color=t_accent,
+                bg_alpha=0.20 if t_dark else 0.14,
+                font_size=10.0,
+                height=21.0,
+                max_w=166.0,
+            )
+            els.extend(p_els)
+        els.append({
+            "elementId": "bento_top_val",
+            "elementType": "text",
+            "bounds": [tx + 20.0, ty + (46.0 if top_r.get("tag") else 28.0), 174.0, 50.0],
+            "content": {
+                "style": "$bigNum",
+                "fontSize": 36,
+                "color": t_accent,
+                "text": str(top_r["value"]),
+                "align": ["left", "middle"],
+                "wrap": False,
+            },
+        })
+        if top_r.get("delta"):
+            ds = str(top_r["delta"])
+            dc = "$danger" if ds.startswith("-") else "$success"
+            p_els, _ = _make_pastel_pill(
+                "bento_top_delta",
+                ds,
+                tx + 20.0,
+                ty + th - 36.0,
+                color=dc,
+                bg_alpha=0.14,
+                font_size=10.5,
+                height=21.0,
+                max_w=166.0,
+            )
+            els.extend(p_els)
+        els.append({
+            "elementId": "bento_top_vrule",
+            "elementType": "line",
+            "bounds": [tx + 202.0, ty + 22.0, 1.0, th - 44.0],
+            "viewBox": [1, max(10, th - 44.0)],
+            "points": f"0,0 0,{max(10, th - 44.0)}",
+            "border": {"style": "solid", "width": 0.75, "color": "$line"},
+        })
+        if top_r.get("title"):
+            els.append({
+                "elementId": "bento_top_title",
+                "elementType": "text",
+                "bounds": [tx + 218.0, ty + 20.0, tw - 236.0, 44.0],
+                "content": {
+                    "style": "$heading",
+                    "fontSize": 15.5,
+                    "color": t_txt,
+                    "text": str(top_r["title"]),
+                    "align": ["left", "top"],
+                },
+            })
+        if top_r.get("body"):
+            els.append({
+                "elementId": "bento_top_body",
+                "elementType": "text",
+                "bounds": [tx + 218.0, ty + 68.0, tw - 236.0, max(36.0, th - 84.0)],
+                "content": {
+                    "style": "$body",
+                    "fontSize": 12,
+                    "color": t_muted,
+                    "text": str(top_r["body"]),
+                    "align": ["left", "top"],
+                },
+            })
+    else:
+        ty_c = ty + 18.0
+        if top_r.get("tag"):
+            p_els, _ = _make_pastel_pill("bento_top_pill", str(top_r["tag"]), tx + 20.0, ty_c, color=t_accent, font_size=10.0, height=21.0)
+            els.extend(p_els)
+            ty_c += 30.0
+        if top_r.get("title"):
+            els.append({
+                "elementId": "bento_top_title",
+                "elementType": "text",
+                "bounds": [tx + 20.0, ty_c, tw - 40.0, 30.0],
+                "content": {"style": "$heading", "fontSize": 17, "color": t_txt, "text": str(top_r["title"]), "align": ["left", "top"]},
+            })
+            ty_c += 34.0
+        if top_r.get("body"):
+            els.append({
+                "elementId": "bento_top_body",
+                "elementType": "text",
+                "bounds": [tx + 20.0, ty_c, tw - 40.0, max(36.0, ty + th - ty_c - 16.0)],
+                "content": {"style": "$body", "fontSize": 12.5, "color": t_muted, "text": str(top_r["body"]), "align": ["left", "top"]},
+            })
+
+    # 3) Right-Bottom Two Paired Small Blocks (226 x sub_h each)
+    for idx_s, (tile, sx, def_tone) in enumerate([(bot_l, 444.0, "surface"), (bot_r, 686.0, "surface")]):
+        sw, sh = 226.0, float(sub_h)
+        s_fill, s_dark = _bento_tile_fill(tile.get("tone", def_tone), "$surface")
+        s_txt = "$darkText" if s_dark else "$text"
+        s_muted = "#CBD5E1" if s_dark else "$muted"
+        s_acc = "$darkAccent" if s_dark else ("$primary" if idx_s == 0 else "$accent")
+        pfx = f"bento_sub{idx_s + 1}"
+        els.append({
+            "elementId": f"{pfx}_bg",
+            "elementType": "shape",
+            "bounds": [sx, float(sub_y), sw, sh],
+            "shapeName": "roundRect",
+            "adjustments": [7500],
+            "fill": s_fill,
+        })
+        sy_c = float(sub_y) + 16.0
+        if tile.get("tag"):
+            p_els, _ = _make_pastel_pill(
+                f"{pfx}_pill",
+                str(tile["tag"]),
+                sx + 18.0,
+                sy_c,
+                color=s_acc,
+                bg_alpha=0.20 if s_dark else 0.13,
+                font_size=9.5,
+                height=20.0,
+                min_w=44.0,
+                max_w=146.0,
+            )
+            els.extend(p_els)
+        if tile.get("icon"):
+            els.append({
+                "elementId": f"{pfx}_icon",
+                "elementType": "icon",
+                "bounds": [sx + sw - 40.0, float(sub_y) + 14.0, 22.0, 22.0],
+                "iconName": str(tile["icon"]),
+                "fill": {"type": "solid", "color": s_acc},
+            })
+        if tile.get("tag") or tile.get("icon"):
+            sy_c += 30.0
+        if tile.get("value"):
+            els.append({
+                "elementId": f"{pfx}_val",
+                "elementType": "text",
+                "bounds": [sx + 18.0, sy_c, sw - 36.0, 38.0],
+                "content": {
+                    "style": "$bigNum",
+                    "fontSize": 30,
+                    "color": s_acc,
+                    "text": str(tile["value"]),
+                    "align": ["left", "middle"],
+                    "wrap": False,
+                },
+            })
+            sy_c += 42.0
+        if tile.get("title"):
+            els.append({
+                "elementId": f"{pfx}_title",
+                "elementType": "text",
+                "bounds": [sx + 18.0, sy_c, sw - 36.0, 26.0],
+                "content": {
+                    "style": "$heading",
+                    "fontSize": 14,
+                    "color": s_txt,
+                    "text": str(tile["title"]),
+                    "align": ["left", "top"],
+                },
+            })
+            sy_c += 28.0
+        if tile.get("body"):
+            els.append({
+                "elementId": f"{pfx}_body",
+                "elementType": "text",
+                "bounds": [sx + 18.0, sy_c, sw - 36.0, max(28.0, float(sub_y) + sh - sy_c - 14.0)],
+                "content": {
+                    "style": "$body",
+                    "fontSize": 11.5,
+                    "color": s_muted,
+                    "text": str(tile["body"]),
+                    "align": ["left", "top"],
+                },
+            })
+
+    return {"pageType": "bento", "background": {"type": "solid", "color": "$bg"}, "elements": els}
+
+
 MACRO_REGISTRY = {
     "cover_editorial": lambda s, p, t, m: _expand_cover_editorial(s, m),
     "cover_split_image": lambda s, p, t, m: _expand_cover_split_image(s, m),
@@ -1287,6 +1798,7 @@ MACRO_REGISTRY = {
     "image_left_points": _expand_image_left_points,
     "quote_manifesto": _expand_quote_manifesto,
     "closing_loop": lambda s, p, t, m: _expand_closing_loop(s, m),
+    "bento_asymmetric": _expand_bento_asymmetric,
 }
 
 

@@ -58,7 +58,13 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
         return "transparent"
     ftype = fill.get("type", "solid")
     if ftype == "solid":
-        return _hex_to_css(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF")
+        c = resolve_color(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF")
+        r, g, b, a = parse_hex_rgba(c)
+        if fill.get("alpha") is not None:
+            a = max(0.0, min(1.0, a * float(fill["alpha"])))
+        if a >= 0.999:
+            return f"#{r:02x}{g:02x}{b:02x}"
+        return f"rgba({r},{g},{b},{a:.3f})"
     if ftype == "gradient":
         gtype = fill.get("gradientType", "linear")
         stops = fill.get("stops") or []
@@ -435,7 +441,45 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
 
     title_raw = el.get("title")
     title_txt = title_raw.get("text", "") if isinstance(title_raw, dict) else (str(title_raw) if title_raw else "")
-    top_pad = 30 if title_txt else 14
+
+    # Parse Economist/Apple-style single-bar focus highlight & callout config
+    scfg0 = series[0] if series else {}
+    hl_cats: set[str] = set()
+    hl_color_ref: str | None = el.get("highlight_color") or scfg0.get("highlight_color")
+    dim_color_ref: str = str(el.get("dim_color") or scfg0.get("dim_color") or "#CBD5E1")
+    hl_callouts: dict[str, str] = {}
+    raw_hc = el.get("highlight_categories") or scfg0.get("highlight_categories")
+    if isinstance(raw_hc, list):
+        hl_cats.update(str(c) for c in raw_hc if c is not None)
+    elif isinstance(raw_hc, str) and raw_hc.strip():
+        hl_cats.add(raw_hc.strip())
+    hl_obj = el.get("highlight") or scfg0.get("highlight")
+    if isinstance(hl_obj, list):
+        hl_cats.update(str(c) for c in hl_obj if c is not None)
+    elif isinstance(hl_obj, str) and hl_obj.strip():
+        hl_cats.add(hl_obj.strip())
+    elif isinstance(hl_obj, dict):
+        cv = hl_obj.get("categories") or hl_obj.get("category")
+        if isinstance(cv, list):
+            hl_cats.update(str(c) for c in cv if c is not None)
+        elif isinstance(cv, str) and cv.strip():
+            hl_cats.add(cv.strip())
+        if hl_obj.get("color"):
+            hl_color_ref = str(hl_obj["color"])
+        if hl_obj.get("dimColor") or hl_obj.get("dim_color"):
+            dim_color_ref = str(hl_obj.get("dimColor") or hl_obj.get("dim_color"))
+        if isinstance(hl_obj.get("callouts"), dict):
+            hl_callouts.update({str(k): str(v) for k, v in hl_obj["callouts"].items()})
+        if hl_obj.get("callout") and hl_cats:
+            tc_key = str(cv[-1]) if isinstance(cv, list) and cv else sorted(hl_cats)[-1]
+            hl_callouts.setdefault(tc_key, str(hl_obj["callout"]))
+    if isinstance(el.get("highlight_callouts"), dict):
+        hl_callouts.update({str(k): str(v) for k, v in el["highlight_callouts"].items()})
+    if el.get("highlight_callout") and hl_cats:
+        tc_key = str(raw_hc[-1]) if isinstance(raw_hc, list) and raw_hc else sorted(hl_cats)[-1]
+        hl_callouts.setdefault(tc_key, str(el["highlight_callout"]))
+
+    top_pad = (58 if hl_callouts else 30) if title_txt else (42 if hl_callouts else 14)
     legend_cfg = el.get("legend", True)
     show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
     bot_pad = 44 if show_legend else 28
@@ -529,24 +573,53 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         # Category labels
         for ci, cat in enumerate(cats):
             cx = left_pad + (ci + 0.5) * slot_w
-            parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="10.5" text-anchor="middle" fill="{muted_col}">{html_lib.escape(cat)}</text>')
+            is_hl_cat = bool(hl_cats) and cat in hl_cats
+            cat_fill = text_col if is_hl_cat else muted_col
+            cat_fw = ' font-weight="700"' if is_hl_cat else ""
+            parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="10.5"{cat_fw} text-anchor="middle" fill="{cat_fill}">{html_lib.escape(cat)}</text>')
 
         # Draw bar series
         bar_idx = 0
+        dim_css = _hex_to_css(dim_color_ref, tc, "#CBD5E1")
         for s_idx, s in enumerate(series):
             stype = s.get("type", "bar")
             yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
             col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            hl_css = _hex_to_css(hl_color_ref, tc, col) if hl_color_ref else col
             if stype == "bar":
                 group_w = slot_w * 0.64
                 bw_i = group_w / nbars
                 for ci, r in enumerate(rows):
                     val = float(r[yi] or 0)
+                    cat_name = cats[ci] if ci < len(cats) else ""
                     x0 = left_pad + ci * slot_w + (slot_w - group_w) / 2.0 + bar_idx * bw_i
                     y_top = min(_y_pos(val), base_y)
                     bar_h = max(2.0, abs(_y_pos(val) - base_y))
-                    parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{max(4, bw_i - 2):.1f}" height="{bar_h:.1f}" rx="2" fill="{col}"/>')
-                    parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="600" text-anchor="middle" fill="{text_col}">{val:g}</text>')
+                    if hl_cats:
+                        is_hl = cat_name in hl_cats
+                        bar_fill = hl_css if is_hl else dim_css
+                        lbl_fill = hl_css if is_hl else muted_col
+                        lbl_fw = "700" if is_hl else "500"
+                    else:
+                        is_hl = False
+                        bar_fill = col
+                        lbl_fill = text_col
+                        lbl_fw = "600"
+                    parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{max(4, bw_i - 2):.1f}" height="{bar_h:.1f}" rx="3" fill="{bar_fill}"/>')
+                    parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
+                    # Focus callout pill + downward pointer arrow above highlighted bar
+                    if bar_idx == 0 and cat_name in hl_callouts:
+                        ctext = hl_callouts[cat_name]
+                        cx_bar = x0 + max(4, bw_i - 2) / 2.0
+                        cw = max(56.0, min(140.0, len(ctext) * 8.5 + 18.0))
+                        ch = 18.0
+                        px_c = max(4.0, min(bw - cw - 4.0, cx_bar - cw / 2.0))
+                        py_c = max(24.0 if title_txt else 4.0, y_top - 44.0)
+                        parts.append(f'<rect x="{px_c:.1f}" y="{py_c:.1f}" width="{cw:.1f}" height="{ch:.1f}" rx="9" fill="{hl_css}"/>')
+                        parts.append(f'<text x="{px_c + cw/2:.1f}" y="{py_c + 12.5:.1f}" font-size="9" font-weight="700" text-anchor="middle" fill="#FFFFFF">{html_lib.escape(ctext)}</text>')
+                        if y_top - 15 > py_c + ch + 3:
+                            parts.append(f'<line x1="{cx_bar:.1f}" y1="{py_c + ch + 1:.1f}" x2="{cx_bar:.1f}" y2="{y_top - 16:.1f}" stroke="{hl_css}" stroke-width="1.2"/>')
+                            parts.append(f'<polygon points="{cx_bar-3:.1f},{y_top-19:.1f} {cx_bar+3:.1f},{y_top-19:.1f} {cx_bar:.1f},{y_top-14:.1f}" fill="{hl_css}"/>')
                 bar_idx += 1
             elif stype in ("line", "area"):
                 pts = []

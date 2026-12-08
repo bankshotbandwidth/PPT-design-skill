@@ -254,11 +254,159 @@ elements:
     print("  [Atomic 7 Elements + Pie + Waterfall Native PPTX]: PASS")
 
 
+def test_p0_visual_upgrade_features() -> None:
+    """Verify P0 features: 4 vibrant themes, pastel pills, highlighter bar, bento_asymmetric, chart highlight."""
+    # 1. Verify all 4 new vibrant themes exist in themes.json (total >= 16)
+    themes_data = json.loads((ROOT / "assets" / "themes" / "themes.json").read_text(encoding="utf-8"))["themes"]
+    for tid in ("vibrant_cobalt_coral", "fresh_mint_amber", "byd_vibrant_white_red", "sunrise_peach_indigo"):
+        assert tid in themes_data, f"Missing P0 vibrant theme: {tid}"
+    assert len(themes_data) >= 16
+    assert (ROOT / "assets" / "themes" / "themes_picker.png").exists()
+
+    # 2. Compile a multi-slide P0 showcase deck using vibrant_cobalt_coral + pills + highlighter + bento + chart highlight
+    d = WORK / "p0_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp_path = WORK / "p0_showcase_blueprint.yaml"
+    bp_path.write_text("""
+title: "P0 视觉上限跃迁演示样板"
+theme_id: vibrant_cobalt_coral
+footer_text: "内部技术分享 · P0 视觉能力验证"
+slides:
+  - macro: cover_split_image
+    slug: cover
+    image: "covers_16x9/cov_warm_01.jpg"
+    kicker: "2026 PRODUCT REVIEW"
+    title: "高明度活力视觉与非对称信息表达"
+    subtitle: "Apple Bento 拼图 · 柔彩胶囊 · 荧光笔高亮 · 聚焦高亮图表"
+    org: "智能平台演进专项组"
+    date: "2026.12"
+  - macro: bento_asymmetric
+    slug: bento
+    section: "01 · 核心突破"
+    title: "四大核心能力驱动研效全面跃迁"
+    title_highlight: "研效全面跃迁"
+    tags: ["Apple Bento", "Q4 重点"]
+    hero:
+      tag: "核心引擎"
+      icon: "fas:bolt"
+      value: "3.8×"
+      delta: "+64% ↗"
+      title: "端到端智能编译底座"
+      body: "新一代结构化编译与真实字形校验链路全面上线，端到端出图稳定率提升至 99.6%。"
+      tone: "primary"
+    top_right:
+      tag: "成本优化"
+      value: "24.8%"
+      delta: "+3.4pp ↗"
+      title: "综合算力成本显著下降"
+      body: "离线资产预烘焙与双轨渲染架构协同，单次生成耗时与算力开销同步压降。"
+      tone: "accent"
+    bottom_left:
+      tag: "交付质量"
+      icon: "fas:shield-halved"
+      value: "0 错位"
+      title: "双层机器硬检门禁"
+      body: "自动拦截溢出、遮挡与中文末行单字寡行，交付即终稿。"
+    bottom_right:
+      tag: "原生编辑"
+      icon: "fas:layer-group"
+      value: "100%"
+      title: "原生 OOXML 可编辑"
+      body: "WPS 与 PowerPoint 中全部文字、胶囊与图表数据均可二次修改。"
+  - macro: chart_left_insights
+    slug: focus_chart
+    section: "02 · 增长拐点"
+    title: "Q4 活跃度实现跨越式增长并突破新高"
+    title_highlight: "跨越式增长"
+    highlight_color: "#FCA5A566"
+    tags: ["聚焦图表", "已闭环"]
+    callout_number: "+38.2%"
+    callout_label: "Q4 单季环比增速拐点"
+    chart:
+      title: "各季度活跃用户数（万人）"
+      highlight_categories: ["Q4"]
+      highlight_color: "$accent"
+      dim_color: "#CBD5E1"
+      highlight_callout: "拐点 +38%"
+      legend: false
+      data:
+        cols: [季度, 活跃数]
+        rows:
+          - [Q1, 120]
+          - [Q2, 138]
+          - [Q3, 152]
+          - [Q4, 210]
+      series:
+        - {type: bar, name: 活跃数, encode: {x: 季度, y: 活跃数}}
+    insights:
+      - heading: "非重点柱体自动退灰"
+        body: "Q1~Q3 自动柔和退灰为 #CBD5E1，将观众视线 100% 锁定在 Q4 核心增长拐点。"
+      - heading: "原生 Excel 图表 + 注释浮标"
+        body: "导出后仍为可编辑原生柱状图，单柱颜色与顶部注释胶囊均可直接在 PPT 内调整。"
+  - macro: kpi_editorial_row
+    slug: kpi_pills
+    section: "03 · 关键指标"
+    title: "全链路核心运行指标均超额达成目标"
+    title_highlight: "超额达成目标"
+    pill_deltas: true
+    metrics:
+      - {label: "端到端可用率", value: "99.95%", delta: "+0.18pp ↗", note: "连续 90 天零 P0 故障"}
+      - {label: "平均出图耗时", value: "1.4s", delta: "-42% ↘", note: "局部 Patch 秒级无损重出"}
+      - {label: "原生编辑覆盖", value: "100%", delta: "全达标", note: "7 类原子图元零拍扁"}
+    takeaway: "高明度活力主题与柔彩胶囊标签让经营与技术汇报兼具专业克制与现代视觉张力。"
+  - macro: quote_manifesto
+    slug: quote
+    dark: false
+    quote: "让每一页内网演示文稿都兼具清晰叙事与呼吸美感"
+    quote_highlight: "清晰叙事与呼吸美感"
+    attribution: "BYD PPT Maker · P0 视觉升级"
+""", encoding="utf-8")
+
+    comp = run_cli("compile", str(bp_path), "-o", str(d))
+    assert comp.returncode == 0, f"P0 compile failed: {comp.stderr}"
+
+    chk = run_cli("check", str(d), "--json")
+    chk_d = json.loads(chk.stdout)
+    assert chk_d["ok"], f"P0 showcase failed check: {chk_d['lines']}"
+    # Ensure asymmetric Bento did NOT trigger AiCardPatternWarning and no TextOcclusion/TextOverflow occurred
+    issue_types = {i["type"] for i in chk_d["issues"]}
+    assert "AiCardPatternWarning" not in issue_types, f"Bento should not trigger AiCardPatternWarning: {chk_d['lines']}"
+    assert "TextOcclusion" not in issue_types, f"Highlighter/pills should not trigger TextOcclusion: {chk_d['lines']}"
+    assert "TextOverflow" not in issue_types, f"P0 showcase should have 0 TextOverflow: {chk_d['lines']}"
+
+    shot = run_cli("screenshot", str(d), "-o", str(WORK / "p0_shots"), "--scale", "2")
+    assert shot.returncode == 0, f"P0 screenshot failed: {shot.stderr}"
+
+    pptx_out = WORK / "p0_showcase.pptx"
+    exp = run_cli("export", str(d), "-o", str(pptx_out))
+    assert exp.returncode == 0 and pptx_out.exists(), f"P0 export failed: {exp.stderr}"
+
+    prs = Presentation(str(pptx_out))
+    assert len(prs.slides) == 5
+    # Verify slide 3 has native chart with per-point highlight colors
+    chart_shapes = [sh for sh in prs.slides[2].shapes if sh.has_chart]
+    assert len(chart_shapes) == 1
+    pts = list(chart_shapes[0].chart.plots[0].series[0].points)
+    assert len(pts) == 4
+    # Point 0 (Q1) should be dimmed #CBD5E1, Point 3 (Q4) should be highlighted accent #FF6B4A
+    assert str(pts[0].format.fill.fore_color.rgb) == "CBD5E1"
+    assert str(pts[3].format.fill.fore_color.rgb) == "FF6B4A"
+
+    # Verify theme patching to another vibrant theme (byd_vibrant_white_red) works cleanly
+    pat = run_cli("patch", "theme", str(d), "--theme", "byd_vibrant_white_red")
+    assert pat.returncode == 0
+    chk2 = run_cli("check", str(d), "--no-dom", "--json")
+    assert json.loads(chk2.stdout)["ok"]
+    print("  [P0 Vibrant Themes + Pills + Highlighter + Bento + Chart Highlight]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
     test_negative_checks_and_autofix()
     test_all_7_atomic_elements_and_charts()
+    test_p0_visual_upgrade_features()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

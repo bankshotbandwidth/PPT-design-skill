@@ -44,9 +44,16 @@ def _clear_children(parent: etree._Element, tags: tuple[str, ...]) -> None:
             parent.remove(ch)
 
 
-def make_srgb_clr(hex_color: str, theme_colors: dict[str, str], default: str = "#000000") -> etree._Element:
+def make_srgb_clr(
+    hex_color: str,
+    theme_colors: dict[str, str],
+    default: str = "#000000",
+    alpha_override: float | None = None,
+) -> etree._Element:
     resolved = resolve_color(hex_color, theme_colors, default)
     r, g, b, a = parse_hex_rgba(resolved)
+    if alpha_override is not None:
+        a = max(0.0, min(1.0, a * float(alpha_override)))
     el = etree.Element(qn("a:srgbClr"), val=f"{r:02X}{g:02X}{b:02X}")
     if a < 0.999:
         alpha = etree.SubElement(el, qn("a:alpha"), val=str(int(round(a * 100000))))
@@ -62,7 +69,7 @@ def apply_fill_ooxml(spPr: etree._Element, fill: Any, theme_colors: dict[str, st
     ftype = fill.get("type", "solid")
     if ftype == "solid":
         sf = etree.SubElement(spPr, qn("a:solidFill"))
-        sf.append(make_srgb_clr(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF"))
+        sf.append(make_srgb_clr(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF", alpha_override=fill.get("alpha")))
     elif ftype == "gradient":
         gf = etree.SubElement(spPr, qn("a:gradFill"))
         gsLst = etree.SubElement(gf, qn("a:gsLst"))

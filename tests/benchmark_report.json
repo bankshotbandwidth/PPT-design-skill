@@ -8,7 +8,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 289.4,
-      "elapsed_sec": 12.55
+      "elapsed_sec": 12.7
     },
     "02_tech_engineering": {
       "pass": true,
@@ -17,7 +17,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 287.8,
-      "elapsed_sec": 5.45
+      "elapsed_sec": 5.59
     },
     "03_quality_8d_review": {
       "pass": true,
@@ -26,7 +26,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 350.6,
-      "elapsed_sec": 5.71
+      "elapsed_sec": 5.61
     },
     "04_business_proposal": {
       "pass": true,
@@ -35,7 +35,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 302.7,
-      "elapsed_sec": 5.58
+      "elapsed_sec": 5.56
     },
     "05_analysis_decision": {
       "pass": true,
@@ -44,7 +44,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 189.2,
-      "elapsed_sec": 5.41
+      "elapsed_sec": 5.32
     },
     "06_education_training": {
       "pass": true,
@@ -53,7 +53,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 350.5,
-      "elapsed_sec": 5.74
+      "elapsed_sec": 5.63
     },
     "07_brand_product_launch": {
       "pass": true,
@@ -62,7 +62,7 @@
       "warnings": 0,
       "warning_details": [],
       "pptx_kb": 345.8,
-      "elapsed_sec": 10.12
+      "elapsed_sec": 10.18
     }
   }
 }

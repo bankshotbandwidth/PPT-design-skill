@@ -145,19 +145,19 @@ def build_media_catalog() -> None:
 
 
 def build_themes_picker() -> None:
-    """Build 0-second visual theme picker card (themes_picker.png) for all 12 master themes."""
+    """Build 0-second visual theme picker card (themes_picker.png) for all master themes."""
     themes = json.loads((ROOT / "assets" / "themes" / "themes.json").read_text(encoding="utf-8"))["themes"]
     items = list(themes.items())
-    cols, cw, ch, pad = 3, 460, 210, 24
+    cols, cw, ch, pad = (4 if len(items) > 12 else 3), 440, 210, 22
     rows = math.ceil(len(items) / cols)
     im = Image.new("RGB", (cols * cw + (cols + 1) * pad, rows * ch + (rows + 1) * pad + 64), (244, 245, 248))
     dr = ImageDraw.Draw(im)
     f_hdr = _load_font(24, bold=True)
-    f_title = _load_font(17, bold=True)
+    f_title = _load_font(16, bold=True)
     f_sub = _load_font(13, bold=False)
     f_num = _load_font(28, bold=True)
 
-    dr.text((pad, 20), "BYD PPT Maker · 12 大杂志级预置主题母版速览卡（回复编号 1~12 一键选用）", fill=(20, 24, 31), font=f_hdr)
+    dr.text((pad, 20), f"BYD PPT Maker · {len(items)} 大杂志级预置主题母版速览卡（回复编号 1~{len(items)} 一键选用）", fill=(20, 24, 31), font=f_hdr)
 
     def _rgb(h: str):
         s = h.lstrip("#")
