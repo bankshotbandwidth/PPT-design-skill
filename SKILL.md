@@ -26,7 +26,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ### 第一步：意图判别、模糊需求追问门禁与会话路由
 首先检查当前会话目录 `workspace/<session_id>/deck.pptd` 是否已存在：
 - **分支 1：多轮局部微调**（已有 `deck.pptd` 且用户提出改字、改数据、删页、换主题/加品牌 Logo、回滚）→ 直接跳至 **第五步（单页秒级 Patch）**，严禁重写整套 PPT！
-- **分支 2：上传既有 `.pptx` 模板或旧 PPT 修改** → 调用 `python "<SKILL_ROOT>\scripts\byd_ppt.py" convert "<上传.pptx>" -o workspace/<session_id>/deck`，随后用 `screenshot` 生成 `contact_sheet.png` 读图理解原模板风格，再按需局部修改或续写新页并 `export`。
+- **分支 2：上传既有 `.pptx` 模板或旧 PPT 修改** → 调用 `python "<SKILL_ROOT>/scripts/byd_ppt.py" convert "<上传.pptx>" -o workspace/<session_id>/deck`，随后用 `screenshot` 生成 `contact_sheet.png` 读图理解原模板风格，再按需局部修改或续写新页并 `export`。
 - **分支 3：首次从零或基于文档制作 PPT**：
   1. **需求完整度判断与「16 套真实成品模板墙」展示门禁**：
      - **情况 A：用户输入极度模糊**（如只说“帮我做个季度汇报 PPT”“做份项目立项 PPT”），缺乏核心事实、大纲或文档材料，**严禁直接脑补编造整套内容**！
@@ -55,7 +55,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 3. **双轨生成图纸**：
    - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 **20 套**去卡片化编辑级骨架与原生矢量信息图宏 `macro`——含 `bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`progress_bars_board`、`pictogram_stats`、`matrix_2x2`，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`image_shape: arch|pill|cutout`、`floating_badge`、`auto_palette_from_cover: true` / `style_reference` 风格 DNA 迁移、`watermark` 出血巨型水印、复合双轴原生图表（柱+线）、`highlight_categories` 单柱聚焦退灰及 `morph: true` 原生平滑切换）以及自定义 `elements`，执行：
      ```powershell
-     python "<SKILL_ROOT>\scripts\byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
+     python "<SKILL_ROOT>/scripts/byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
      ```
    - **高定自由路径（复杂定制页）**：直接并行写入 `deck.pptd` 与 `pages/*.page`（`[960, 540]` 画布，自由组合 `text / shape / line / image / icon / table / chart` 7 种原子元素）。
 
@@ -63,7 +63,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 
 ### 第三步：双层机器质量门校验（`byd_ppt.py check`，必跑）
 ```powershell
-python "<SKILL_ROOT>\scripts\byd_ppt.py" check workspace/<session_id>/deck --level auto --json
+python "<SKILL_ROOT>/scripts/byd_ppt.py" check workspace/<session_id>/deck --level auto --json
 ```
 - **Layer 1（静态规范门）**：校验 YAML 语法、必填字段、`$theme` 引用、画布越界、图表数据完整性、反 AI 卡片警告；`--level auto` 自动修复简单类型问题。
 - **Layer 2（本机 Edge 真实字形门）**：实测真实字体折行高度，精准报错 `TextOverflow`（超出的具体 px）、`TextOcclusion`（元素遮挡）、`SrcNotFound`（破图）与 **`ChineseOrphanWrap`（中文标题末行单字寡行）**。
@@ -73,7 +73,7 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" check workspace/<session_id>/deck --lev
 
 ### 第四步：镜像截图与多模态美学终检（`screenshot` + VLM 漏斗目检，`Max Retry <= 2`，兜底必交付）
 ```powershell
-python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
+python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
 ```
 1. **全局漏斗目检**：先调用 `multimodal_understanding` 读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
 2. **重点页放大精修（最多 2 轮止损）**：仅对疑似有排版瑕疵的 1~2 页调用 `multimodal_understanding` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
@@ -82,7 +82,7 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck 
    - **多模态工具异常重试与降级**：若 `multimodal_understanding` 临时报错或超时，先重试最多 **2 次**；若连续重试 2 次仍失败或工具不可用，再降级跳过视觉终检，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
 4. **导出 100% 原生可编辑 `.pptx` 并交付**：
    ```powershell
-   python "<SKILL_ROOT>\scripts\byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
+   python "<SKILL_ROOT>/scripts/byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
    ```
    交付时向用户提供：
    - 原生可编辑 `.pptx` 绝对路径链接；
@@ -93,8 +93,8 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck 
 
 ### 第五步：单页秒级无损微调（Patch Engine）
 收到修改指令时，严禁推翻重做，精准执行单页 Patch 后重导出 `.pptx`（`< 1.5s`）：
-- **改单页文案**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch text workspace/<session_id>/deck -p 3 --id action_title --text "新标题"`
-- **一键换主题 / 套用 7 大品牌官方 VI 与矢量 Logo**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch theme workspace/<session_id>/deck --theme editorial_ink_green --brand denza --brand-logo`
-- **删除指定页**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch delete workspace/<session_id>/deck -p 4`
-- **回滚历史版本**：`python "<SKILL_ROOT>\scripts\byd_ppt.py" patch rollback workspace/<session_id>/deck --rev 1`
+- **改单页文案**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch text workspace/<session_id>/deck -p 3 --id action_title --text "新标题"`
+- **一键换主题 / 套用 7 大品牌官方 VI 与矢量 Logo**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch theme workspace/<session_id>/deck --theme editorial_ink_green --brand denza --brand-logo`
+- **删除指定页**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch delete workspace/<session_id>/deck -p 4`
+- **回滚历史版本**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch rollback workspace/<session_id>/deck --rev 1`
 - 随后仅对改动页跑 `check -p N` / `screenshot -p N` 并 `export` 更新 `.pptx`。
