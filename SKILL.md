@@ -6,9 +6,9 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 # 比亚迪集团企业级 PPT 制作 Skill（`byd-ppt-maker`）
 
 ## 配套能力与路径约定
-- **Skill 根目录（`SKILL_ROOT`）**：`d:\04_个人\海报制作skill\byd-ppt-maker`（部署后替换为桌面智能体实际安装目录）。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
-- **多模态视觉终检（`{{TOOL_VLM_INSPECT}}`）**：直接调用宿主内置多模态读图工具（如 `read_file` / 内部 `Qwen-VL`）审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
-- **可选实时生图（`{{TOOL_IMAGE_GENERATE}}`）**：默认 100% 优先从 `assets/curated_media/manifest.json`（**152 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）匹配；仅当用户明确要求定制特定具象视觉时调用内部生图工具，失败或超时立即回退离线图库。
+- **Skill 根目录（`SKILL_ROOT`）**：本 `SKILL.md` 所在目录。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
+- **多模态视觉终检（`multimodal_understanding`）**：直接调用内部多模态视觉理解工具 `multimodal_understanding` 审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
+- **可选实时生图（`text2img-drawer`）**：默认 100% 优先从 `assets/curated_media/manifest.json`（**152 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）匹配；仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
 
 ---
 
@@ -75,8 +75,8 @@ python "<SKILL_ROOT>\scripts\byd_ppt.py" check workspace/<session_id>/deck --lev
 ```powershell
 python "<SKILL_ROOT>\scripts\byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
 ```
-1. **全局漏斗目检**：先调用多模态读图读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
-2. **重点页放大精修**：仅对疑似有排版瑕疵的 1~2 页读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
+1. **全局漏斗目检**：先调用 `multimodal_understanding` 读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
+2. **重点页放大精修**：仅对疑似有排版瑕疵的 1~2 页调用 `multimodal_understanding` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
 3. **导出 100% 原生可编辑 `.pptx` 并交付**：
    ```powershell
    python "<SKILL_ROOT>\scripts\byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx

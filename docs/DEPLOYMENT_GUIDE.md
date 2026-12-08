@@ -8,16 +8,15 @@
    ```
 3. **离线资产完整性检查**（已全部随仓库打包，零外网 CDN 依赖）：
    - `assets/fonts/`：13 款压缩子集化免费商用开源 `.ttf` 字体（总大小 `21.8 MB`，完整保留 GB2312 6,763 常用汉字与 BYD 业务术语）；
-   - `assets/curated_media/`：104 张离线无字精选视觉库（50 张 `16:9` 封面 + 22 张章节过渡图 + 32 张 `4:3` 实证图，涵盖科技商务、清亮温暖与清新插画三大风格）+ `manifest.json` + 5 张速览墙；
+   - `assets/curated_media/`：152 张离线无字精选视觉库（50 张 `16:9` 封面 + 22 张章节过渡图 + 32 张 `4:3` 实证图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`）+ `manifest.json` + 6 张速览墙；
    - `assets/brands/`：集团及王朝、海洋、腾势、方程豹、仰望、弗迪 7 大品牌双底色矢量 SVG Logo；
-   - `assets/themes/`：12 套大师级主题配置 + `themes_picker.png`。
+   - `assets/themes/`：16 套大师级主题配置（含 4 套高明度活力主题）+ `themes_picker.png`。
 
-## 二、 桌面智能体宿主集成（仅需修改 2 处）
-1. **拷贝 Skill 目录**：将整个 `byd-ppt-maker/` 目录放入桌面智能体 Skill 扫描目录（如 `~/.agents/skills/byd-ppt-maker`）。
-2. **替换 `SKILL.md` 中的宿主工具占位符**：
-   - `SKILL_ROOT`：改为客户端实际部署路径；
-   - `{{TOOL_VLM_INSPECT}}` → 替换为内部多模态视觉理解工具名（如 `Qwen-VL` / `read_file`）；
-   - `{{TOOL_IMAGE_GENERATE}}` → 替换为内部文生图工具名（如 `Qwen-Image 2.1` / `seedream`，日常 95% 场景直接命中 64 张离线精选库，0 生图等待）。
+## 二、 桌面智能体接入配置（开箱即用）
+1. **拷贝 Skill 目录**：将整个 `byd-ppt-maker/` 目录放入桌面智能体 Skill 扫描目录（如 `~/.agents/skills/byd-ppt-maker`），`SKILL.md` 自动以自身所在目录作为 `SKILL_ROOT`。
+2. **内置工具绑定说明**（已在 `SKILL.md` 中直接绑定，无需二次替换）：
+   - **多模态视觉终检**：直接调用内部多模态工具 `multimodal_understanding`；
+   - **可选实时文生图**：直接调用内部文生图工具 `text2img-drawer`（日常 95%+ 场景直接命中 152 张离线精选库，0 生图等待）。
 
 ## 三、 安全与合规自检项
 - **纯内网断网验证**：`scripts/shared/browser_engine.py` 在 Playwright 渲染层默认拦截 `abort()` 所有 `http://` 与 `https://` 外网请求，并在 `screenshot` JSON 报告中输出 `external_urls_blocked` 字段。
