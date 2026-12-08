@@ -1,6 +1,6 @@
 {
-  "version": "1.4-cutouts-48-total-152",
-  "total": 152,
+  "version": "1.5-total-154",
+  "total": 154,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -423,6 +423,24 @@
       "tone": "light",
       "mood": "fresh_illustration",
       "accent": "#4D6889"
+    },
+    {
+      "id": "cov_warm_13",
+      "file": "covers_16x9/cov_warm_13.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "纯白极简留白玻璃建筑与新能源SUV",
+      "tone": "light",
+      "mood": "warm_bright",
+      "accent": "#4D7389"
+    },
+    {
+      "id": "cov_warm_14",
+      "file": "covers_16x9/cov_warm_14.jpg",
+      "scenario": "07-brand-product-launch",
+      "tag": "海岸晨光冷蓝珊瑚幕墙与新能源SUV",
+      "tone": "light",
+      "mood": "warm_bright",
+      "accent": "#984D3E"
     }
   ],
   "chapters_16x9": [

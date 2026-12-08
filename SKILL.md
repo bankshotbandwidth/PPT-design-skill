@@ -1,6 +1,6 @@
 ---
 name: byd-ppt-maker
-description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 152 张离线无字高定视觉库（含 48 款透明底 3D 悬浮主体）、16 套预置主题母版、20 套原生可编辑骨架与矢量信息图宏、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
+description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 154 张离线无字高定视觉库（含 48 款透明底 3D 悬浮主体）、16 套预置主题母版、20 套原生可编辑骨架与矢量信息图宏、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
 ---
 
 # 比亚迪集团企业级 PPT 制作 Skill（`byd-ppt-maker`）
@@ -8,7 +8,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ## 配套能力与路径约定
 - **Skill 根目录（`SKILL_ROOT`）**：本 `SKILL.md` 所在目录。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
 - **多模态视觉终检（`multimodal_understanding`）**：直接调用内部多模态视觉理解工具 `multimodal_understanding` 审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
-- **可选实时生图（`text2img-drawer`）**：素材采用三级优先级——① **优先扫描并使用用户本地文件夹中自带的文档与真实图片/产品图**（必要时用 `multimodal_understanding` 识别用户图片内容后精准排版，绝对路径图片在 `compile` 阶段自动拷入 `media/`）；② 缺失封面/过渡/立体配图时优先匹配 `assets/curated_media/manifest.json`（**152 张离线无字精选图：50 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）；③ 仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
+- **可选实时生图（`text2img-drawer`）**：素材采用三级优先级——① **优先扫描并使用用户本地文件夹中自带的文档与真实图片/产品图**（必要时用 `multimodal_understanding` 识别用户图片内容后精准排版，绝对路径图片在 `compile` 阶段自动拷入 `media/`）；② 缺失封面/过渡/立体配图时优先匹配 `assets/curated_media/manifest.json`（**154 张离线无字精选图：52 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）；③ 仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
 
 ---
 
