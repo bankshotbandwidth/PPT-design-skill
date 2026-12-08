@@ -1,172 +1,878 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>比亚迪企业级 PPT 制作 Skill（byd-ppt-maker）通俗技术讲解</title>
+<title>BYD PPT Maker · 企业级 AI 演示文稿引擎工作原理全景指南</title>
 <style>
   :root {
-    --bg: #F7F5EF; --surface: #FFFFFF; --ink: #14181F; --muted: #5C6570;
-    --primary: #123B2F; --accent: #B08D3E; --red: #D61F2C; --line: #DDD8CB;
+    --bg: #F8FAFC;
+    --surface: #FFFFFF;
+    --surface-soft: #EFF6FF;
+    --surface-warm: #FFF7ED;
+    --surface-mint: #ECFDF5;
+    --ink: #0F172A;
+    --muted: #475569;
+    --line: #E2E8F0;
+    --primary: #2563EB;
+    --primary-dark: #1E40AF;
+    --accent: #FF6B4A;
+    --mint: #0D9488;
+    --amber: #D97706;
+    --danger: #E11D48;
+    --radius: 16px;
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.65; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 48px 28px 80px; }
-  .kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.14em; color: var(--primary); text-transform: uppercase; border-left: 3px solid var(--accent); padding-left: 10px; margin-bottom: 14px; }
-  h1 { font-size: 36px; font-weight: 800; line-height: 1.22; margin-bottom: 14px; }
-  .lead { font-size: 16px; color: var(--muted); max-width: 780px; margin-bottom: 36px; }
-  .rule { height: 1px; background: var(--line); margin: 36px 0; }
-  h2 { font-size: 22px; font-weight: 800; color: var(--primary); margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
-  h2 span.num { font-size: 14px; color: var(--accent); font-family: Arial, sans-serif; }
-  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0 12px; }
-  .step { background: var(--surface); border-top: 3px solid var(--primary); border-bottom: 1px solid var(--line); padding: 18px 14px; position: relative; }
-  .step.accent { border-top-color: var(--accent); }
-  .step .idx { font-size: 24px; font-weight: 800; color: var(--accent); margin-bottom: 6px; font-family: Arial, sans-serif; }
-  .step h3 { font-size: 15px; margin-bottom: 6px; }
-  .step p { font-size: 12.5px; color: var(--muted); }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .panel { background: var(--surface); border: 1px solid var(--line); padding: 22px; }
-  .panel h3 { font-size: 16px; color: var(--primary); margin-bottom: 10px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
-  ul.clean { list-style: none; }
-  ul.clean li { padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
-  ul.clean li:last-child { border-bottom: none; }
-  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; background: #EFECE1; color: var(--primary); margin-right: 6px; }
-  .tag.red { background: #FCE8EA; color: var(--red); }
-  table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13.5px; }
-  th { text-align: left; padding: 12px 14px; background: #EFECE1; color: var(--primary); border-top: 2px solid var(--primary); border-bottom: 1.5px solid var(--primary); }
-  td { padding: 11px 14px; border-bottom: 1px solid var(--line); }
-  tr:last-child td { border-bottom: 1.5px solid var(--primary); }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-  .tab-btn { border: 1px solid var(--line); background: var(--surface); padding: 8px 14px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .tab-btn.active { background: var(--primary); color: #FFF; border-color: var(--primary); }
-  .tab-body { background: var(--surface); border: 1px solid var(--line); padding: 20px; }
-  .tab-body img { width: 100%; border: 1px solid var(--line); margin-top: 12px; display: block; }
-  code { background: #ECEAE2; padding: 2px 6px; font-family: Consolas, monospace; font-size: 12.5px; color: var(--primary); }
-  pre { background: #16202A; color: #E2E8F0; padding: 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; margin-top: 10px; }
-  .footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
-  @media (max-width: 820px) { .flow, .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "MiSans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Sticky Top Navigation */
+  .topnav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 24px;
+  }
+  .topnav-inner {
+    max-width: 1180px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand-pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-weight: 800; font-size: 16px; color: var(--ink); letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+  }
+  .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+  .nav-links a {
+    text-decoration: none; color: var(--muted); font-size: 13.5px; font-weight: 600;
+    padding: 6px 12px; border-radius: 999px; transition: all .2s;
+  }
+  .nav-links a:hover { background: var(--surface-soft); color: var(--primary); }
+
+  /* Layout Container */
+  .container { max-width: 1180px; margin: 0 auto; padding: 36px 24px 80px; }
+
+  /* Hero Section */
+  .hero {
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #1E3A8A 100%);
+    color: #F8FAFC;
+    border-radius: 24px;
+    padding: 52px 48px 44px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16);
+    margin-bottom: 44px;
+  }
+  .hero::after {
+    content: "PPT";
+    position: absolute; right: 24px; bottom: -36px;
+    font-size: 210px; font-weight: 900; color: rgba(255,255,255,0.045);
+    pointer-events: none; line-height: 1;
+  }
+  .hero-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.12); color: #93C5FD;
+    padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.04em; margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: 36px; line-height: 1.25; font-weight: 800; max-width: 780px;
+    margin-bottom: 14px; letter-spacing: -0.02em;
+  }
+  .hero h1 span { color: #60A5FA; }
+  .hero-lead {
+    font-size: 16px; color: #CBD5E1; max-width: 740px; margin-bottom: 32px;
+  }
+  .hero-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    position: relative; z-index: 2;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px; padding: 18px 20px;
+  }
+  .stat-num { font-size: 30px; font-weight: 800; color: #FFFFFF; line-height: 1.15; }
+  .stat-num em { font-style: normal; color: #FF8A65; font-size: 20px; }
+  .stat-lbl { font-size: 12.5px; color: #CBD5E1; margin-top: 6px; }
+
+  /* Section Header */
+  section { margin-bottom: 56px; scroll-margin-top: 76px; }
+  .sec-head { margin-bottom: 24px; }
+  .sec-tag {
+    display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+    color: var(--primary); background: var(--surface-soft);
+    padding: 4px 12px; border-radius: 999px; margin-bottom: 10px;
+  }
+  .sec-head h2 { font-size: 26px; font-weight: 800; color: var(--ink); margin-bottom: 8px; }
+  .sec-head p { font-size: 15px; color: var(--muted); max-width: 820px; }
+  .hl { background: linear-gradient(180deg, transparent 58%, #FEF08A 58%); padding: 0 3px; font-weight: 700; color: var(--ink); }
+
+  /* Cards & Panels */
+  .panel {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 28px; box-shadow: var(--shadow);
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+  /* Macro 5-Step Flow Cards */
+  .flow-wrap { overflow-x: auto; padding-bottom: 8px; }
+  .flow-svg { width: 100%; min-width: 860px; height: auto; display: block; }
+  .step-cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 20px; }
+  .step-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px; position: relative; transition: transform .2s, box-shadow .2s;
+  }
+  .step-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px rgba(37,99,235,0.08); }
+  .step-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 8px; font-weight: 800; font-size: 13px;
+    color: #fff; margin-bottom: 10px;
+  }
+  .step-card h3 { font-size: 15px; margin-bottom: 6px; color: var(--ink); }
+  .step-card p { font-size: 12.5px; color: var(--muted); }
+  .step-analogy {
+    margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
+    font-size: 11.5px; color: var(--primary-dark); font-weight: 600;
+  }
+
+  /* Interactive Slide Layer X-Ray */
+  .xray-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
+  .layer-btn-list { display: flex; flex-direction: column; gap: 10px; }
+  .layer-btn {
+    text-align: left; background: var(--bg); border: 1.5px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: all .18s;
+    display: flex; align-items: flex-start; gap: 12px;
+  }
+  .layer-btn:hover { border-color: #93C5FD; background: #F8FBFF; }
+  .layer-btn.active {
+    border-color: var(--primary); background: var(--surface-soft);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
+  }
+  .layer-dot { width: 12px; height: 12px; border-radius: 4px; flex-shrink: 0; margin-top: 5px; }
+  .layer-btn strong { display: block; font-size: 14px; color: var(--ink); }
+  .layer-btn span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .xray-stage {
+    background: #F1F5F9; border-radius: 16px; padding: 18px; border: 1px solid var(--line);
+  }
+  .xray-caption {
+    margin-top: 12px; background: #fff; border-radius: 10px; padding: 12px 14px;
+    border-left: 4px solid var(--primary); font-size: 13px; color: var(--ink);
+  }
+
+  /* Asset Gallery Previews */
+  .gallery-box {
+    border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    background: #fff; box-shadow: var(--shadow);
+  }
+  .gallery-head {
+    padding: 14px 18px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .gallery-head h4 { font-size: 15px; font-weight: 700; }
+  .pill {
+    display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 10px;
+    border-radius: 999px; background: var(--surface-soft); color: var(--primary);
+  }
+  .pill.coral { background: #FFF1EE; color: #E04826; }
+  .pill.mint { background: var(--surface-mint); color: var(--mint); }
+  .gallery-img-wrap { padding: 12px; background: #F8FAFC; }
+  .gallery-img-wrap img {
+    width: 100%; height: auto; border-radius: 8px; display: block;
+    border: 1px solid var(--line);
+  }
+  .gallery-note { padding: 10px 18px 14px; font-size: 12.5px; color: var(--muted); }
+
+  /* Component Cards */
+  .comp-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .comp-top { display: flex; align-items: center; justify-content: space-between; }
+  .comp-cmd {
+    font-family: Consolas, Menlo, monospace; font-size: 13px; font-weight: 700;
+    background: #0F172A; color: #93C5FD; padding: 3px 10px; border-radius: 6px;
+  }
+  .comp-role { font-size: 12px; font-weight: 700; color: var(--accent); }
+  .comp-card h4 { font-size: 15.5px; color: var(--ink); }
+  .comp-card p { font-size: 13px; color: var(--muted); }
+  .comp-io {
+    margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
+    font-size: 11.5px; color: #64748B;
+  }
+
+  /* QA Visual Bug Cards */
+  .qa-demo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  .qa-demo {
+    background: #F8FAFC; border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+  }
+  .qa-demo h5 { font-size: 13.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .qa-demo p { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* Compare Table */
+  .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .cmp-col { border-radius: 16px; padding: 24px; border: 1.5px solid var(--line); }
+  .cmp-col.bad { background: #FFF5F5; border-color: #FECDD3; }
+  .cmp-col.good { background: #F0FDF4; border-color: #BBF7D0; }
+  .cmp-col h3 { font-size: 17px; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .cmp-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .cmp-list li { font-size: 13.5px; padding-left: 22px; position: relative; color: var(--ink); }
+  .cmp-col.bad .cmp-list li::before { content: "✕"; position: absolute; left: 0; color: var(--danger); font-weight: 800; }
+  .cmp-col.good .cmp-list li::before { content: "✓"; position: absolute; left: 0; color: var(--mint); font-weight: 800; }
+
+  /* Priority Funnel */
+  .priority-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; }
+  .prio-box {
+    border-radius: 14px; padding: 18px; border: 1px solid var(--line); background: #fff;
+  }
+  .prio-num { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+
+  /* Footer */
+  .footer {
+    text-align: center; padding: 28px 16px; color: var(--muted); font-size: 13px;
+    border-top: 1px solid var(--line); margin-top: 40px;
+  }
+
+  @media (max-width: 960px) {
+    .hero-stats, .step-cards, .grid-3, .grid-4, .qa-demo-grid, .priority-row { grid-template-columns: repeat(2, 1fr); }
+    .xray-grid, .grid-2, .cmp-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .hero { padding: 32px 22px; }
+    .hero h1 { font-size: 26px; }
+    .hero-stats, .step-cards, .grid-3, .grid-4, .qa-demo-grid, .priority-row { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="kicker">BYD DESKTOP AGENT · PURE INTRANET ARCHITECTURE GUIDE</div>
-  <h1>比亚迪企业级 PPT 制作 Skill（byd-ppt-maker）</h1>
-  <p class="lead">参考 <strong>kimi-slides 图纸路线</strong> 并深度融合 <strong>海报 Skill 纯内网双闭环工程底座</strong>：大模型只画结构化 <code>.pptd v2</code> 设计图纸，纯 Python 工具链负责机器硬检、本机 Edge 真实字形测量、九宫格目检与 <strong>100% 原生可编辑 .pptx</strong> 导出。</p>
 
-  <h2><span class="num">01 //</span> 核心五步双闭环流水线（为什么稳且美？）</h2>
-  <div class="flow">
-    <div class="step">
-      <div class="idx">01</div>
-      <h3>需求路由与追问</h3>
-      <p>模糊需求一次性追问 3~4 项刚需事实 + 0秒发 12 套主题速览卡；支持上传既有 <code>.pptx</code> 逆向编辑。</p>
-    </div>
-    <div class="step">
-      <div class="idx">02</div>
-      <h3>生成 PPTD 图纸</h3>
-      <p>按命中的 7 大场景指南，用 14 套去卡片化瑞士栅格宏或 7 大原子元素产出 <code>deck.pptd + *.page</code>。</p>
-    </div>
-    <div class="step accent">
-      <div class="idx">03</div>
-      <h3>双层机器质量门</h3>
-      <p><code>check</code>：静态语法/图表校验 + 本机 Edge 实测真实字形溢出、遮挡与中文单字寡行（1~2 轮收敛）。</p>
-    </div>
-    <div class="step accent">
-      <div class="idx">04</div>
-      <h3>九宫格美学终检</h3>
-      <p><code>screenshot</code> 渲染 @2x PNG 并拼出全览九宫格，内部 <code>Qwen-VL</code> 审节奏与对比度，瑕疵页单页精修。</p>
-    </div>
-    <div class="step">
-      <div class="idx">05</div>
-      <h3>原生 PPTX 交付</h3>
-      <p><code>export</code> 导出 WPS/Office 100% 原生可编辑 <code>.pptx</code>；后续改字/换肤/加 Logo 走 <code>patch</code> 秒出。</p>
+<nav class="topnav">
+  <div class="topnav-inner">
+    <div class="brand-pill"><span class="brand-dot"></span> BYD PPT Maker · 工作原理全景指南</div>
+    <div class="nav-links">
+      <a href="#macro">1. 宏观 5 步流程</a>
+      <a href="#assembly">2. 素材如何组装</a>
+      <a href="#components">3. 微观 7 大组件</a>
+      <a href="#qa">4. 代码+多模态双质检</a>
+      <a href="#export">5. 原生导出与秒改</a>
     </div>
   </div>
+</nav>
 
-  <div class="rule"></div>
+<div class="container">
 
-  <h2><span class="num">02 //</span> 三大核心突破：高审美 × 高稳定 × 全元素可编辑</h2>
-  <div class="grid-3">
+  <!-- HERO -->
+  <header class="hero">
+    <div class="hero-kicker">100% 纯内网离线 · 100% 原生可编辑 .pptx · 业务与管理层通俗读本</div>
+    <h1>一句话变成能直接上台讲的 <span>高级 PPT</span>，背后到底是怎么运转的？</h1>
+    <p class="hero-lead">
+      不讲晦涩代码术语——你可以把它想象成一家<strong>“全自动精品建筑设计院 + 乐高装配工厂”</strong>：
+      先听懂你要汇报什么，再像建筑师一样画出精确到毫米的图纸，接着把<strong>主题配色、底图、3D 立体主体、数据图表与品牌 Logo</strong>精准装配上去，经过<strong>“游标卡尺量 + AI 肉眼看”两道质检</strong>，最后交付一份你在 WPS / PowerPoint 里<strong>随便拖拽、改字、改数</strong>的成品。
+    </p>
+    <div class="hero-stats">
+      <div class="stat-card">
+        <div class="stat-num">16<em> 套</em></div>
+        <div class="stat-lbl">真实成品主题模板（稳重/暗黑/活力亮白）</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">20<em> 套</em></div>
+        <div class="stat-lbl">去卡片化版式 &amp; 原生矢量信息图宏</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">152<em> 张</em></div>
+        <div class="stat-lbl">离线精选视觉库（含 48 款透明底 3D 主体）</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num">100<em>%</em></div>
+        <div class="stat-lbl">原生可编辑 .pptx（文字/图表/图示零拍扁）</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SECTION 1: MACRO WORKFLOW -->
+  <section id="macro">
+    <div class="sec-head">
+      <span class="sec-tag">CHAPTER 01 · 宏观全景</span>
+      <h2>从你发出一句话到拿到成品 PPT，一共走完哪 5 步？</h2>
+      <p>整个流程像一条严谨的现代化生产线：<span class="hl">先对齐需求、再画图纸、先机器量尺寸、再 AI 肉眼挑毛病、最后装成可编辑文件</span>，且每一步都有防卡死兜底。</p>
+    </div>
+
     <div class="panel">
-      <h3>反 AI 套路杂志级审美</h3>
-      <ul class="clean">
-        <li><span class="tag red">禁</span> 默认圆角矩形卡片堆砌与呆板三等分</li>
-        <li><span class="tag">用</span> 0.75pt 精密细线、大留白、3:7 非对称栅格</li>
-        <li><span class="tag">用</span> 12 套纸感/墨色高级主题 + 64 张离线无字大片</li>
-        <li><span class="tag">用</span> 图表去外框弱网格、表格极简三线表</li>
-      </ul>
+      <div class="flow-wrap">
+        <!-- Macro SVG Flowchart -->
+        <svg class="flow-svg" viewBox="0 0 1100 220" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrB" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,1 L8,4 L0,7 Z" fill="#2563EB"/>
+            </marker>
+            <marker id="arrO" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,1 L8,4 L0,7 Z" fill="#FF6B4A"/>
+            </marker>
+            <marker id="arrG" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,1 L8,4 L0,7 Z" fill="#0D9488"/>
+            </marker>
+          </defs>
+
+          <!-- Background lane -->
+          <rect x="8" y="14" width="1084" height="192" rx="16" fill="#F8FAFC" stroke="#E2E8F0"/>
+
+          <!-- Node 1 -->
+          <rect x="26" y="42" width="184" height="110" rx="14" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>
+          <rect x="38" y="54" width="52" height="20" rx="10" fill="#2563EB"/>
+          <text x="64" y="68" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">STEP 1</text>
+          <text x="38" y="96" font-size="15" font-weight="800" fill="#0F172A">听需求 &amp; 选模板</text>
+          <text x="38" y="116" font-size="11.5" fill="#475569">• 模糊先问清再亮模板墙</text>
+          <text x="38" y="134" font-size="11.5" fill="#475569">• 有文档直接发16套模板墙</text>
+
+          <line x1="210" y1="97" x2="240" y2="97" stroke="#2563EB" stroke-width="2" marker-end="url(#arrB)"/>
+
+          <!-- Node 2 -->
+          <rect x="244" y="42" width="184" height="110" rx="14" fill="#FFF7ED" stroke="#F97316" stroke-width="1.8"/>
+          <rect x="256" y="54" width="52" height="20" rx="10" fill="#F97316"/>
+          <text x="282" y="68" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">STEP 2</text>
+          <text x="256" y="96" font-size="15" font-weight="800" fill="#0F172A">画图纸 &amp; 装素材</text>
+          <text x="256" y="116" font-size="11.5" fill="#475569">• 20套宏展开精确坐标</text>
+          <text x="256" y="134" font-size="11.5" fill="#475569">• 拼入底图/3D主体/Logo</text>
+
+          <line x1="428" y1="97" x2="458" y2="97" stroke="#2563EB" stroke-width="2" marker-end="url(#arrB)"/>
+
+          <!-- Node 3 -->
+          <rect x="462" y="42" width="184" height="110" rx="14" fill="#FEF2F2" stroke="#E11D48" stroke-width="1.8"/>
+          <rect x="474" y="54" width="52" height="20" rx="10" fill="#E11D48"/>
+          <text x="500" y="68" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">STEP 3</text>
+          <text x="474" y="96" font-size="15" font-weight="800" fill="#0F172A">代码级双层硬检</text>
+          <text x="474" y="116" font-size="11.5" fill="#475569">• 查语法/图表/越界/卡片</text>
+          <text x="474" y="134" font-size="11.5" fill="#475569">• 真实浏览器量文字溢出</text>
+
+          <line x1="646" y1="97" x2="676" y2="97" stroke="#2563EB" stroke-width="2" marker-end="url(#arrB)"/>
+
+          <!-- Node 4 -->
+          <rect x="680" y="42" width="184" height="110" rx="14" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
+          <rect x="692" y="54" width="52" height="20" rx="10" fill="#7C3AED"/>
+          <text x="718" y="68" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">STEP 4</text>
+          <text x="692" y="96" font-size="15" font-weight="800" fill="#0F172A">AI 肉眼美学终检</text>
+          <text x="692" y="116" font-size="11.5" fill="#475569">• 拼九宫格看全局美感</text>
+          <text x="692" y="134" font-size="11.5" fill="#475569">• 最多精修2轮，兜底必出</text>
+
+          <line x1="864" y1="97" x2="894" y2="97" stroke="#0D9488" stroke-width="2.2" marker-end="url(#arrG)"/>
+
+          <!-- Node 5 -->
+          <rect x="898" y="42" width="176" height="110" rx="14" fill="#ECFDF5" stroke="#0D9488" stroke-width="2"/>
+          <rect x="910" y="54" width="52" height="20" rx="10" fill="#0D9488"/>
+          <text x="936" y="68" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">STEP 5</text>
+          <text x="910" y="96" font-size="15" font-weight="800" fill="#0F172A">导出原生 .pptx</text>
+          <text x="910" y="116" font-size="11.5" fill="#475569">• 100%可编辑+平滑切换</text>
+          <text x="910" y="134" font-size="11.5" fill="#475569">• 后续改字换肤 &lt;1.5秒</text>
+
+          <!-- Feedback loop arrow from Step 3/4 back to Step 2 -->
+          <path d="M 772,152 L 772,184 L 336,184 L 336,158" fill="none" stroke="#FF6B4A" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arrO)"/>
+          <rect x="466" y="172" width="186" height="22" rx="11" fill="#FFF1EE" stroke="#FDBA74"/>
+          <text x="559" y="187" font-size="11" font-weight="700" fill="#C2410C" text-anchor="middle">发现溢出/瑕疵 → 单页自动精修</text>
+        </svg>
+      </div>
+
+      <div class="step-cards">
+        <div class="step-card">
+          <div class="step-badge" style="background:#2563EB;">01</div>
+          <h3>绝不瞎编 + 看图选款</h3>
+          <p>需求太模糊先一次性问清要点，再发 16 套真实成品模板墙；已传文档则直接亮模板墙供选，不磨叽。</p>
+          <div class="step-analogy">类比：先看样板间，再动工</div>
+        </div>
+        <div class="step-card">
+          <div class="step-badge" style="background:#F97316;">02</div>
+          <h3>先画精确“施工图纸”</h3>
+          <p>不直接乱拼 PPT，而是先生成标准 <code>.pptd v2</code> 坐标图纸（960×540 像素=磅值 1:1 对齐）。</p>
+          <div class="step-analogy">类比：建筑设计蓝图</div>
+        </div>
+        <div class="step-card">
+          <div class="step-badge" style="background:#E11D48;">03</div>
+          <h3>代码级“卡尺”硬检</h3>
+          <p>自动排查缺图、越界、图表算错，并用真实浏览器逐字量高，精准报出“文字超出几像素”。</p>
+          <div class="step-analogy">类比：机器游标卡尺验收</div>
+        </div>
+        <div class="step-card">
+          <div class="step-badge" style="background:#7C3AED;">04</div>
+          <h3>多模态 AI 肉眼审稿</h3>
+          <p>把全套 PPT 拼成九宫格高清图，让多模态视觉模型像设计师一样查配色与节奏，最多精修 2 轮。</p>
+          <div class="step-analogy">类比：设计总监终审</div>
+        </div>
+        <div class="step-card">
+          <div class="step-badge" style="background:#0D9488;">05</div>
+          <h3>原生交付 + 秒级微调</h3>
+          <p>编译出 WPS / PowerPoint 原生可编辑文件；之后改某页文字、换皮肤、加 Logo 只需 1.5 秒，不用重做。</p>
+          <div class="step-analogy">类比：精装交房 + 随时软装</div>
+        </div>
+      </div>
     </div>
-    <div class="panel">
-      <h3>100% 原生可编辑 OOXML</h3>
-      <ul class="clean">
-        <li><strong>文字</strong>：富文本原生 <code>txBox</code>，双击直接改</li>
-        <li><strong>形状/线</strong>：177 种 OOXML 预置 + 自定义矢量路径</li>
-        <li><strong>表格</strong>：原生表格 + 合并单元格 + 单边细线</li>
-        <li><strong>图表</strong>：9 类原生 Excel 图表 + 瀑布图矢量形状组</li>
-      </ul>
+  </section>
+
+  <!-- SECTION 2: HOW ASSETS ASSEMBLE -->
+  <section id="assembly">
+    <div class="sec-head">
+      <span class="sec-tag">CHAPTER 02 · 乐高式组装揭秘</span>
+      <h2>风格版式、底图、3D 主体、Logo 是如何组合成一页高级 PPT 的？</h2>
+      <p>普通 AI 做 PPT 像“往白纸上胡乱贴文字框”；BYD PPT Maker 则是像<span class="hl">搭 6 层精密乐高积木</span>——你可以点击下方左侧任意图层，直观看到每一层是如何叠加的：</p>
     </div>
-    <div class="panel">
-      <h3>纯内网高稳定工程底座</h3>
-      <ul class="clean">
-        <li><strong>0 外网依赖</strong>：拦截全部 HTTP/HTTPS 请求</li>
-        <li><strong>真实字形门</strong>：本机 Edge 实测雅黑折行与寡字</li>
-        <li><strong>压缩字体库</strong>：13 款免费商用字压缩至 21.8MB</li>
-        <li><strong>双向闭环</strong>：支持既有 <code>.pptx</code> 逆向 <code>convert</code></li>
-      </ul>
+
+    <!-- Interactive Slide Layer X-Ray -->
+    <div class="panel" style="margin-bottom: 24px;">
+      <div class="xray-grid">
+        <div class="xray-stage">
+          <svg id="xraySvg" viewBox="0 0 640 360" width="100%" style="border-radius:10px; box-shadow:0 8px 24px rgba(15,23,42,0.1); display:block; background:#FAFCFF;">
+            <!-- Layer 1: Theme BG & Watermark -->
+            <g id="lyr-bg">
+              <rect x="0" y="0" width="640" height="360" fill="#FAFCFF"/>
+              <text x="626" y="346" font-size="126" font-weight="900" fill="#2563EB" opacity="0.06" text-anchor="end">Q4</text>
+              <line x1="32" y1="68" x2="608" y2="68" stroke="#DBEAFE" stroke-width="1"/>
+              <line x1="32" y1="336" x2="608" y2="336" stroke="#DBEAFE" stroke-width="0.8"/>
+              <text x="32" y="350" font-size="8.5" fill="#64748B">经营复盘专报 · 数据来源：内部看板</text>
+              <text x="608" y="350" font-size="8.5" font-weight="700" fill="#2563EB" text-anchor="end">04 / 10</text>
+            </g>
+
+            <!-- Layer 2: Grid & Bento / Pastel Backdrop -->
+            <g id="lyr-layout">
+              <rect x="32" y="88" width="248" height="226" rx="12" fill="#2563EB" opacity="0.08"/>
+              <rect x="296" y="88" width="312" height="106" rx="12" fill="#FF6B4A" opacity="0.09"/>
+              <rect x="296" y="206" width="150" height="108" rx="12" fill="#EFF6FF"/>
+              <rect x="458" y="206" width="150" height="108" rx="12" fill="#EFF6FF"/>
+            </g>
+
+            <!-- Layer 3: 3D Cutout / Arch Image & Floating Stat Badge -->
+            <g id="lyr-media">
+              <!-- Stylized 3D Battery Cutout Breaking Out -->
+              <g transform="translate(88, 108)">
+                <ellipse cx="68" cy="148" rx="56" ry="12" fill="#2563EB" opacity="0.14"/>
+                <polygon points="18,36 118,16 132,126 32,146" fill="#2563EB" opacity="0.88"/>
+                <polygon points="18,36 118,16 106,6 6,26" fill="#60A5FA"/>
+                <polygon points="6,26 18,36 32,146 20,136" fill="#1D4ED8"/>
+                <line x1="32" y1="54" x2="114" y2="38" stroke="#93C5FD" stroke-width="2"/>
+                <line x1="35" y1="78" x2="117" y2="62" stroke="#93C5FD" stroke-width="2"/>
+                <line x1="38" y1="102" x2="120" y2="86" stroke="#93C5FD" stroke-width="2"/>
+              </g>
+              <!-- Floating Stat Badge -->
+              <rect x="172" y="256" width="98" height="44" rx="10" fill="#FFFFFF" filter="drop-shadow(0 4px 8px rgba(15,23,42,0.14))"/>
+              <text x="182" y="276" font-size="15" font-weight="800" fill="#2563EB">99.94%</text>
+              <text x="182" y="291" font-size="8.5" fill="#64748B">针刺热失控零起火</text>
+            </g>
+
+            <!-- Layer 4: Typography, Highlighter & Pastel Pills -->
+            <g id="lyr-typo">
+              <rect x="32" y="20" width="2.5" height="10" fill="#2563EB"/>
+              <text x="40" y="29" font-size="9" font-weight="700" fill="#2563EB" letter-spacing="1">02 · 核心突破</text>
+              <!-- Title Highlighter Bar -->
+              <rect x="128" y="49" width="112" height="7" fill="#FDE047" opacity="0.72"/>
+              <text x="32" y="54" font-size="18" font-weight="800" fill="#0F172A">新一代刀片电池实现性能全面跃迁</text>
+              <!-- Top-Right Pastel Pills -->
+              <rect x="448" y="16" width="58" height="16" rx="8" fill="#2563EB" opacity="0.12"/>
+              <text x="477" y="27" font-size="8.5" font-weight="700" fill="#2563EB" text-anchor="middle">核心突破</text>
+              <!-- Right Top KPI Text -->
+              <rect x="312" y="102" width="46" height="15" rx="7.5" fill="#FF6B4A" opacity="0.16"/>
+              <text x="335" y="112.5" font-size="8" font-weight="700" fill="#FF6B4A" text-anchor="middle">快充倍率</text>
+              <text x="312" y="150" font-size="30" font-weight="800" fill="#FF6B4A">5C</text>
+              <rect x="312" y="162" width="54" height="15" rx="7.5" fill="#059669" opacity="0.14"/>
+              <text x="339" y="172.5" font-size="8" font-weight="700" fill="#059669" text-anchor="middle">+64% ↗</text>
+              <line x1="418" y1="104" x2="418" y2="178" stroke="#DBEAFE" stroke-width="1"/>
+              <text x="430" y="122" font-size="12" font-weight="700" fill="#0F172A">12 分钟极速补能</text>
+              <text x="430" y="140" font-size="9.5" fill="#475569">10%~80% SOC 充电时长</text>
+              <text x="430" y="154" font-size="9.5" fill="#475569">大幅缩短，缓解里程焦虑。</text>
+              <!-- Bottom Small Tiles -->
+              <text x="310" y="242" font-size="22" font-weight="800" fill="#2563EB">+32%</text>
+              <text x="310" y="264" font-size="11" font-weight="700" fill="#0F172A">车身扭转刚度</text>
+              <text x="310" y="280" font-size="9" fill="#64748B">CTB 一体化结构升级</text>
+            </g>
+
+            <!-- Layer 5: Focused Spotlight Mini Chart -->
+            <g id="lyr-chart">
+              <text x="472" y="226" font-size="10" font-weight="700" fill="#0F172A">季度良率跃升 (%)</text>
+              <rect x="476" y="274" width="18" height="24" rx="2" fill="#CBD5E1"/>
+              <rect x="504" y="266" width="18" height="32" rx="2" fill="#CBD5E1"/>
+              <rect x="532" y="256" width="18" height="42" rx="2" fill="#CBD5E1"/>
+              <rect x="560" y="238" width="18" height="60" rx="2" fill="#FF6B4A"/>
+              <rect x="550" y="221" width="38" height="13" rx="6.5" fill="#FF6B4A"/>
+              <text x="569" y="230.5" font-size="7.5" font-weight="700" fill="#FFF" text-anchor="middle">Q4拐点</text>
+            </g>
+
+            <!-- Layer 6: Opt-In Brand Logo -->
+            <g id="lyr-logo">
+              <rect x="524" y="14" width="84" height="20" rx="4" fill="#FFF" stroke="#E2E8F0"/>
+              <text x="566" y="28" font-size="12" font-weight="900" fill="#E11D48" text-anchor="middle" letter-spacing="2">BYD</text>
+            </g>
+
+            <!-- Highlight Ring Overlay -->
+            <rect id="xrayFocusBox" x="0" y="0" width="0" height="0" rx="10" fill="none" stroke="#FF6B4A" stroke-width="2.5" stroke-dasharray="6,4" opacity="0"/>
+          </svg>
+          <div class="xray-caption" id="xrayCaption">
+            <strong>全局透视模式：</strong>点击右侧任意 1 层，即可高亮查看该层素材在页面中的精准位置与作用（所有图层导出后在 WPS/PowerPoint 里全部独立可编辑）。
+          </div>
+        </div>
+
+        <div class="layer-btn-list">
+          <button class="layer-btn active" onclick="focusLayer('all', this)">
+            <span class="layer-dot" style="background:#0F172A;"></span>
+            <div><strong>全部 6 层合成视图</strong><span>查看所有素材叠加后的最终成稿效果</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('bg', this)">
+            <span class="layer-dot" style="background:#64748B;"></span>
+            <div><strong>第 1 层 · 主题底色 + 出血巨型水印</strong><span>决定整套 PPT 气质（16 套主题色板）+ 角落 6.5% 浅色大字打破空洞感</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('layout', this)">
+            <span class="layer-dot" style="background:#2563EB;"></span>
+            <div><strong>第 2 层 · 瑞士栅格 / Bento / 矢量信息图骨架</strong><span>告别呆板三等分卡片，用 20 套宏精准切出非对称呼吸感分区</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('media', this)">
+            <span class="layer-dot" style="background:#0D9488;"></span>
+            <div><strong>第 3 层 · 透明底 3D 立体主体 / 拱门图 + 数据浮标</strong><span>48 款无白底 3D 物件直接悬浮破框，支持右下角挂白色数据小牌子</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('typo', this)">
+            <span class="layer-dot" style="background:#D97706;"></span>
+            <div><strong>第 4 层 · 结论标题 + 荧光笔高亮 + 柔彩胶囊</strong><span>标题关键词垫荧光带，涨跌幅装进无边框小胶囊，扫一眼抓重点</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('chart', this)">
+            <span class="layer-dot" style="background:#FF6B4A;"></span>
+            <div><strong>第 5 层 · 聚光灯图表 / 复合双轴原生图表</strong><span>非重点柱自动退灰、重点柱点亮挂注释，右键还能弹出 Excel 改数</span></div>
+          </button>
+          <button class="layer-btn" onclick="focusLayer('logo', this)">
+            <span class="layer-dot" style="background:#E11D48;"></span>
+            <div><strong>第 6 层 · Opt-In 品牌矢量 Logo（按需开启）</strong><span>默认中立留空；仅当用户明确要求时才自动匹配集团/7 大子品牌反白或深色 Logo</span></div>
+          </button>
+        </div>
+      </div>
     </div>
-  </div>
 
-  <div class="rule"></div>
+    <!-- Real Embedded Asset Galleries -->
+    <div class="grid-2">
+      <div class="gallery-box">
+        <div class="gallery-head">
+          <h4>16 套真实成品主题模板速览墙</h4>
+          <span class="pill">themes_picker.png</span>
+        </div>
+        <div class="gallery-img-wrap">
+          <img src="../assets/themes/themes_picker.png" alt="16 套真实成品主题模板速览墙" onerror="this.parentElement.innerHTML='<div style=padding:24px;color:#64748B;text-align:center>本地离线预览：assets/themes/themes_picker.png</div>'">
+        </div>
+        <div class="gallery-note">
+          不再是抽象色块，而是 16 套真实渲染出来的成品微缩页（1~6 稳重商务、7~8 暗黑发布、11~12 官方 VI、13~16 高明度活力风）。用户只需回编号 <strong>1~16</strong> 即可整套套用。
+        </div>
+      </div>
 
-  <h2><span class="num">03 //</span> 7 大比亚迪办公场景实测成品直览（点击切换）</h2>
-  <div class="tabs" id="sceneTabs">
-    <button class="tab-btn active" onclick="showTab(0)">01 经营管理汇报</button>
-    <button class="tab-btn" onclick="showTab(1)">02 技术架构评审</button>
-    <button class="tab-btn" onclick="showTab(2)">03 品质 8D 复盘</button>
-    <button class="tab-btn" onclick="showTab(3)">04 商务合作提案</button>
-    <button class="tab-btn" onclick="showTab(4)">05 市场决策分析</button>
-    <button class="tab-btn" onclick="showTab(5)">06 内部培训课件</button>
-    <button class="tab-btn" onclick="showTab(6)">07 品牌技术发布</button>
-  </div>
-  <div class="tab-body" id="tabContent"></div>
+      <div class="gallery-box">
+        <div class="gallery-head">
+          <h4>48 款透明底 3D 悬浮立体主体库</h4>
+          <span class="pill coral">cutouts_sheet.jpg</span>
+        </div>
+        <div class="gallery-img-wrap">
+          <img src="../assets/curated_media/cutouts_sheet.jpg" alt="48 款透明底 3D 悬浮立体主体库" onerror="this.parentElement.innerHTML='<div style=padding:24px;color:#64748B;text-align:center>本地离线预览：assets/curated_media/cutouts_sheet.jpg</div>'">
+        </div>
+        <div class="gallery-note">
+          覆盖汽车三电、智驾、AI 芯片、机器人、绿电、品质预警、奖杯、地球等 48 款无背景透明 PNG，放进 PPT 立体悬浮零白边，搭配 50 张封面 + 22 张章节纹理 + 32 张实证图共 <strong>152 张离线视觉</strong>。
+        </div>
+      </div>
+    </div>
 
-  <div class="rule"></div>
+    <!-- 3-Tier Asset Priority -->
+    <div class="priority-row">
+      <div class="prio-box" style="border-top:4px solid #2563EB;">
+        <div class="prio-num" style="color:#2563EB;">素材优先级 ① · 用户自有素材最高</div>
+        <p style="font-size:13px; color:var(--muted);">用户本地文件夹或云端工作区里自带的文档、产品照片、架构截图，系统<strong>最优先扫描并精准排进对应页面</strong>，自动打包进 PPT 不丢图。</p>
+      </div>
+      <div class="prio-box" style="border-top:4px solid #0D9488;">
+        <div class="prio-num" style="color:#0D9488;">素材优先级 ② · 152 张离线库秒配</div>
+        <p style="font-size:13px; color:var(--muted);">缺封面、章节过渡或 3D 立体配图时，0 秒从内置 152 张无字高清图库匹配；还支持<strong>“图色共生”</strong>自动从封面吸色统一整套配色。</p>
+      </div>
+      <div class="prio-box" style="border-top:4px solid #F97316;">
+        <div class="prio-num" style="color:#F97316;">素材优先级 ③ · 可选内部实时生图</div>
+        <p style="font-size:13px; color:var(--muted);">仅当用户明确提出特殊定制画面时，才调用内部文生图工具（<code>text2img-drawer</code>）现画；超时或失败立即秒退离线图库，绝不卡住。</p>
+      </div>
+    </div>
+  </section>
 
-  <h2><span class="num">04 //</span> 纯 Python CLI 六大命令速查</h2>
-  <table>
-    <thead><tr><th>命令</th><th>作用</th><th>典型用法</th></tr></thead>
-    <tbody>
-      <tr><td><code>compile</code></td><td>高层去卡片化骨架宏 → 标准 <code>.pptd v2</code></td><td><code>python scripts/byd_ppt.py compile bp.yaml -o deck</code></td></tr>
-      <tr><td><code>check</code></td><td>静态规范 + 本机 Edge 真实字形/寡字硬检</td><td><code>python scripts/byd_ppt.py check deck --level auto --json</code></td></tr>
-      <tr><td><code>screenshot</code></td><td>1:1 [960×540] @2x 渲染 + 九宫格全览拼图</td><td><code>python scripts/byd_ppt.py screenshot deck -o shots</code></td></tr>
-      <tr><td><code>export</code></td><td>导出 100% 原生可编辑 <code>.pptx</code>（WPS/Office）</td><td><code>python scripts/byd_ppt.py export deck -o out.pptx</code></td></tr>
-      <tr><td><code>convert</code></td><td>已有 <code>.pptx</code> 模板逆向解析为 <code>.pptd + media/</code></td><td><code>python scripts/byd_ppt.py convert tpl.pptx -o work</code></td></tr>
-      <tr><td><code>patch</code></td><td>单页改字、换主题、加 7 大品牌 Logo、回滚</td><td><code>python scripts/byd_ppt.py patch theme deck --brand byd --brand-logo</code></td></tr>
-    </tbody>
-  </table>
+  <!-- SECTION 3: MICRO COMPONENTS -->
+  <section id="components">
+    <div class="sec-head">
+      <span class="sec-tag">CHAPTER 03 · 微观组件说明书</span>
+      <h2>系统内部的 7 个“专业工种”，各自到底负责干什么？</h2>
+      <p>整个 Skill 由 100% 纯 Python 自研引擎（<code>byd_ppt.py</code>）驱动，拆成 7 个各司其职的清晰工具，每个模块都可控、可测、可单独调用：</p>
+    </div>
 
-  <div class="footer">
-    <span>byd-ppt-maker · 纯内网离线企业级 PPT 制作 Skill</span>
-    <span>坐标系：[960, 540] 1px = 1pt = 12700 EMU ｜ 100% 开源可控</span>
-  </div>
+    <div class="grid-3">
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">compile</span><span class="comp-role">图纸展开器</span></div>
+        <h4>把大纲展开成精确图纸</h4>
+        <p>内置 20 套大师级版式与矢量信息图宏（Bento、飞轮、漏斗、进度条、象形阵、四象限等），把高层内容确定性翻译成每页精确到像素的 <code>.page</code> 图纸。</p>
+        <div class="comp-io">输入：blueprint.yaml → 输出：deck.pptd + pages/*.page + media/</div>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">check</span><span class="comp-role">双层质检官</span></div>
+        <h4>代码规则 + 真实字体测高</h4>
+        <p>第一层查语法、颜色、图表数据和廉价卡片；第二层启动无头浏览器用真实字体渲染，精确测量每一行字有没有溢出、遮挡或中文末行单字落单。</p>
+        <div class="comp-io">输入：deck 目录 → 输出：0 Error/Warning 质检报告（支持自动修复）</div>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">screenshot</span><span class="comp-role">高清照相机</span></div>
+        <h4>1:1 渲染单页图与九宫格</h4>
+        <p>在纯内网断网模式下，把图纸按 <code>1920×1080</code> 高清渲染为每页 PNG，并自动拼接成带页码角标的 <code>contact_sheet.png</code> 九宫格全览墙。</p>
+        <div class="comp-io">输入：deck 目录 → 输出：pages/page-N.png + contact_sheet.png</div>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">export</span><span class="comp-role">乐高装配机</span></div>
+        <h4>导出 100% 原生可编辑 .pptx</h4>
+        <p>把文字、177 种矢量形状、自定义路径、线条箭头、三线表、Excel 双轴/聚焦图表、透明 3D 图和 Morph 平滑切换，全部编译为标准 OOXML 演示文稿。</p>
+        <div class="comp-io">输入：deck 目录 → 输出：WPS / PowerPoint 原生 .pptx（池化提速 40 倍）</div>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">patch</span><span class="comp-role">局部手术刀</span></div>
+        <h4>单页秒改、一键换肤与回滚</h4>
+        <p>改某页标题、整套切换 16 套主题、加减 7 大品牌官方 Logo、删页或回滚历史快照，全部在 <strong>1.5 秒内</strong>精准完成，绝不破坏未改页面。</p>
+        <div class="comp-io">输入：deck + 修改指令 → 输出：自动留存快照 rev_N 并秒级重出</div>
+      </div>
+
+      <div class="comp-card">
+        <div class="comp-top"><span class="comp-cmd">convert</span><span class="comp-role">旧稿拆解机</span></div>
+        <h4>上传旧 PPT 逆向解析再编辑</h4>
+        <p>支持员工直接把已有 <code>.pptx</code> 扔进来，拆解提取出文字、图片、表格和图表进入图纸体系，方便快速翻新美化、增删页或换主题。</p>
+        <div class="comp-io">输入：既有 .pptx → 输出：可编辑 .pptd v2 目录 + 提取的 media/</div>
+      </div>
+
+      <div class="comp-card" style="grid-column: 1 / -1; background: linear-gradient(90deg, #EFF6FF 0%, #FFF7ED 100%); border-color:#BFDBFE;">
+        <div class="comp-top"><span class="comp-cmd">style-dna</span><span class="comp-role">风格吸色器（&lt;35ms 纯离线）</span></div>
+        <h4>丢一张你喜欢的参考图，自动“抄走”它的配色基因</h4>
+        <p>员工看到任何好看的海报或 PPT 截图，35 毫秒内离线分析出明暗模式、WCAG 高对比度主色/辅色、6 色图表色板并匹配最邻近主题，直接迁移到新 PPT 上。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: DUAL QA GATE -->
+  <section id="qa">
+    <div class="sec-head">
+      <span class="sec-tag">CHAPTER 04 · 双重质量门禁</span>
+      <h2>怎么保证不出现文字重叠、排版崩坏，又绝不卡死不出文件？</h2>
+      <p>我们设计了<span class="hl">“机器客观硬检 + 多模态主观终检”双保险</span>——机器管精准尺寸，AI 管审美气质，同时设有严格的 2 轮止损兜底线。</p>
+    </div>
+
+    <div class="grid-2">
+      <!-- Gate 1: Code-Level Check -->
+      <div class="panel">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <h3 style="font-size:18px;">第一道关：代码级“游标卡尺”硬检</h3>
+          <span class="pill" style="background:#FEF2F2; color:#E11D48;">精确到 1px</span>
+        </div>
+        <p style="font-size:13.5px; color:var(--muted);">在看不见的后台，系统先用纯 Python 做静态规范检查，再打开本地无头浏览器，用<strong>真实的字体文件</strong>把每一页画出来量尺寸，专门抓出这 3 类肉眼最烦的硬伤：</p>
+
+        <div class="qa-demo-grid">
+          <div class="qa-demo">
+            <h5><span style="color:#E11D48;">●</span> 抓文字溢出</h5>
+            <svg viewBox="0 0 150 64" width="100%">
+              <rect x="6" y="8" width="138" height="32" rx="4" fill="#FFF" stroke="#E11D48" stroke-dasharray="3,2"/>
+              <text x="12" y="22" font-size="9.5" fill="#0F172A">本季度核心指标突破</text>
+              <text x="12" y="35" font-size="9.5" fill="#0F172A">历史新高且持续增长</text>
+              <text x="12" y="49" font-size="9.5" fill="#E11D48" font-weight="700">超出底部 12px !</text>
+            </svg>
+            <p>精确报出“哪个文本框、超出几像素”，自动扩框或精简字数。</p>
+          </div>
+
+          <div class="qa-demo">
+            <h5><span style="color:#D97706;">●</span> 抓中文寡字</h5>
+            <svg viewBox="0 0 150 64" width="100%">
+              <rect x="6" y="8" width="138" height="46" rx="4" fill="#FFF" stroke="#F59E0B"/>
+              <text x="12" y="26" font-size="10.5" font-weight="700" fill="#0F172A">全链路研发效率全面</text>
+              <rect x="10" y="32" width="16" height="16" rx="3" fill="#FEF3C7" stroke="#D97706"/>
+              <text x="18" y="44" font-size="10.5" font-weight="700" fill="#B45309" text-anchor="middle">升</text>
+            </svg>
+            <p>揪出大标题最后一行孤零零掉 1 个汉字的难看折行。</p>
+          </div>
+
+          <div class="qa-demo">
+            <h5><span style="color:#2563EB;">●</span> 抓遮挡 &amp; 烂卡片</h5>
+            <svg viewBox="0 0 150 64" width="100%">
+              <rect x="8" y="12" width="60" height="38" rx="8" fill="#DBEAFE" stroke="#93C5FD"/>
+              <rect x="46" y="20" width="66" height="32" rx="4" fill="#FF6B4A" opacity="0.82"/>
+              <text x="14" y="34" font-size="9" fill="#1E3A8A">被挡住的字</text>
+              <text x="79" y="40" font-size="9" font-weight="700" fill="#FFF" text-anchor="middle">遮挡警告!</text>
+            </svg>
+            <p>检测后置色块盖住文字，以及拦截呆板的 4 个等宽圆角卡片堆砌。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gate 2: Multimodal VLM Inspect -->
+      <div class="panel">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <h3 style="font-size:18px;">第二道关：多模态 AI“肉眼”终检</h3>
+          <span class="pill" style="background:#F5F3FF; color:#7C3AED;">漏斗审稿 + 兜底必出</span>
+        </div>
+        <p style="font-size:13.5px; color:var(--muted); margin-bottom:14px;">代码能抓硬伤，但“整套漂不漂亮、节奏舒不舒服”还得靠视觉模型像设计师一样看图把关：</p>
+
+        <svg viewBox="0 0 460 185" width="100%" style="display:block;">
+          <defs>
+            <marker id="arrP" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <path d="M0,1 L7,3.5 L0,6 Z" fill="#7C3AED"/>
+            </marker>
+          </defs>
+          <!-- Step A -->
+          <rect x="6" y="10" width="136" height="72" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.5"/>
+          <text x="16" y="30" font-size="12" font-weight="800" fill="#5B21B6">1. 看九宫格全览</text>
+          <text x="16" y="48" font-size="10.5" fill="#475569">一次看完所有页配色、</text>
+          <text x="16" y="64" font-size="10.5" fill="#475569">留白均衡与翻页节奏</text>
+
+          <line x1="142" y1="46" x2="164" y2="46" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrP)"/>
+
+          <!-- Step B -->
+          <rect x="168" y="10" width="136" height="72" rx="10" fill="#FFF7ED" stroke="#F97316" stroke-width="1.5"/>
+          <text x="178" y="30" font-size="12" font-weight="800" fill="#C2410C">2. 单页放大精修</text>
+          <text x="178" y="48" font-size="10.5" fill="#475569">仅放大有瑕疵的1~2页</text>
+          <text x="178" y="64" font-size="10.5" fill="#475569">精准微调（最多2轮）</text>
+
+          <line x1="304" y1="46" x2="326" y2="46" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrP)"/>
+
+          <!-- Step C -->
+          <rect x="330" y="10" width="124" height="72" rx="10" fill="#ECFDF5" stroke="#0D9488" stroke-width="1.8"/>
+          <text x="340" y="30" font-size="12" font-weight="800" fill="#0F766E">3. 交付原生文件</text>
+          <text x="340" y="48" font-size="10.5" fill="#475569">输出 .pptx 文件</text>
+          <text x="340" y="64" font-size="10.5" fill="#475569">+ 九宫格预览图</text>
+
+          <!-- Guarantee box -->
+          <rect x="6" y="102" width="448" height="74" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="4,3"/>
+          <text x="18" y="124" font-size="12" font-weight="800" fill="#0F172A">防卡死双重兜底红线（绝不让用户空手而归）：</text>
+          <text x="18" y="144" font-size="11" fill="#475569">• 满 2 轮精修上限后，只要代码硬检无 Error，立即停止死磕并正常导出 .pptx；</text>
+          <text x="18" y="162" font-size="11" fill="#475569">• 若多模态工具偶发超时/报错，自动重试最多 2 次，仍不可用则降级直接导出交付。</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: NATIVE EXPORT & PATCH -->
+  <section id="export">
+    <div class="sec-head">
+      <span class="sec-tag">CHAPTER 05 · 原生导出与秒级微调</span>
+      <h2>为什么导出的 PPT 在 WPS / PowerPoint 里 100% 能随便改？</h2>
+      <p>市面上很多 AI PPT 工具其实是在偷懒“把网页截成一张死图贴进 PPT”，拿到手根本改不了字；而 BYD PPT Maker 是<span class="hl">把每一个元素真正翻译成 PowerPoint 底层原生积木（OOXML）</span>。</p>
+    </div>
+
+    <div class="cmp-grid" style="margin-bottom:24px;">
+      <div class="cmp-col bad">
+        <h3>传统 AI PPT 的“截图贴死图”套路</h3>
+        <ul class="cmp-list">
+          <li>整页拍扁成一张 JPG/PNG，领导让改一个数字就得全部重做；</li>
+          <li>图表是死图片，汇报前临时更新 Q4 业绩根本改不动；</li>
+          <li>飞轮、漏斗、进度条全粘死在一起，没法换色或挪位置；</li>
+          <li>用小众网盘字体，发到领导电脑一打开瞬间换行跑版。</li>
+        </ul>
+      </div>
+      <div class="cmp-col good">
+        <h3>BYD PPT Maker 的 100% 原生积木装配</h3>
+        <ul class="cmp-list">
+          <li><strong>原生文本框 + 安全字栈</strong>：文字直接可编辑，自动映射微软雅黑/Arial，发谁电脑都不跑版；</li>
+          <li><strong>原生 Excel 数据图表</strong>：右键“编辑数据”弹出 Excel 表，支持单柱高亮与双轴柱线防重叠；</li>
+          <li><strong>原生矢量信息图</strong>：飞轮每一段弧、漏斗每一层、每个气泡和胶囊均可独立拖拽换色；</li>
+          <li><strong>原生 Morph 平滑切换</strong>：静置编辑零干扰，上台按 F5 全屏放映丝滑如苹果发布会。</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Surgical Patch Engine Banner -->
+    <div class="panel" style="background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 55%, #ECFDF5 100%);">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;">
+        <div style="max-width:680px;">
+          <span class="pill mint" style="margin-bottom:8px;">交付后 &lt; 1.5 秒局部无损微调（Patch Engine）</span>
+          <h3 style="font-size:20px; margin-bottom:6px;">交付不是终点：改字、换皮肤、换 3D 主体、加 Logo 都能“指哪改哪”</h3>
+          <p style="font-size:13.5px; color:var(--muted);">
+            每次修改都会自动留存一份历史快照（<code>rev_1 / rev_2...</code>）。你说一句“把第 3 页标题改一下”、“整套换成 15 号活力亮白红并加上比亚迪 Logo”或者“退回上一版”，系统只动对应图纸秒级重出，绝不重头瞎改其他页面。
+          </p>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; min-width:240px;">
+          <div style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12.5px;"><strong>🔒 纯内网零泄露：</strong>断网拦截一切外网请求，全流程本地/内网运行</div>
+          <div style="background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12.5px;"><strong>💻 双端无感兼容：</strong>Windows 本地与 Linux 云端容器一套代码通用</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    BYD Enterprise PPT Maker Skill（<code>byd-ppt-maker</code>）· 离线全景工作原理交互指南 · 双击浏览器即可离线阅览（0 外网依赖）
+  </footer>
+
 </div>
 
 <script>
-const SCENES = [
-  { name: "01 经营管理汇报（暖纸墨绿黄铜 + Opt-In 比亚迪 Logo）", desc: "涵盖封面状态行、四列无卡片 KPI 看板、双系列原生柱状图+洞察、3:7 风险销项与 Q4 横向路线图。", img: "../examples/01_management_report/contact_sheet.png" },
-  { name: "02 技术架构与研发评审（雾白深海蓝赤铜）", desc: "涵盖四层直角解耦架构图、液冷智算实证图文页、Lance 列存选型三线表与灰度门禁封底。", img: "../examples/02_tech_engineering/contact_sheet.png" },
-  { name: "03 品质安全与 8D 复盘（工业浅石信号黄）", desc: " BYD 制造业专属定制：D1-D2 围堵定量看板、48h 故障时间轴、5-Why 根因实证图与 D5-D8 横展三线表。", img: "../examples/03_quality_8d_review/contact_sheet.png" },
-  { name: "04 商务合作与立项提案（克莱因蓝瑞士海报风）", desc: "Pentagram 现代主义张力：克莱因蓝核心宣言页、光储充实证图、双栏对比与 10 年 ROI 现金流原生柱图。", img: "../examples/04_business_proposal/contact_sheet.png" },
-  { name: "05 市场分析与经营决策（浅砂岩酒红米金）", desc: "金融研报质感：原生环形图+74%大数字锚点、三国选址评分三线表与 ±3.2pp 汇率敏感性 3:7 拆解。", img: "../examples/05_analysis_decision/contact_sheet.png" },
-  { name: "06 内部培训课件（纸白松绿杏黄）", desc: "长时间阅读最护眼的米纸松绿配色：课程目录地图、低效 vs 高效提问双栏对比与课堂实操指南。", img: "../examples/06_education_training/contact_sheet.png" },
-  { name: "07 品牌与产品技术发布（曜石黑先锋红 + Opt-In 仰望 VI）", desc: "暗调汽车发布会大片：气动车身红光刃封面、深色章节过渡页、1,306PS 巨型参数页与光刃工艺实证。", img: "../examples/07_brand_product_launch/contact_sheet.png" }
-];
-function showTab(idx) {
-  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
-  const s = SCENES[idx];
-  document.getElementById('tabContent').innerHTML = `<h3>${s.name}</h3><p style="font-size:13.5px;color:#5C6570;margin-top:6px;">${s.desc}</p><img src="${s.img}" alt="${s.name}">`;
-}
-showTab(0);
+  const LAYER_INFO = {
+    all: {
+      box: null,
+      text: "<strong>全局透视模式：</strong>6 层原生积木精密叠加后的最终成稿——主题底色、非对称 Bento 布局、破框透明 3D 电池、荧光笔高亮与柔彩胶囊、聚焦高亮图表与 Opt-In 品牌 Logo 各司其职，导出后在 WPS/PowerPoint 里全部独立可编辑。"
+    },
+    bg: {
+      box: [2, 2, 636, 356],
+      text: "<strong>第 1 层 · 主题底色 + 出血巨型水印：</strong>由 16 套大师主题控制全局配色（此处为 #13 晴空电光蓝珊瑚橘），右下角叠加 6.5% 极浅透明度超大“Q4”水印，打破大面积纯色空洞感，同时不抢正文视线。"
+    },
+    layout: {
+      box: [28, 84, 584, 234],
+      text: "<strong>第 2 层 · 瑞士栅格 / Bento 非对称骨架：</strong>用无边框、极浅柔彩色块切出“左一大块 + 右上一横块 + 右下两小块”的非对称拼图，告别传统 AI 廉价黑边圆角卡片堆砌。"
+    },
+    media: {
+      box: [84, 106, 192, 200],
+      text: "<strong>第 3 层 · 透明底 3D 主体 + 悬浮数据浮标：</strong>从 48 款无背景透明 PNG 中自动匹配 3D 刀片电池，直接悬浮于柔彩底板并微微破框；右下角叠放白底微阴影数据浮标（99.94%），立体感拉满。"
+    },
+    typo: {
+      box: [26, 14, 490, 290],
+      text: "<strong>第 4 层 · 结论标题 + 荧光笔高亮 + 柔彩胶囊：</strong>主标题结论先行，关键词下方垫一条原生半透明荧光黄带；顶部与涨跌值使用无边框柔彩胶囊标签，领导 3 秒抓住重点。"
+    },
+    chart: {
+      box: [464, 212, 136, 94],
+      text: "<strong>第 5 层 · 聚光灯图表 / 双轴原生图表：</strong>非重点季度柱自动柔和退灰（#CBD5E1），Q4 核心拐点柱高亮珊瑚红并挂上注释胶囊；导出后仍为原生 Excel 数据图表，右键随时改数。"
+    },
+    logo: {
+      box: [520, 10, 92, 28],
+      text: "<strong>第 6 层 · Opt-In 7 大品牌官方矢量 Logo：</strong>严格遵循“中立默认不加、按需开启”原则；当用户明确要求时，自动根据当前页底色深浅匹配正色或反白高清矢量 Logo。"
+    }
+  };
+
+  const ALL_IDS = ['bg', 'layout', 'media', 'typo', 'chart', 'logo'];
+
+  function focusLayer(key, btnEl) {
+    document.querySelectorAll('.layer-btn').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+
+    ALL_IDS.forEach(id => {
+      const g = document.getElementById('lyr-' + id);
+      if (!g) return;
+      if (key === 'all' || id === key || id === 'bg') {
+        g.style.opacity = (key !== 'all' && id === 'bg' && key !== 'bg') ? '0.45' : '1';
+      } else {
+        g.style.opacity = '0.16';
+      }
+      g.style.transition = 'opacity 0.25s ease';
+    });
+
+    const box = document.getElementById('xrayFocusBox');
+    const info = LAYER_INFO[key] || LAYER_INFO.all;
+    if (info.box) {
+      box.setAttribute('x', info.box[0]);
+      box.setAttribute('y', info.box[1]);
+      box.setAttribute('width', info.box[2]);
+      box.setAttribute('height', info.box[3]);
+      box.setAttribute('opacity', '1');
+    } else {
+      box.setAttribute('opacity', '0');
+    }
+    document.getElementById('xrayCaption').innerHTML = info.text;
+  }
 </script>
 </body>
 </html>
