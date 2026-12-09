@@ -34,6 +34,7 @@ from .shape_ooxml import (
     apply_cell_borders_ooxml,
     apply_fill_ooxml,
     apply_shadow_ooxml,
+    clear_default_effects_ooxml,
     pt_to_emu,
     set_custom_svg_geometry,
     set_preset_geometry,
@@ -58,21 +59,26 @@ def _rgb(hex_str: str, tc: dict[str, str], default: str = "#000000") -> RGBColor
     return RGBColor(r, g, b)
 
 
+SAFE_EA_FONTS = {"微软雅黑", "思源黑体", "黑体", "宋体"}
+SAFE_LATIN_FONTS = {"Arial", "Calibri", "Segoe UI", "Helvetica", "Times New Roman", "Consolas"}
+
+
 def _split_font_family(ff: Any, safe_office_fonts: bool = True) -> tuple[str, str]:
-    """Return (latin_font, east_asian_font)."""
+    """Return (latin_font, east_asian_font) using an enterprise whitelist for WPS/PowerPoint parity."""
     if isinstance(ff, dict):
-        lat = str(ff.get("latin") or "Arial")
-        ea = str(ff.get("ea") or "微软雅黑")
+        lat = str(ff.get("latin") or "Arial").strip()
+        ea = str(ff.get("ea") or "微软雅黑").strip()
     elif isinstance(ff, str) and ff.strip():
         lat = ff.strip()
         ea = ff.strip()
     else:
         lat, ea = "Arial", "微软雅黑"
     if safe_office_fonts:
-        # Map bundled web/display fonts to clean system equivalents if not embedding
-        if ea in ("MiSans", "Noto Sans SC", "思源黑体"):
+        if ea in ("Noto Sans SC", "思源黑体"):
+            ea = "思源黑体"
+        elif ea not in SAFE_EA_FONTS:
             ea = "微软雅黑"
-        if lat in ("Liter", "QuattrocentoSans", "MiSans"):
+        if lat not in SAFE_LATIN_FONTS:
             lat = "Arial"
     return lat, ea
 
@@ -560,6 +566,7 @@ def export_pptd_to_pptx(
 
             elif et == "shape":
                 shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                clear_default_effects_ooxml(shp._element)
                 _apply_morph_anchor_name(shp, el)
                 spPr = shp._element.spPr
                 sname = str(el.get("shapeName", "rect"))
@@ -588,8 +595,10 @@ def export_pptd_to_pptx(
                 x1, y1 = bx + coords[0][0] * sx, by + coords[0][1] * sy
                 x2, y2 = bx + coords[-1][0] * sx, by + coords[-1][1] * sy
                 conn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
+                clear_default_effects_ooxml(conn._element)
                 _apply_morph_anchor_name(conn, el)
                 apply_border_ooxml(conn._element.spPr, el.get("border") or {"width": 1, "color": "$line"}, tc, arrow=el.get("arrow"))
+                apply_shadow_ooxml(conn._element.spPr, None, tc)
 
             elif et == "image":
                 src = str(el.get("src") or "")

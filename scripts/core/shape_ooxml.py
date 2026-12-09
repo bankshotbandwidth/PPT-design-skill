@@ -103,8 +103,7 @@ def apply_border_ooxml(
     sf = etree.SubElement(ln, qn("a:solidFill"))
     sf.append(make_srgb_clr(border.get("color", "#000000"), theme_colors))
     dash = DASH_MAP.get(str(border.get("style", "solid")), "solid")
-    if dash != "solid":
-        etree.SubElement(ln, qn("a:prstDash"), val=dash)
+    etree.SubElement(ln, qn("a:prstDash"), val=dash)
     if arrow and len(arrow) == 2:
         if arrow[0] and arrow[0] in ARROW_MAP:
             etree.SubElement(ln, qn("a:headEnd"), type=ARROW_MAP[arrow[0]], w="med", len="med")
@@ -112,11 +111,24 @@ def apply_border_ooxml(
             etree.SubElement(ln, qn("a:tailEnd"), type=ARROW_MAP[arrow[1]], w="med", len="med")
 
 
+def clear_default_effects_ooxml(shape_element: etree._Element) -> None:
+    """Zero out Office/WPS implicit <p:style><a:effectRef idx='2'> drop shadow on shapes & connectors."""
+    style = shape_element.find(qn("p:style"))
+    if style is not None:
+        eff_ref = style.find(qn("a:effectRef"))
+        if eff_ref is not None:
+            eff_ref.set("idx", "0")
+    spPr = shape_element.find(qn("p:spPr"))
+    if spPr is not None and spPr.find(qn("a:effectLst")) is None:
+        etree.SubElement(spPr, qn("a:effectLst"))
+
+
 def apply_shadow_ooxml(spPr: etree._Element, shadow: Any, theme_colors: dict[str, str]) -> None:
     _clear_children(spPr, ("a:effectLst",))
-    if not isinstance(shadow, dict):
-        return
     eff = etree.SubElement(spPr, qn("a:effectLst"))
+    if not isinstance(shadow, dict):
+        # Explicit empty <a:effectLst/> prevents WPS/PowerPoint from applying default theme shadows
+        return
     ox, oy = shadow.get("offset") or [0, 2]
     dist = int(round(((ox ** 2 + oy ** 2) ** 0.5) * 12700))
     import math

@@ -88,6 +88,18 @@ def main(argv: list[str] | None = None) -> int:
     p_dna = sub.add_parser("style-dna", help="Extract offline Style DNA (palette, mode & nearest theme) from any reference image")
     p_dna.add_argument("image", type=Path)
 
+    # probe-media
+    p_probe = sub.add_parser("probe-media", help="Probe resolution, aspect ratio & brightness of local user images")
+    p_probe.add_argument("target", type=Path, help="Local image file or directory containing user images")
+
+    # media
+    p_media = sub.add_parser("media", help="Query offline curated_media library without loading full manifest.json")
+    p_media.add_argument("--category", type=str, default=None, help="cover|chapter|inset|cutout (or full category name)")
+    p_media.add_argument("--query", type=str, default="", help="Keywords to match tags/scenarios")
+    p_media.add_argument("--scenario", type=str, default=None, help="Filter by scenario e.g. 02-tech")
+    p_media.add_argument("--tone", type=str, default=None, help="Filter by tone: light|dark")
+    p_media.add_argument("--top", type=int, default=6, help="Max results to return (default 6)")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "compile":
@@ -159,6 +171,24 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"ok": False, "error": f"Cannot extract style DNA from {args.image}"}, ensure_ascii=False))
             return 1
         print(json.dumps({"ok": True, **dna}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "probe-media":
+        from scripts.shared.media_tools import probe_local_media
+        items = probe_local_media(args.target)
+        print(json.dumps({"ok": True, "count": len(items), "images": items}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "media":
+        from scripts.shared.media_tools import query_curated_media
+        items = query_curated_media(
+            category=args.category,
+            query=args.query,
+            scenario=args.scenario,
+            tone=args.tone,
+            top=args.top,
+        )
+        print(json.dumps({"ok": True, "count": len(items), "items": items}, ensure_ascii=False, indent=2))
         return 0
 
     return 0

@@ -9,7 +9,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ## 配套能力与路径约定
 - **Skill 根目录（`SKILL_ROOT`）**：本 `SKILL.md` 所在目录。所有 `scripts/`、`assets/`、`references/` 均从 `SKILL_ROOT` 读取；每次会话的图纸、截图与最终 `.pptx` 产出写入当前工作区的 `workspace/<session_id>/`。
 - **多模态视觉终检（`multimodal_understanding`）**：直接调用内部多模态视觉理解工具 `multimodal_understanding` 审视 `contact_sheet.png`（全览九宫格）及疑似瑕疵单页 PNG，严格限次 `Max Retry <= 2`。
-- **可选实时生图（`text2img-drawer`）**：素材采用三级优先级——① **优先扫描并使用用户本地文件夹中自带的文档与真实图片/产品图**（必要时用 `multimodal_understanding` 识别用户图片内容后精准排版，绝对路径图片在 `compile` 阶段自动拷入 `media/`）；② 缺失封面/过渡/立体配图时优先匹配 `assets/curated_media/manifest.json`（**154 张离线无字精选图：52 张 `16:9` 左留白封面 + 22 张章节过渡纹理 + 32 张 `4:3` 内页实证配图 + 48 款透明底 3D 悬浮主体 `cutouts_png/`**）；③ 仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
+- **可选实时生图（`text2img-drawer`）**：素材采用三级优先级——① **优先使用用户本地文件夹自带的文档与真实图片/截图**（先跑 `python "<SKILL_ROOT>/scripts/byd_ppt.py" probe-media "<用户图片目录>"` 获取每张图的客观分辨率、宽高比与明暗，再决定版式与 `contain/cover`）；② 缺失封面/过渡/立体配图时，**用 `python "<SKILL_ROOT>/scripts/byd_ppt.py" media --category cover|chapter|inset|cutout --query "关键词" --top 6` 按需检索 154 张离线无字精选图**（不要直接整文件读取 32KB `manifest.json`）；③ 仅当用户明确要求定制特定具象视觉时调用内部文生图工具 `text2img-drawer`，失败或超时立即回退离线图库。
 
 ---
 
@@ -52,7 +52,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ### 第二步：按 `.pptd v2` 规范生成图纸（骨架宏 + 自由原子图元双轨）
 读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与命中的 1 份场景指南：
 1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
-2. **底图与素材匹配**：若用户工作目录自带真实照片、产品图或截图，优先采用用户自有图片；其余封面页（`covers_16x9`）、章节过渡页（`chapters_16x9`）、左图右文实证页（`insets_4x3`）与破框立体主体（`cutouts_png`）从 `assets/curated_media/manifest.json` 精准匹配；**正文数据/表格/架构页保持纯净纸感/亮白底色，严禁铺满花哨照片底图**。
+2. **底图与素材匹配**：若用户工作目录自带真实照片、产品图或截图，先用 `byd_ppt.py probe-media "<目录>"` 探测客观尺寸与明暗后优先采用；其余封面/过渡/实证/3D 主体通过 `byd_ppt.py media --category ... --query "..."` 按需检索匹配；**正文数据/表格/架构页保持纯净纸感/亮白底色，默认不开启阴影与花哨动画特效，字体遵循企业标准（微软雅黑/思源黑体 + Arial/Calibri）**。
 3. **双轨生成图纸（宏为快捷起点，自由画布不受限）**：
    - **快速稳态路径（常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（可组合调用 **20 套**编辑级骨架/矢量信息图宏 `macro` 及自定义 `elements`，字段速查见 `references/pptd-spec.md`），执行：
      ```bash

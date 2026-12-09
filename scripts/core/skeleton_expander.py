@@ -53,9 +53,15 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     if "darkAccent" not in c:
         c["darkAccent"] = c.get("accent", "#E5C384")
     f = t["fonts"]
-    disp_font = {"latin": f.get("latin", "Arial"), "ea": f.get("display", "MiSans")}
-    body_font = {"latin": f.get("latin", "Arial"), "ea": f.get("body", "MiSans")}
-    num_font = {"latin": "Coda", "ea": f.get("display", "阿里妈妈数黑体")}
+    raw_lat = str(f.get("latin") or "Arial").strip()
+    safe_lat = raw_lat if raw_lat in ("Arial", "Calibri", "Segoe UI") else "Arial"
+    raw_disp = str(f.get("display") or "微软雅黑").strip()
+    raw_body = str(f.get("body") or "微软雅黑").strip()
+    safe_disp = raw_disp if raw_disp in ("微软雅黑", "思源黑体") else "微软雅黑"
+    safe_body = raw_body if raw_body in ("微软雅黑", "思源黑体") else "微软雅黑"
+    disp_font = {"latin": safe_lat, "ea": safe_disp}
+    body_font = {"latin": safe_lat, "ea": safe_body}
+    num_font = {"latin": safe_lat, "ea": safe_disp}
     return {
         "colors": dict(c),
         "textStyles": {
@@ -1358,7 +1364,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             "shapeName": "roundRect",
             "adjustments": [14000],
             "fill": {"type": "solid", "color": "#FFFFFF"},
-            "shadow": {"offset": [0, 4], "blur": 12, "color": "#0F172A24"},
+            "border": {"style": "solid", "width": 0.75, "color": "$line"},
         })
         els.append({
             "elementId": "floating_badge_val",

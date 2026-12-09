@@ -795,7 +795,7 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, 
     draw = ImageDraw.Draw(canvas)
 
     font = None
-    for fc in (r"C:\Windows\Fonts\arialbd.ttf", str(FONTS_DIR / "Coda-Regular.ttf"), str(FONTS_DIR / "MiSans-Regular.ttf")):
+    for fc in (r"C:\Windows\Fonts\arialbd.ttf", str(FONTS_DIR / "13-Noto-Sans-SC.ttf"), str(FONTS_DIR / "12-MiSans.ttf")):
         if Path(fc).exists():
             try:
                 font = ImageFont.truetype(fc, 18)

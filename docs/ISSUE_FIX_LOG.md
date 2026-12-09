@@ -14,7 +14,8 @@
 | 编号 | 发现日期 | 修复时间 | 分类 | 问题简述 | 状态 | 关联 Commit |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ISS-001` | 2026-12-09 | 2026-12-09 21:01 | SkillHub 安全扫描 / 打包 | 上传 SkillHub 触发 6 项代码安全静态扫描提示及 `examples/*.pptx` 二进制文件告警 | 已修复（待内网上传复验） | `80f7aed` |
-| `ISS-002` | 2026-12-09 | 2026-12-09 22:47 | 底座渲染 / 感官清晰度 / 接口透明度 | 两轮实战暴露：时间轴日期被 Coda 分数连字破坏、16~18 页 contact_sheet 缩图失真、14 套基础宏缺字段文档、export 无结构化回执、分支 1 会话目录易误复用、命令围栏为 powershell 及缺截图/摄影素材区分品味原则 | 已修复（已推送） | `b342d47` + 本次提交 |
+| `ISS-002` | 2026-12-09 | 2026-12-09 22:47 | 底座渲染 / 感官清晰度 / 接口透明度 | 两轮实战暴露：时间轴日期被 Coda 分数连字破坏、16~18 页 contact_sheet 缩图失真、14 套基础宏缺字段文档、export 无结构化回执、分支 1 会话目录易误复用、命令围栏为 powershell 及缺截图/摄影素材区分品味原则 | 已修复（已推送） | `b342d47` + `4ee0a46` |
+| `ISS-003` | 2026-12-09 | 2026-12-09 23:32 | WPS 兼容性 / 字体白名单 / 物理感官 CLI | 内部 WPS 打开 .pptx 出现分割线发虚、色块与线条自带默认阴影、大指标数字因 Coda 等冷门字体缺失回退为不规范斜体，以及模型缺乏用户图物理尺寸感知与被迫读 32KB manifest.json | 已修复（本地全量测试通过） | 本次提交 |
 
 ---
 
@@ -103,3 +104,40 @@
 
 #### 5. 复盘与预防措施
 - 冻结 `skeleton_expander.py` 的无序扩张，后续优化优先通过「清晰的底座接口 + 自由 `.page` 画布 + 高清视觉反馈」解决，严禁为单一业务 case 堆叠特化 `if-else` 补丁。
+
+---
+
+### `ISS-003`：WPS 隐式阴影/虚线、冷门字体斜体回退修复与物理感官 CLI（`probe-media` / `media`）
+
+- **发现时间**：2026-12-09
+- **修复时间**：2026-12-09 23:32
+- **问题分类**：WPS OOXML 兼容性 / 企业字体白名单 / Better Harness 感官工具
+- **关联 Commit**：`fix(ooxml): clear default WPS shadows, enforce enterprise font whitelist & add media/probe-media CLI`
+
+#### 1. 问题现象
+1. 内部员工在 WPS 中打开导出的 `.pptx` 时，0.5pt~1pt 分割线发虚不够实心，且文字背景色块、标签块与分割线均莫名带有投影阴影特效；
+2. 大指标数字在 WPS 中显示为不规范的斜体/杂乱字体，且 HTML 预览与 WPS 打开存在字宽漂移导致局部布局错位；
+3. 模型在面对用户散图时无法得知客观分辨率/宽高比/明暗，且挑选离线精选图时需读取 32KB `manifest.json`，显著消耗 Flash 模型上下文预算。
+
+#### 2. 根因分析
+- `python-pptx` 创建 `add_shape` / `add_connector` 时默认写入 `<p:style><a:effectRef idx="2"/>`（Office 默认投影），而 `apply_shadow_ooxml` 在无阴影时直接 `return`，既未将 `effectRef` 归零，也未写入空 `<a:effectLst/>` 覆盖主题阴影，导致 WPS 给所有形状和细线套上了投影；线条实线时亦未显式写 `<a:prstDash val="solid"/>`。
+- `exporter_pptx.py` 的安全字体映射采用不完整黑名单，漏掉了 `Coda`、`阿里妈妈数黑体`、`得意黑`、`Oranienbaum`、`Unna`、`LXGW Bright` 等冷门字体；且 `skeleton_expander.py` 的 `$bigNum` 硬编码了 `Coda`，内网电脑未安装导致 WPS 不可控回退。
+- `floating_badge_bg` 硬编码了投影阴影，违背“默认不开特效”的清爽企业汇报诉求。
+
+#### 3. 修复方案与改动文件
+1. **`scripts/core/shape_ooxml.py` + `scripts/core/exporter_pptx.py`**：
+   - 新增 `clear_default_effects_ooxml`，对所有 `add_shape` 与 `add_connector` 显式将 `<a:effectRef>` 归零为 `idx="0"`；`apply_shadow_ooxml` 在无阴影时显式写入空 `<a:effectLst/>`；`apply_border_ooxml` 始终显式写入 `<a:prstDash val="solid"/>`（实线）。
+   - 将 `_split_font_family` 改为**企业标准字体白名单制**（中文仅放行 `微软雅黑 / 思源黑体 / 黑体 / 宋体`，英文数字仅放行 `Arial / Calibri / Segoe UI / Helvetica / Times New Roman / Consolas`，其余冷门字体一律归位为 `微软雅黑` + `Arial`）。
+2. **`scripts/core/skeleton_expander.py` + `scripts/core/renderer_html.py`**：
+   - `build_pptd_theme_block` 彻底移除 `Coda` / `阿里妈妈数黑体` 等冷门装饰字体，默认主题字体统一对齐企业白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），保证无头浏览器预览与内部 WPS 打开字宽一致；
+   - `floating_badge_bg` 移除默认阴影，改为干净 `0.75pt` 细描边；`renderer_html.py` 移除 `Coda-Regular.ttf` 引用。
+3. **`scripts/shared/media_tools.py` + `scripts/byd_ppt.py` + `SKILL.md`**：
+   - 新增只读物理感官命令 `byd_ppt.py probe-media <dir>`（输出用户图片分辨率、宽高比、横竖方向与明暗均值）与 `byd_ppt.py media`（离线按需检索 154 张图库 Top-N，替代读取 32KB `manifest.json`），保留 16 套主题速览墙供用户自主选择。
+
+#### 4. 验证结果
+- `test_unit_and_edge_cases.py` 与 `test_core_pipeline.py` 全量通过；
+- 专项 OOXML 校验：导出 `.pptx` 中所有 `effectRef` 均为 `idx="0"`、无任何 `Coda` / `阿里妈妈数黑体` / `得意黑` 字体残留、`prstDash val="solid"` 显式写入；
+- `probe-media` 与 `media` CLI 实测输出准确，`package_skillhub.py` 打包与安全自检 0 命中。
+
+#### 5. 复盘与预防措施
+- 后续所有面向内网 WPS 的导出特性均坚持「显式 OOXML 属性 + 企业标准字体白名单 + 默认零特效」，避免依赖隐式主题默认值或未安装字体。
