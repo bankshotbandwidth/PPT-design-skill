@@ -474,6 +474,7 @@ def export_pptd_to_pptx(
     deck_dir: Path,
     out_pptx: Path,
     safe_office_fonts: bool = True,
+    report: dict[str, Any] | None = None,
 ) -> Path:
     """Compile a validated .pptd v2 directory into a 100% native editable .pptx file."""
     pptd, loaded_pages, issues = validate_deck_static(deck_dir)
@@ -493,6 +494,9 @@ def export_pptd_to_pptx(
     prs.slide_height = Pt(h_pt)
     blank_layout = prs.slide_layouts[6]
     svg_pool = _SvgRasterizerPool()
+    media_count = 0
+    skipped_images: list[str] = []
+    used_fonts: set[str] = set()
 
     try:
       for _pnum, _rel, pdata in loaded_pages:
@@ -510,6 +514,9 @@ def export_pptd_to_pptx(
             if img_p is not None:
                 stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode="cover", scale=2)
                 slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
+                media_count += 1
+            else:
+                skipped_images.append(str(bg["src"]))
 
         # Speaker notes
         if pdata.get("notes"):
@@ -596,6 +603,9 @@ def export_pptd_to_pptx(
                     _apply_morph_anchor_name(pic, el)
                     if el.get("rotation"):
                         pic.rotation = float(el["rotation"])
+                    media_count += 1
+                elif src:
+                    skipped_images.append(src)
 
             elif et == "icon":
                 fill_col = resolve_color((el.get("fill") or {}).get("color", "$primary"), tc, "#111827")
@@ -705,4 +715,15 @@ def export_pptd_to_pptx(
 
     out_pptx.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(out_pptx))
+    if report is not None:
+        for st_def in (theme.get("textStyles") or {}).values():
+            if isinstance(st_def, dict) and st_def.get("fontFamily"):
+                lat, ea = _split_font_family(st_def["fontFamily"], safe_office_fonts=safe_office_fonts)
+                used_fonts.update(f for f in (lat, ea) if f)
+        report.update({
+            "pages": len(loaded_pages),
+            "media_count": media_count,
+            "skipped_images": skipped_images,
+            "fonts": sorted(used_fonts),
+        })
     return out_pptx

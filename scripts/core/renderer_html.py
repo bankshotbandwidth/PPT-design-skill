@@ -771,7 +771,7 @@ def build_page_html(pptd: dict[str, Any], page_data: dict[str, Any], deck_root: 
 {font_css}
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: transparent; }}
-.slide-canvas {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; background: {bg_css}; }}
+.slide-canvas {{ position: relative; width: {w}px; height: {h}px; overflow: hidden; background: {bg_css}; font-variant-ligatures: none; font-variant-numeric: lining-nums tabular-nums; }}
 .ppt-el {{ position: absolute; }}
 .ppt-text-inner p {{ margin: 0 0 0.25em 0; }}
 .ppt-text-inner p:last-child {{ margin-bottom: 0; }}
@@ -781,7 +781,7 @@ html, body {{ width: {w}px; height: {h}px; overflow: hidden; background: transpa
 <body><div class="slide-canvas">{"".join(el_htmls)}</div></body></html>"""
 
 
-def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3) -> Path:
+def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, start_index: int = 1) -> Path:
     """Stitch slide screenshots into a crisp numbered contact sheet for rapid VLM & user visual review."""
     if not image_paths:
         return out_path
@@ -811,7 +811,7 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3) 
         y = pad + r * (thumb_h + hdr_h + pad)
         # Clean header badge ABOVE the thumbnail so zero slide pixels are occluded
         draw.rectangle([x, y, x + 64, y + 24], fill=(20, 24, 31))
-        draw.text((x + 12, y + 2), f"P{idx+1:02d}", fill=(255, 255, 255), font=font)
+        draw.text((x + 12, y + 2), f"P{start_index + idx:02d}", fill=(255, 255, 255), font=font)
         with Image.open(p) as im:
             im_r = im.convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
             canvas.paste(im_r, (x, y + hdr_h))
@@ -862,12 +862,21 @@ def render_deck_screenshots(
 
         browser.close()
 
-    sheet_path = None
+    sheet_paths: list[Path] = []
     if make_sheet and saved_paths:
-        sheet_path = build_contact_sheet(saved_paths, out_base / "contact_sheet.png", cols=3 if len(saved_paths) <= 9 else 4)
+        if len(saved_paths) <= 9:
+            sheet_paths.append(build_contact_sheet(saved_paths, out_base / "contact_sheet.png", cols=3, start_index=1))
+        else:
+            # Paginate into 3x3 batches (max 9 slides/sheet) so VLM can read clearly without downscaling blur
+            batch_size = 9
+            for bi, start in enumerate(range(0, len(saved_paths), batch_size), start=1):
+                chunk = saved_paths[start : start + batch_size]
+                sp = build_contact_sheet(chunk, out_base / f"contact_sheet_{bi}.png", cols=3, start_index=start + 1)
+                sheet_paths.append(sp)
 
     return {
         "pages": [str(p) for p in saved_paths],
-        "contact_sheet": str(sheet_path) if sheet_path else None,
+        "contact_sheet": str(sheet_paths[0]) if sheet_paths else None,
+        "contact_sheets": [str(p) for p in sheet_paths],
         "external_urls_blocked": blocked_urls,
     }

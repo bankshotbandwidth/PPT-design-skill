@@ -122,12 +122,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "export":
+        report: dict[str, object] = {}
         out = export_pptd_to_pptx(
             args.deck,
             args.output,
             safe_office_fonts=not args.keep_custom_fonts,
+            report=report,
         )
-        print(json.dumps({"ok": True, "pptx": str(out)}, ensure_ascii=False))
+        print(json.dumps({"ok": True, "pptx": str(out), **report}, ensure_ascii=False))
         return 0
 
     if args.cmd == "convert":

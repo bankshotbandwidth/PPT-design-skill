@@ -1144,8 +1144,8 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
         els.append({
             "elementId": f"tl_time_{i+1}",
             "elementType": "text",
-            "bounds": [x, axis_y - 54, step_w - 14, 38],
-            "content": {"style": "$bigNum", "fontSize": 22, "color": "$accent" if st.get("highlight") else "$primary", "text": str(st.get("time", f"P{i+1}")), "align": ["left", "bottom"]},
+            "bounds": [x, axis_y - 46, step_w - 14, 32],
+            "content": {"style": "$heading", "fontSize": 15, "color": "$accent" if st.get("highlight") else "$primary", "text": str(st.get("time", f"P{i+1}")), "align": ["left", "bottom"]},
         })
         # Stage title & body below axis
         els.append({
@@ -1329,12 +1329,15 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
                 "fit": {"mode": "contain"},
             })
         else:
+            img_fit = str(spec.get("image_fit") or "cover").strip().lower()
+            if img_fit not in ("cover", "contain", "fill"):
+                img_fit = "cover"
             img_el: dict[str, Any] = {
                 "elementId": "left_img",
                 "elementType": "image",
                 "bounds": [48, top_y, 396, 332],
                 "src": img_src,
-                "fit": {"mode": "cover"},
+                "fit": {"mode": img_fit},
             }
             if img_shape in ("arch", "pill", "roundRect", "ellipse"):
                 img_el["cropShape"] = {"shapeName": img_shape}
@@ -1508,10 +1511,10 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
         {
             "elementId": "close_title",
             "elementType": "text",
-            "bounds": [64, 160, 720, 76],
+            "bounds": [64, 152, 720, 96],
             "content": {
                 "style": "$coverTitle",
-                "fontSize": 38,
+                "fontSize": float(spec.get("title_size") or 36),
                 "color": "$darkText" if dark else "$text",
                 "text": str(spec.get("title") or "感谢聆听 · 敬请指正"),
                 "align": ["left", "top"],
@@ -1522,7 +1525,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
         els.append({
             "elementId": "close_sub",
             "elementType": "text",
-            "bounds": [64, 246, 640, 56],
+            "bounds": [64, 258, 640, 56],
             "content": {"style": "$coverSub", "color": "#CBD5E1" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
         })
 

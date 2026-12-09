@@ -25,9 +25,9 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 ## 核心执行流程（严格遵循 5 步双闭环）
 
 ### 第一步：意图判别、模糊需求追问门禁与会话路由
-首先检查当前会话目录 `workspace/<session_id>/deck.pptd` 是否已存在：
-- **分支 1：多轮局部微调**（已有 `deck.pptd` 且用户提出改字、改数据、删页、换主题/加品牌 Logo、回滚）→ 直接跳至 **第五步（单页秒级 Patch）**，严禁重写整套 PPT！
-- **分支 2：上传既有 `.pptx` 模板或旧 PPT 修改** → 调用 `python "<SKILL_ROOT>/scripts/byd_ppt.py" convert "<上传.pptx>" -o workspace/<session_id>/deck`，随后用 `screenshot` 生成 `contact_sheet.png` 读图理解原模板风格，再按需局部修改或续写新页并 `export`。
+首先判断用户意图与当前会话目录（新建任务必须使用**纯英文/数字且带时间戳或独立命名的 `session_id`**，如 `workspace/deck_20261209_1/`，严禁复用历史成品目录覆盖旧稿）：
+- **分支 1：多轮局部微调**（**本次指令明确是对已有 PPT 的修改**，且对应 `workspace/<session_id>/deck.pptd` 已存在）→ 直接跳至 **第五步（单页秒级 Patch）**，严禁重写整套 PPT！
+- **分支 2：上传既有 `.pptx` 模板或旧 PPT 修改** → 调用 `python "<SKILL_ROOT>/scripts/byd_ppt.py" convert "<上传.pptx>" -o "workspace/<session_id>/deck"`，随后用 `screenshot` 生成预览图读图理解原模板风格，再按需局部修改或续写新页并 `export`。
 - **分支 3：首次从零或基于文档制作 PPT**：
   1. **需求完整度判断与「16 套真实成品模板墙」展示门禁**：
      - **情况 A：用户输入极度模糊**（如只说“帮我做个季度汇报 PPT”“做份项目立项 PPT”），缺乏核心事实、大纲或文档材料，**严禁直接脑补编造整套内容**！
@@ -53,39 +53,39 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 k
 读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与命中的 1 份场景指南：
 1. **叙事与节奏规划**：每页必须有明确的**结论先行主标题（Action Title）**；严禁连续两页使用相同排版骨架；合理穿插 `cover_split_image` / `chapter_divider` / `quote_manifesto` 制造翻页呼吸感。
 2. **底图与素材匹配**：若用户工作目录自带真实照片、产品图或截图，优先采用用户自有图片；其余封面页（`covers_16x9`）、章节过渡页（`chapters_16x9`）、左图右文实证页（`insets_4x3`）与破框立体主体（`cutouts_png`）从 `assets/curated_media/manifest.json` 精准匹配；**正文数据/表格/架构页保持纯净纸感/亮白底色，严禁铺满花哨照片底图**。
-3. **双轨生成图纸**：
-   - **快速稳态路径（推荐常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（混合调用 **20 套**去卡片化编辑级骨架与原生矢量信息图宏 `macro`——含 `bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`progress_bars_board`、`pictogram_stats`、`matrix_2x2`，支持 `tags` 柔彩胶囊、`title_highlight` 荧光笔高亮、`image_shape: arch|pill|cutout`、`floating_badge`、`auto_palette_from_cover: true` / `style_reference` 风格 DNA 迁移、`watermark` 出血巨型水印、复合双轴原生图表（柱+线）、`highlight_categories` 单柱聚焦退灰及 `morph: true` 原生平滑切换）以及自定义 `elements`，执行：
-     ```powershell
-     python "<SKILL_ROOT>/scripts/byd_ppt.py" compile workspace/<session_id>/blueprint.yaml -o workspace/<session_id>/deck
+3. **双轨生成图纸（宏为快捷起点，自由画布不受限）**：
+   - **快速稳态路径（常规汇报）**：编写结构化 `workspace/<session_id>/blueprint.yaml`（可组合调用 **20 套**编辑级骨架/矢量信息图宏 `macro` 及自定义 `elements`，字段速查见 `references/pptd-spec.md`），执行：
+     ```bash
+     python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
      ```
-   - **高定自由路径（复杂定制页）**：直接并行写入 `deck.pptd` 与 `pages/*.page`（`[960, 540]` 画布，自由组合 `text / shape / line / image / icon / table / chart` 7 种原子元素）。
+   - **高定自由路径（复杂定制页 / 非常规比例截图 / 创意版式）**：宏仅作为快捷脚手架；当遇到超宽截图、多图拼版或特殊版式时，直接写入或局部修改 `pages/*.page`（`[960, 540]` 画布，自由组合 `text / shape / line / image / icon / table / chart` 7 种原子元素），不要被宏的固定槽位框死。
 
 ---
 
 ### 第三步：双层机器质量门校验（`byd_ppt.py check`，必跑）
-```powershell
-python "<SKILL_ROOT>/scripts/byd_ppt.py" check workspace/<session_id>/deck --level auto --json
+```bash
+python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --level auto --json
 ```
-- **Layer 1（静态规范门）**：校验 YAML 语法、必填字段、`$theme` 引用、画布越界、图表数据完整性、反 AI 卡片警告；`--level auto` 自动修复简单类型问题。
-- **Layer 2（本机 Edge 真实字形门）**：实测真实字体折行高度，精准报错 `TextOverflow`（超出的具体 px）、`TextOcclusion`（元素遮挡）、`SrcNotFound`（破图）与 **`ChineseOrphanWrap`（中文标题末行单字寡行）**。
+- **Layer 1（静态规范门）**：校验 YAML 语法、必填字段、`$theme` 引用、画布越界、图表数据完整性、反 AI 卡片警告；`--level auto` 仅自动修复静态 schema 类型问题（如补 `elementId`、字符串数字转型）。
+- **Layer 2（本机 Edge 真实字形门）**：实测真实字体折行高度，精准报错 `TextOverflow`（超出的具体 px）、`TextOcclusion`（元素遮挡）、`SrcNotFound`（破图）与 **`ChineseOrphanWrap`（中文标题末行单字寡行）**；DOM 溢出/寡行告警需通过调整对应 `.page` 元素的字号/框高或精简文案收敛。
 - 若存在任何 `Error` 或严重 `TextOverflow` / `ChineseOrphanWrap`，精准修改对应 `.page` 后重跑 `check` 直至收敛（通常 1~2 轮）。
 
 ---
 
 ### 第四步：镜像截图与多模态美学终检（`screenshot` + VLM 漏斗目检，`Max Retry <= 2`，兜底必交付）
-```powershell
-python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot workspace/<session_id>/deck -o workspace/<session_id>/shots --scale 2
+```bash
+python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
-1. **全局漏斗目检**：先调用 `multimodal_understanding` 读取 `workspace/<session_id>/shots/contact_sheet.png`（全览九宫格），核查整套配色一致性、翻页节奏变化、图文对比度、留白均衡与是否出现廉价卡片堆砌；
-2. **重点页放大精修（最多 2 轮止损）**：仅对疑似有排版瑕疵的 1~2 页调用 `multimodal_understanding` 读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`，单页重跑 `check -p N` 与 `screenshot -p N`；
+1. **全局漏斗目检**：先调用 `multimodal_understanding` 读取预览拼图（≤9 页为 `contact_sheet.png`，>9 页会自动按每 9 页分批生成 `contact_sheet_1.png / contact_sheet_2.png...`，以保证清晰度）。**九宫格仅用于核查配色一致性、翻页节奏、图文对比度与留白均衡，不用于逐字读小字**；
+2. **重点页放大精修（最多 2 轮止损）**：对疑似排版瑕疵页、深底白字页或截图密集页，直接读取 `shots/pages/page-N.png` 放大审视并修改对应 `.page`（注意：VLM 对代码截图/符号可能出现 OCR 误读，仅以画面真实渲染为准，切勿凭 OCR 幻觉误改原文），单页重跑 `check -p N` 与 `screenshot -p N`；
 3. **防卡死兜底放行红线（绝不阻塞 `.pptx` 导出）**：
    - **满 2 轮强制导出**：`Max Retry <= 2` 是止损上限而非死锁条件；只要第三步机器硬检 `check` 为 `0 Error`，达到 2 轮精修上限后**无论是否仍有轻微视觉瑕疵，必须立刻停止重试并进入下方 `export` 正常交付**（如有残留小瑕疵，交付时如实提示用户可局部微调）；
    - **多模态工具异常重试与降级**：若 `multimodal_understanding` 临时报错或超时，先重试最多 **2 次**；若连续重试 2 次仍失败或工具不可用，再降级跳过视觉终检，以第三步机器硬检结果为准立刻执行 `export` 导出 `.pptx` 与 `contact_sheet.png` 交付。
 4. **导出 100% 原生可编辑 `.pptx` 并交付**：
-   ```powershell
-   python "<SKILL_ROOT>/scripts/byd_ppt.py" export workspace/<session_id>/deck -o workspace/<session_id>/output/<演示文稿名>_v1.pptx
+   ```bash
+   python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"
    ```
-   交付时向用户提供：
+   导出命令会返回结构化摘要（`pages / media_count / skipped_images / fonts`），交付前可快速核对 `skipped_images` 为空。交付时向用户提供：
    - 原生可编辑 `.pptx` 绝对路径链接；
    - 聊天框直接展示 `contact_sheet.png` 高清全览预览图；
    - 一句极简可定制引导：“如需修改某页文字/图表数据、增删页面、**更换配色主题（16 套）/ 封面底图（50 张）/ 透明底 3D 立体主体（48 款）**、贴一张参考图照着配色、**增加 7 大品牌官方 Logo**、开启全屏平滑切换或回滚版本，直接回复即可（回复‘发我主题墙/封面墙/3D图’可随时看图挑选）。”
