@@ -14,6 +14,7 @@ Output: dist/byd-ppt-maker.zip (tracked in Git so internal environments can clon
 """
 from __future__ import annotations
 
+import argparse
 import fnmatch
 import re
 import sys
@@ -21,7 +22,6 @@ import zipfile
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent
-DIST_ZIP = SKILL_DIR / "dist" / "byd-ppt-maker.zip"
 
 EXCLUDED_DIRS = {
     ".git",
@@ -75,8 +75,14 @@ def should_include(rel_posix: str, path: Path) -> bool:
     return path.is_file()
 
 
-def main() -> int:
-    DIST_ZIP.parent.mkdir(parents=True, exist_ok=True)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Package clean SkillHub zip for byd-ppt-maker (supports canary --name)")
+    parser.add_argument("--name", type=str, default="byd-ppt-maker", help="Skill package name e.g. byd-ppt-maker or byd-ppt-maker-v2")
+    args = parser.parse_args(argv)
+    pkg_name = args.name.strip() or "byd-ppt-maker"
+    dist_zip = SKILL_DIR / "dist" / f"{pkg_name}.zip"
+
+    dist_zip.parent.mkdir(parents=True, exist_ok=True)
     included: list[tuple[str, Path]] = []
     scan_issues: list[str] = []
 
@@ -101,13 +107,18 @@ def main() -> int:
             print(f"  - {item}", file=sys.stderr)
         return 2
 
-    with zipfile.ZipFile(DIST_ZIP, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    with zipfile.ZipFile(dist_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for rel_posix, fp in included:
-            arcname = f"byd-ppt-maker/{rel_posix}"
-            zf.write(fp, arcname)
+            arcname = f"{pkg_name}/{rel_posix}"
+            if rel_posix == "SKILL.md" and pkg_name != "byd-ppt-maker":
+                raw_md = fp.read_text(encoding="utf-8")
+                patched_md = re.sub(r"(?m)^name:\s*byd-ppt-maker\s*$", f"name: {pkg_name}", raw_md, count=1)
+                zf.writestr(arcname, patched_md.encode("utf-8"))
+            else:
+                zf.write(fp, arcname)
 
-    size_mb = DIST_ZIP.stat().st_size / (1024 * 1024)
-    print(f"OK: Packaged {len(included)} files -> {DIST_ZIP} ({size_mb:.2f} MB)")
+    size_mb = dist_zip.stat().st_size / (1024 * 1024)
+    print(f"OK: Packaged {len(included)} files -> {dist_zip} ({size_mb:.2f} MB)")
     return 0
 
 

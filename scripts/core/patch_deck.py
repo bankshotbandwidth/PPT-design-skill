@@ -62,6 +62,69 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
     return {"rev_backup": rev, "page": page_num, "elementId": element_id, "status": "patched"}
 
 
+def patch_slide_element(
+    deck_dir: Path,
+    page_num: int,
+    element_id: str,
+    bounds: list[float] | None = None,
+    font_size: float | None = None,
+    fit: str | None = None,
+    fill: str | None = None,
+) -> dict[str, Any]:
+    """Surgical single-element update (bounds, fontSize, fit.mode, fill.color) without rewriting the whole .page."""
+    entry = find_pptd_entry(deck_dir)
+    if not entry:
+        raise FileNotFoundError(f"No .pptd in {deck_dir}")
+    root = entry.parent
+    rev = _snapshot_deck(root)
+    pptd, err = load_yaml_safe(entry)
+    if err or not isinstance(pptd, dict):
+        raise ValueError(err)
+    pages = pptd.get("pages") or []
+    if page_num < 1 or page_num > len(pages):
+        raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
+    pfile = root / pages[page_num - 1]
+    pdata, perr = load_yaml_safe(pfile)
+    if perr or not isinstance(pdata, dict):
+        raise ValueError(perr)
+
+    target_el = None
+    for el in pdata.get("elements") or []:
+        if el.get("elementId") == element_id:
+            target_el = el
+            break
+    if target_el is None:
+        raise KeyError(f"Element '{element_id}' not found on page {page_num}")
+
+    changed: list[str] = []
+    if bounds is not None:
+        if len(bounds) != 4:
+            raise ValueError("bounds must have exactly 4 numbers: x,y,w,h")
+        target_el["bounds"] = [float(v) for v in bounds]
+        changed.append("bounds")
+    if font_size is not None:
+        target_el.setdefault("content", {})["fontSize"] = float(font_size)
+        changed.append("fontSize")
+    if fit is not None:
+        fit_m = fit.strip().lower()
+        if fit_m not in ("cover", "contain", "fill"):
+            raise ValueError(f"Unsupported fit mode: {fit}")
+        target_el["fit"] = {"mode": fit_m}
+        changed.append("fit")
+    if fill is not None:
+        target_el["fill"] = {"type": "solid", "color": fill.strip()}
+        changed.append("fill")
+
+    pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
+    return {
+        "rev_backup": rev,
+        "page": page_num,
+        "elementId": element_id,
+        "changed": changed,
+        "status": "patched",
+    }
+
+
 def switch_deck_theme(
     deck_dir: Path,
     theme_id: str | None = None,

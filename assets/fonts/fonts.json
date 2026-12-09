@@ -1,118 +1,18 @@
 [
   {
-    "file": "01-Liter.ttf",
-    "family": "Liter",
+    "file": "13-Noto-Sans-SC.ttf",
+    "family": "Noto Sans SC",
     "nameList": [
-      "Liter"
-    ]
-  },
-  {
-    "file": "02-HedvigLettersSans.ttf",
-    "family": "Hedvig Letters Sans",
-    "nameList": [
-      "HedvigLettersSans",
-      "Hedvig Letters Sans"
-    ]
-  },
-  {
-    "file": "03-Oranienbaum.ttf",
-    "family": "Oranienbaum",
-    "nameList": [
-      "Oranienbaum"
-    ]
-  },
-  {
-    "file": "04-QuattrocentoSans.ttf",
-    "family": "Quattrocento Sans",
-    "nameList": [
-      "QuattrocentoSans",
-      "Quattrocento Sans"
-    ]
-  },
-  {
-    "file": "06-Unna.ttf",
-    "family": "Unna",
-    "nameList": [
-      "Unna"
-    ]
-  },
-  {
-    "file": "08-Coda.ttf",
-    "family": "Coda",
-    "nameList": [
-      "Coda"
+      "Noto Sans SC",
+      "思源黑体",
+      "Source Han Sans SC"
     ]
   },
   {
     "file": "12-MiSans.ttf",
     "family": "MiSans",
     "nameList": [
-      "MiSans",
-      "MiSans LC",
-      "等线",
-      "微软雅黑",
-      "Microsoft YaHei"
-    ]
-  },
-  {
-    "file": "13-Noto-Sans-SC.ttf",
-    "family": "Noto Sans SC",
-    "nameList": [
-      "Noto Sans SC",
-      "思源黑体",
-      "SourceHanSans",
-      "Noto Sans",
-      "黑体",
-      "SimHei"
-    ]
-  },
-  {
-    "file": "14-SourceHanSerif.ttf",
-    "family": "Source Han Serif CN VF",
-    "nameList": [
-      "思源宋体",
-      "SourceHanSerif",
-      "siyuanSongti",
-      "宋体",
-      "SimSun"
-    ]
-  },
-  {
-    "file": "15-AlimamaDaoLiTi.ttf",
-    "family": "Alimama DaoLiTi",
-    "nameList": [
-      "阿里妈妈刀隶体",
-      "阿里妈妈刀隶",
-      "alimamadaoliti"
-    ]
-  },
-  {
-    "file": "17-AlimamaShuHeiTi.ttf",
-    "family": "Alimama ShuHeiTi",
-    "nameList": [
-      "阿里妈妈数黑体",
-      "阿里妈妈数黑",
-      "alimamashuheiti"
-    ]
-  },
-  {
-    "file": "22-SmileySans.ttf",
-    "family": "Smiley Sans",
-    "nameList": [
-      "得意黑",
-      "Smiley Sans",
-      "deyihei"
-    ]
-  },
-  {
-    "file": "25-LXGW-Bright.ttf",
-    "family": "LXGW Bright",
-    "nameList": [
-      "LXGW Bright",
-      "LXGWBright",
-      "霞鹜文楷",
-      "仿宋",
-      "FangSong"
+      "MiSans"
     ]
   }
 ]

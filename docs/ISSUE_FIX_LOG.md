@@ -15,7 +15,8 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ISS-001` | 2026-12-09 | 2026-12-09 21:01 | SkillHub 安全扫描 / 打包 | 上传 SkillHub 触发 6 项代码安全静态扫描提示及 `examples/*.pptx` 二进制文件告警 | 已修复（待内网上传复验） | `80f7aed` |
 | `ISS-002` | 2026-12-09 | 2026-12-09 22:47 | 底座渲染 / 感官清晰度 / 接口透明度 | 两轮实战暴露：时间轴日期被 Coda 分数连字破坏、16~18 页 contact_sheet 缩图失真、14 套基础宏缺字段文档、export 无结构化回执、分支 1 会话目录易误复用、命令围栏为 powershell 及缺截图/摄影素材区分品味原则 | 已修复（已推送） | `b342d47` + `4ee0a46` |
-| `ISS-003` | 2026-12-09 | 2026-12-09 23:32 | WPS 兼容性 / 字体白名单 / 物理感官 CLI | 内部 WPS 打开 .pptx 出现分割线发虚、色块与线条自带默认阴影、大指标数字因 Coda 等冷门字体缺失回退为不规范斜体，以及模型缺乏用户图物理尺寸感知与被迫读 32KB manifest.json | 已修复（本地全量测试通过） | 本次提交 |
+| `ISS-003` | 2026-12-09 | 2026-12-09 23:32 | WPS 兼容性 / 字体白名单 / 物理感官 CLI | 内部 WPS 打开 .pptx 出现分割线发虚、色块与线条自带默认阴影、大指标数字因 Coda 等冷门字体缺失回退为不规范斜体，以及模型缺乏用户图物理尺寸感知与被迫读 32KB manifest.json | 已修复（已推送 `v1.0-stable`） | `bca40d2` |
+| `ISS-004` | 2026-12-10 | 2026-12-10 00:22 | v2 架构演进（减法 + Harness 加法） | 清理 11 个冷门字体减重 ~17MB、`SKILL.md` 与 7 份场景小文件瘦身、`check` 溢出附带坐标字号、`compile` 结构化回执、新增 `patch el` 与 `--name` 并行灰度打包 | 已修复（`feat/v2-less-structure` 分支并行灰度） | 本次提交 |
 
 ---
 
@@ -141,3 +142,30 @@
 
 #### 5. 复盘与预防措施
 - 后续所有面向内网 WPS 的导出特性均坚持「显式 OOXML 属性 + 企业标准字体白名单 + 默认零特效」，避免依赖隐式主题默认值或未安装字体。
+
+---
+
+### `ISS-004`：v2 轻量灵活架构演进（`Less Structure` 减法 + `Better Harness` 加法 + 并行灰度打包）
+
+- **发现时间**：2026-12-10
+- **修复时间**：2026-12-10 00:22
+- **问题分类**：架构瘦身 / 上下文减负 / 精准工具反馈 / 并行灰度
+- **关联 Commit**：`feat(v2): drop 11 unused fonts, slim SKILL.md & scenarios, add check bounds/compile stats/patch el & canary zip`（分支 `feat/v2-less-structure`，v1 基线已冻结于标签 `v1.0-stable`）
+
+#### 1. 问题现象与动机
+- `assets/fonts/` 仍残留 11 款已被企业白名单淘汰的冷门字体（~16.7 MB），导致发布包高达 62 MB；
+- `SKILL.md` 达 8,947 字且 7 份场景指南拆成 7 个仅 6 行的小文件，增加 Flash 模型（`deepseek v4.1 flash 1017`）上下文负担与无效跳转；
+- `check` 溢出告警不含元素当前 `bounds`/`fontSize`、`compile` 缺媒体缺失回执、`patch` 无法单元素修改坐标/字号/适配模式，导致局部精修轮次偏多。
+
+#### 2. 改动清单
+1. **做减法**：
+   - 删除 11 款未用冷门 `.ttf` 字体，仅保留 `13-Noto-Sans-SC.ttf` 与 `12-MiSans.ttf` 并精简 `assets/fonts/fonts.json`（zip 体积从 62 MB 降至 ~45 MB）；
+   - 将 7 个 6 行场景文件合并为单页速查表 `references/scenarios.md`，`SKILL.md` 精炼压缩至 ~3,900 字（保留 16 套主题速览墙用户选择权与全部核心红线）。
+2. **做加法**：
+   - `scripts/core/checker.py`：`TextOverflow` / `ChineseOrphanWrap` 告警附带当前 `[bounds=[x,y,w,h], fontSize=N]`；
+   - `scripts/core/skeleton_expander.py` + `scripts/byd_ppt.py`：`compile` 返回结构化摘要（`pages / theme_id / copied_media / missing_media`）；
+   - `scripts/core/patch_deck.py` + `scripts/byd_ppt.py`：新增 `patch el` 命令，支持单元素修改 `--bounds`、`--font-size`、`--fit`、`--fill` 并自动快照支持 `rollback`；
+   - `package_skillhub.py`：新增 `--name` 参数，支持零侵入打出并行灰度包 `dist/byd-ppt-maker-v2.zip`。
+
+#### 3. 验证结果
+- 单元测试、核心 6 项流水线测试、新增专项测试（`check` 坐标字号输出、`compile` 缺失媒体探测、`patch el` 改 bounds/fontSize/fit/fill + rollback、canary zip 内 `name: byd-ppt-maker-v2` 校验）全部 100% PASS。

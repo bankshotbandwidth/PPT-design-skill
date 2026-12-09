@@ -47,6 +47,10 @@ SLIDE_DOM_INSPECTOR_JS = """
     if (!inner) return;
     const boxH = el.clientHeight;
     const boxW = el.clientWidth;
+    const boxX = Math.round(el.offsetLeft);
+    const boxY = Math.round(el.offsetTop);
+    const fsVal = Math.round(parseFloat(window.getComputedStyle(el).fontSize || '14') * 10) / 10;
+    const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}]`;
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
 
@@ -55,7 +59,7 @@ SLIDE_DOM_INSPECTOR_JS = """
         severity: 'Warning',
         type: 'TextOverflow',
         elementId: elId,
-        detail: `Text overflows vertically by ${Math.round(contentH - boxH)}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px)`
+        detail: `Text overflows vertically by ${Math.round(contentH - boxH)}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
       });
     }
     if (contentW > boxW + 6 && window.getComputedStyle(el).whiteSpace !== 'nowrap') {
@@ -63,7 +67,7 @@ SLIDE_DOM_INSPECTOR_JS = """
         severity: 'Warning',
         type: 'TextOverflow',
         elementId: elId,
-        detail: `Text overflows horizontally by ${Math.round(contentW - boxW)}px`
+        detail: `Text overflows horizontally by ${Math.round(contentW - boxW)}px ${ctxTag}`
       });
     }
 
@@ -96,7 +100,7 @@ SLIDE_DOM_INSPECTOR_JS = """
               severity: 'Warning',
               type: 'ChineseOrphanWrap',
               elementId: elId,
-              detail: `Title wrapped with single orphan char "${lines[lines.length - 1].chars}" on last line`
+              detail: `Title wrapped with single orphan char "${lines[lines.length - 1].chars}" on last line ${ctxTag}`
             });
           }
         }

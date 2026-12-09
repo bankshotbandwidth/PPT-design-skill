@@ -27,6 +27,7 @@ from scripts.core.converter_pptx import convert_pptx_to_pptd
 from scripts.core.exporter_pptx import export_pptd_to_pptx
 from scripts.core.patch_deck import (
     delete_slide,
+    patch_slide_element,
     patch_slide_text,
     rollback_deck,
     switch_deck_theme,
@@ -72,12 +73,16 @@ def main(argv: list[str] | None = None) -> int:
     p_conv.add_argument("-o", "--output", type=Path, default=None)
 
     # patch
-    p_pat = sub.add_parser("patch", help="Surgical single-page edit, theme/brand VI switch, delete, or rollback")
-    p_pat.add_argument("action", choices=["text", "theme", "delete", "rollback"])
+    p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
+    p_pat.add_argument("action", choices=["text", "el", "theme", "delete", "rollback"])
     p_pat.add_argument("deck", type=Path)
     p_pat.add_argument("-p", "--page", type=int, default=1)
     p_pat.add_argument("--id", dest="element_id", type=str, default="")
     p_pat.add_argument("--text", type=str, default="")
+    p_pat.add_argument("--bounds", type=str, default=None, help="x,y,w,h for patch el")
+    p_pat.add_argument("--font-size", dest="font_size", type=float, default=None, help="fontSize pt for patch el")
+    p_pat.add_argument("--fit", type=str, default=None, help="cover|contain|fill for patch el")
+    p_pat.add_argument("--fill", type=str, default=None, help="solid fill color e.g. #FFFFFF or $surface for patch el")
     p_pat.add_argument("--theme", type=str, default=None)
     p_pat.add_argument("--brand", type=str, default=None)
     p_pat.add_argument("--brand-logo", action="store_true")
@@ -103,8 +108,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.cmd == "compile":
-        entry = compile_blueprint_to_pptd(args.blueprint, args.output)
-        print(json.dumps({"ok": True, "pptd": str(entry)}, ensure_ascii=False))
+        report: dict[str, object] = {}
+        entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report)
+        print(json.dumps({"ok": True, "pptd": str(entry), **report}, ensure_ascii=False))
         return 0
 
     if args.cmd == "check":
@@ -152,6 +158,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "patch":
         if args.action == "text":
             res = patch_slide_text(args.deck, args.page, args.element_id, args.text)
+        elif args.action == "el":
+            bounds_list = [float(x.strip()) for x in args.bounds.split(",")] if args.bounds else None
+            res = patch_slide_element(
+                args.deck,
+                args.page,
+                args.element_id,
+                bounds=bounds_list,
+                font_size=args.font_size,
+                fit=args.fit,
+                fill=args.fill,
+            )
         elif args.action == "theme":
             logo_flag = True if args.brand_logo else (False if args.no_brand_logo else None)
             res = switch_deck_theme(args.deck, theme_id=args.theme, brand_id=args.brand, enable_brand_logo=logo_flag)

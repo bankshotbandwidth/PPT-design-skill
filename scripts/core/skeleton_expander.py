@@ -2600,7 +2600,11 @@ def _apply_auto_palette_from_cover(
         ]
 
 
-def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
+def compile_blueprint_to_pptd(
+    blueprint_path: Path,
+    out_dir: Path,
+    report: dict[str, Any] | None = None,
+) -> Path:
     """
     Compile a high-level deck blueprint YAML (using macros or raw elements)
     into a standard, self-contained .pptd v2 directory (deck.pptd + pages/*.page + media/).
@@ -2679,6 +2683,8 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
     slides_in = list(bp.get("slides") or [])
     total = len(slides_in)
     page_refs: list[str] = []
+    copied_media: list[str] = []
+    missing_media: list[str] = []
 
     def _localize_image_ref(ref_str: Any) -> str:
         s = str(ref_str or "").strip()
@@ -2693,7 +2699,12 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
             dst_img = media_dir / src_img.name
             if not dst_img.exists():
                 shutil.copy2(src_img, dst_img)
-            return f"media/{dst_img.name}"
+            rel_media = f"media/{dst_img.name}"
+            if rel_media not in copied_media:
+                copied_media.append(rel_media)
+            return rel_media
+        if s not in missing_media:
+            missing_media.append(s)
         return s
 
     for idx, slide_spec in enumerate(slides_in, start=1):
@@ -2754,4 +2765,11 @@ def compile_blueprint_to_pptd(blueprint_path: Path, out_dir: Path) -> Path:
         pptd_obj["brandId"] = brand_id
     entry_path = out_dir / "deck.pptd"
     entry_path.write_text(dump_yaml_clean(pptd_obj), encoding="utf-8")
+    if report is not None:
+        report.update({
+            "pages": len(page_refs),
+            "theme_id": theme_id,
+            "copied_media": len(copied_media),
+            "missing_media": missing_media,
+        })
     return entry_path
