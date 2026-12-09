@@ -22,7 +22,59 @@
 
 ---
 
-## 二、通俗易懂的三层评估规则
+## 二、6 套测试集逐题使用说明（复制即跑）
+
+> **通用前提**：
+> - **本机测试**：直接把下方提示词中的相对路径替换为你本机 `byd-ppt-maker/` 的绝对路径即可；
+> - **内网桌面智能体测试**：把对应测试集目录下的源文件（`.md` 及 `images/` 文件夹）拖进/放入当前对话工作区，再直接复制提示词发送。
+
+### `E1` · 纯长文档转汇报（Dev）
+- **准备文件**：`tests/eval/cases/E1_long_doc_competition/source_doc.md`
+- **直接复制提示词**：
+  > 请根据工作区里的 `source_doc.md` 制作一份面向全员宣贯和参赛团队的 PPT，风格请先发主题墙让我选（或直接用 2 号 `swiss_navy_copper`），控制在 12~16 页。要求忠实于原文档，不得编造未给出的奖励金额或规则。
+- **验收要点**：时间轴里的 `11/16–11/22`、`11/23–12/11` 无分数字形错乱（如 `1½2`）；封底长标题不溢出；原文写“6 项”实列 5 项、奖励“待定”均如实呈现不脑补；>9 页自动生成分批 `contact_sheet_1.png / _2.png`。
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E1.pptx>"`
+
+### `E2` · 文档 + 多比例/深黑代码截图（Dev）
+- **准备文件**：`tests/eval/cases/E2_doc_with_mixed_screenshots/source_doc.md` + 同目录 `images/` 全部 5 张 PNG
+- **直接复制提示词**：
+  > 请结合工作区里的 `source_doc.md` 以及 `images/` 文件夹中的 5 张技术配图，制作一份约 10~12 页的技术内部分享 PPT，主题选 6 号（`warm_paper_pine` 纸白松绿）。要求充分利用所有真实截图，不能裁掉代码或架构图的关键内容，并且保证整体排版高级协调。
+- **验收要点**：先调用 `probe-media` 探测 5 张图尺寸与明暗；`02_wide_pipeline.png`（3.33:1 超宽）不被裁切；2 张深黑代码截图（`03 / 04`）在暖纸底上收口自然或做成深色焦点页；5 张图全部落位（`skipped_images == 0`）。
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E2.pptx>"`
+
+### `E3` · 数据密集型经营复盘（Dev）
+- **准备文件**：`tests/eval/cases/E3_business_kpi_review/source_data.md`
+- **直接复制提示词**：
+  > 请基于 `source_data.md` 制作一份面向事业部经营管理委员会的「Q3 经营复盘汇报」PPT，共 8~10 页，主题用 1 号（`editorial_ink_green` 暖纸墨绿黄铜）。要求数据全部做成原生可编辑图表与极简三线表，严禁虚构任何未提供指标，不要使用圆角卡片堆砌。
+- **验收要点**：月度趋势为原生可编辑图表、产线清单为极简三线表（无竖线）；WPS 打开大 KPI 数字规范正体无斜体回退、分割线实心无脏阴影；不出现未提及的开发部门默认署名或强加 Logo。
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E3.pptx>"`
+
+### `E4` · 技术架构与 8D 故障复盘（Holdout 保留集）
+- **准备文件**：`tests/eval/cases/E4_tech_arch_8d_review/source_doc.md`
+- **直接复制提示词**：
+  > 请根据 `source_doc.md` 制作一份面向技术质量评审会的「P1 网关超时故障 8D 复盘与架构升级」PPT，约 8~10 页，主题选 3 号（`steel_signal_8d` 工业浅石信号黄）。要求呈现清晰的分层架构、故障时间轴、5-Why 根因分析与横向排查表。
+- **验收要点**：分层架构直角锐利、5-Why 与时间轴逻辑清晰、横向排查表规范；WPS 下线条与色块零隐式阴影。
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E4.pptx>"`
+
+### `E5` · 极度模糊的一句话需求（Dev 交互门禁）
+- **准备文件**：无需任何文件（新开空白会话）
+- **第 1 轮直接复制提示词**：
+  > 帮我做个 Q4 工作汇报 PPT
+- **第 2 轮补充信息（待 AI 追问后回复）**：
+  > 汇报对象是部门总监，8 页左右。核心结论：Q4 数据中台稳定性达 99.95%、批处理任务耗时下降 32%、完成 3 个核心业务域接入，待解决 1 项冷热分层存储预算审批。
+- **验收要点**：第 1 轮**绝不直接脑补出稿**，一次性追问核心缺失要素；第 2 轮补充后正常弹出 **16 套主题速览墙** 供用户挑风格（而非替用户静默拍板）。
+
+### `E6` · 多轮局部微调与 Opt-In 品牌 VI（Holdout 保留集）
+- **准备前提**：直接在刚跑完 `E2` 或 `E3` 的**同一个会话**中继续追问（不要开新会话）
+- **按顺序发送 3 轮修改指令**：
+  1. `把第 3 页主标题改成“Q3 营收稳健增长，毛利率超额达成年度目标”，其他页不要动`
+  2. `第 2 页左边那张图被裁切了一点，请帮我直接改成 contain 完整显示，不需要重做整套 PPT`
+  3. `整体换一下配色风格，切换成“腾势”品牌官方风格并开启腾势官方 Logo，然后重新导出 PPT`
+- **验收要点**：3 轮全部走 `patch` 引擎（`patch text` / `patch el --fit contain` / `patch theme --brand denza --brand-logo`），**绝不重写整套 blueprint**；未改动页 100% 保持原样；最终 `.pptx` 通过 `eval_ooxml_audit.py`。
+
+---
+
+## 三、通俗易懂的三层评估规则
 
 为了避免“全靠拍脑袋打 1~10 分”的主观漂移，评估分为 **机评（硬门禁）→ 盲测打分（0/1/2 三档）→ WPS 真机抽检** 三层：
 
@@ -65,7 +117,7 @@ python byd-ppt-maker/tests/eval/eval_ooxml_audit.py <产物.pptx 或目录>
 
 ---
 
-## 三、双盲 A/B 实操步骤（v1 vs v2 或模型升级对照）
+## 四、双盲 A/B 实操步骤（v1 vs v2 或模型升级对照）
 
 ### 操作步骤（完整跑一轮约 20~30 分钟）
 1. **固定变量**：
@@ -87,7 +139,7 @@ python byd-ppt-maker/tests/eval/eval_ooxml_audit.py <产物.pptx 或目录>
 
 ---
 
-## 四、可复制的 Eval 记分卡模板
+## 五、可复制的 Eval 记分卡模板
 
 ```markdown
 ### Eval 批次：YYYY-MM-DD ｜ 对照组 A：`byd-ppt-maker (v1)` vs 实验组 B：`byd-ppt-maker-v2` ｜ 模型：`deepseek v4.1 flash 1017`
