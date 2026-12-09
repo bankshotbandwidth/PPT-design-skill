@@ -9,8 +9,6 @@ Design Principles:
   3. Graceful Fallback: If a brand ID or SVG file is missing, silently falls back to
      the original crisp text brand_mark without ever breaking rendering.
 """
-import base64
-import html as html_lib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -52,61 +50,6 @@ def get_brand_palette(brand_hint: str | None, dark: bool = False) -> dict[str, A
     mode = "dark" if dark else "light"
     pal = (entry.get("palettes") or {}).get(mode)
     return dict(pal) if pal else None
-
-
-def get_brand_logo_data_uri(brand_hint: str | None, dark_bg: bool = False) -> tuple[str, dict[str, Any]] | tuple[None, None]:
-    """Return (data:image/svg+xml;base64,..., brand_entry) for self-contained offline HTML embedding."""
-    entry = resolve_brand(brand_hint)
-    if not entry:
-        return None, None
-    rel = entry.get("logo_dark_bg") if dark_bg else entry.get("logo_light_bg")
-    if not rel:
-        return None, None
-    svg_path = BRANDS_DIR / rel
-    if not svg_path.exists():
-        return None, None
-    raw = svg_path.read_bytes()
-    b64 = base64.b64encode(raw).decode("ascii")
-    return f"data:image/svg+xml;base64,{b64}", entry
-
-
-def render_brand_mark_html(
-    brand_mark: str,
-    accent: str,
-    dark_bg: bool = False,
-    use_brand_logo: bool = False,
-    brand_id: str | None = None,
-    text_font_css: str = "var(--font-numeric)",
-    text_size_px: int = 32,
-) -> str:
-    """
-    Render either the opt-in vector SVG logo or the classic crisp text brand_mark.
-    When `use_brand_logo` is False (default), returns exact classic text markup.
-    """
-    bm_raw = str(brand_mark or "").strip()
-    bm_esc = html_lib.escape(bm_raw, quote=True)
-    if use_brand_logo:
-        hint = brand_id or bm_raw
-        data_uri, entry = get_brand_logo_data_uri(hint, dark_bg=dark_bg)
-        if data_uri and entry:
-            h_px = int(entry.get("logo_height_px", 30))
-            alt = html_lib.escape(entry.get("name", bm_raw or "Brand"), quote=True)
-            img_html = (
-                f'<img src="{data_uri}" alt="{alt}" '
-                f'style="height:{h_px}px;width:auto;max-width:170px;object-fit:contain;display:block;flex-shrink:0;">'
-            )
-            if entry.get("show_text_alongside") and bm_esc:
-                label_col = "#F8FAFC" if dark_bg else accent
-                return (
-                    f'<span style="display:inline-flex;align-items:center;gap:10px;">'
-                    f'{img_html}'
-                    f'<span style="font-size:24px;font-weight:900;letter-spacing:0.08em;color:{label_col};">{bm_esc}</span>'
-                    f'</span>'
-                )
-            return img_html
-    if not bm_esc:
-        return ""
-    return f'<span style="font-family:{text_font_css};font-size:{text_size_px}px;font-weight:900;letter-spacing:0.14em;color:{accent};">{bm_esc}</span>'
 
 
 def list_available_brands() -> list[str]:

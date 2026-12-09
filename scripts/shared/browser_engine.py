@@ -8,7 +8,6 @@ Shared 100% Offline Headless Browser Engine & Font Loader for byd-ppt-maker.
 """
 from __future__ import annotations
 
-import base64
 import json
 import sys
 from functools import lru_cache
@@ -45,7 +44,7 @@ def get_browser_launch_args() -> dict[str, Any]:
     if exe:
         launch_args["executable_path"] = exe
     if not sys.platform.startswith("win"):
-        launch_args["args"] = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
+        launch_args["args"] = ["--no-sandbox", "--disable-dev-shm-usage"]
     return launch_args
 
 

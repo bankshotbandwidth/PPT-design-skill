@@ -8,7 +8,6 @@ PPTD `icon` element renders identically offline in HTML and native PPTX SVG.
 """
 from __future__ import annotations
 
-import base64
 import re
 from typing import Dict
 
@@ -143,11 +142,6 @@ def get_icon_svg(icon_name: str, color: str = "#111827", size: int = 24, stroke_
         f'fill="none" stroke="{color}" stroke-width="{stroke_width}" '
         f'stroke-linecap="round" stroke-linejoin="round">{inner}</svg>'
     )
-
-
-def get_icon_data_uri(icon_name: str, color: str = "#111827", size: int = 24) -> str:
-    svg = get_icon_svg(icon_name, color=color, size=size).encode("utf-8")
-    return "data:image/svg+xml;base64," + base64.b64encode(svg).decode("ascii")
 
 
 def list_icons() -> list[str]:

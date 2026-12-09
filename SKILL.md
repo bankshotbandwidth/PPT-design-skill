@@ -1,5 +1,6 @@
 ---
 name: byd-ppt-maker
+license: Proprietary
 description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。融合 kimi-slides 的 .pptd v2 结构化图纸路线与反圆角卡片杂志级审美纪律，以及海报制作 Skill 的纯内网双闭环工程底座。支持 7 大比亚迪高频办公场景（管理汇报、研发架构、品质8D复盘、商务企划、经营决策、内部培训、品牌发布），内置 154 张离线无字高定视觉库（含 48 款透明底 3D 悬浮主体）、16 套预置主题母版、20 套原生可编辑骨架与矢量信息图宏、13 款压缩内置免费商用字体、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（compile / check / screenshot / export / convert / patch）。
 ---
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
-from ..shared.browser_engine import get_browser_launch_args
+from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args
 from ..shared.icons import get_icon_svg
 from .chart_builder import export_chart_to_slide
 from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
@@ -304,8 +305,20 @@ def _write_rich_text_frame(
                 run._r.get_or_add_rPr().set("baseline", rst["baseline"])
 
 
+def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
+    """Resolve an image path and ensure it stays within deck_root or SKILL_ROOT/assets."""
+    if not src:
+        return None
+    cand = (deck_root / src).resolve()
+    allowed_roots = (deck_root.resolve(), (SKILL_ROOT / "assets").resolve())
+    if not any(cand.is_relative_to(root) for root in allowed_roots):
+        print(f"[byd-ppt-maker] Warning: skipped image outside allowed directories: {src}", file=sys.stderr)
+        return None
+    return cand if cand.is_file() else None
+
+
 def _prepare_image_bytes(
-    src_path: Path,
+    image_file: Path,
     target_w_pt: float,
     target_h_pt: float,
     fit_mode: str = "cover",
@@ -321,12 +334,12 @@ def _prepare_image_bytes(
     tw = max(8, int(round(target_w_pt * scale)))
     th = max(8, int(round(target_h_pt * scale)))
 
-    if src_path.suffix.lower() == ".svg":
+    if image_file.suffix.lower() == ".svg":
         # Rasterize SVG cleanly via pooled headless Edge/Chromium
-        buf = svg_pool.rasterize_file(src_path, tw, th) if svg_pool else _rasterize_svg_file(src_path, tw, th)
+        buf = svg_pool.rasterize_file(image_file, tw, th) if svg_pool else _rasterize_svg_file(image_file, tw, th)
         return buf
 
-    with Image.open(src_path) as im:
+    with Image.open(image_file) as im:
         im = im.convert("RGBA")
         iw, ih = im.size
 
@@ -493,8 +506,8 @@ def export_pptd_to_pptx(
             fill.solid()
             fill.fore_color.rgb = _rgb(bg.get("color", "#FFFFFF"), tc, "#FFFFFF")
         elif bg_type == "image" and bg.get("src"):
-            img_p = (deck_root / str(bg["src"])).resolve()
-            if img_p.exists():
+            img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
+            if img_p is not None:
                 stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode="cover", scale=2)
                 slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
 
@@ -573,8 +586,8 @@ def export_pptd_to_pptx(
 
             elif et == "image":
                 src = str(el.get("src") or "")
-                img_p = (deck_root / src).resolve()
-                if img_p.exists():
+                img_p = _resolve_safe_image_path(deck_root, src)
+                if img_p is not None:
                     fit_mode = (el.get("fit") or {}).get("mode", "cover")
                     stream = _prepare_image_bytes(
                         img_p, bw, bh, fit_mode=fit_mode, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2, svg_pool=svg_pool
