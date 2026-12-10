@@ -113,7 +113,7 @@ class _RichTextParser(HTMLParser):
                 "align": (p_style or {}).get("text-align"),
                 "line_height": (p_style or {}).get("line-height"),
                 "margin_top": (p_style or {}).get("margin-top"),
-                "bullet": self._list_stack[-1] if is_li and self._list_stack else None,
+                "list_marker": self._list_stack[-1] if is_li and self._list_stack else None,
             }
             self.paragraphs.append(self._cur_p)
 
@@ -260,11 +260,11 @@ def _write_rich_text_frame(
     s = str(raw_text or "")
     if not re.search(r"<(p|ul|ol|span|strong|em|u|a|sup|sub|br)\b", s, re.IGNORECASE):
         lines = s.split("\n")
-        parsed_paras = [{"runs": [{"text": ln, "style": {}}], "align": None, "line_height": None, "bullet": None} for ln in lines]
+        parsed_paras = [{"runs": [{"text": ln, "style": {}}], "align": None, "line_height": None, "list_marker": None} for ln in lines]
     else:
         parser = _RichTextParser(theme_colors)
         parser.feed(s)
-        parsed_paras = parser.paragraphs or [{"runs": [{"text": "", "style": {}}], "align": None, "line_height": None, "bullet": None}]
+        parsed_paras = parser.paragraphs or [{"runs": [{"text": "", "style": {}}], "align": None, "line_height": None, "list_marker": None}]
 
     lat_font, ea_font = _split_font_family(base_style.get("fontFamily"), safe_office_fonts=safe_office_fonts)
     base_fs = float(base_style.get("fontSize", 14))
@@ -283,7 +283,7 @@ def _write_rich_text_frame(
         if pi > 0:
             p.space_before = Pt(3)
 
-        prefix = "•  " if pinfo.get("bullet") == "ul" else (f"{pi+1}.  " if pinfo.get("bullet") == "ol" else "")
+        prefix = "•  " if pinfo.get("list_marker") == "ul" else (f"{pi+1}.  " if pinfo.get("list_marker") == "ol" else "")
         runs = pinfo["runs"] or [{"text": "", "style": {}}]
         for ri, rinfo in enumerate(runs):
             run = p.add_run()

@@ -60,6 +60,7 @@ SECURITY_PATTERNS = [
     (r"\bimport\s+base64\b", "import base64"),
     (r"0x5412", "XOR 0x5412"),
     (r"setuid", "setuid"),
+    (r"(?i)bullet", "bullet (SkillHub sensitive word)"),
 ]
 
 
