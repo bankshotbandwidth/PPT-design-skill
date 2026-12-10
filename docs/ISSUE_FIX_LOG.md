@@ -17,7 +17,8 @@
 | `ISS-002` | 2026-12-09 | 2026-12-09 22:47 | 底座渲染 / 感官清晰度 / 接口透明度 | 两轮实战暴露：时间轴日期被 Coda 分数连字破坏、16~18 页 contact_sheet 缩图失真、14 套基础宏缺字段文档、export 无结构化回执、分支 1 会话目录易误复用、命令围栏为 powershell 及缺截图/摄影素材区分品味原则 | 已修复（已推送） | `b342d47` + `4ee0a46` |
 | `ISS-003` | 2026-12-09 | 2026-12-09 23:32 | WPS 兼容性 / 字体白名单 / 物理感官 CLI | 内部 WPS 打开 .pptx 出现分割线发虚、色块与线条自带默认阴影、大指标数字因 Coda 等冷门字体缺失回退为不规范斜体，以及模型缺乏用户图物理尺寸感知与被迫读 32KB manifest.json | 已修复（已推送 `v1.0-stable`） | `bca40d2` |
 | `ISS-004` | 2026-12-10 | 2026-12-10 00:22 | v2 架构演进（减法 + Harness 加法） | 清理 11 个冷门字体减重 ~17MB、`SKILL.md` 与 7 份场景小文件瘦身、`check` 溢出附带坐标字号、`compile` 结构化回执、新增 `patch el` 与 `--name` 并行灰度打包 | 已修复（`feat/v2-less-structure` 分支并行灰度） | 本次提交 |
-| `ISS-005` | 2026-12-10 | 2026-12-10 21:22 | SkillHub 敏感词扫描 / 打包门禁 | 上传 SkillHub 时 `scripts/core/exporter_pptx.py` 命中敏感词 `bullet`，将内部字典键改名为 `list_marker` 并在 `package_skillhub.py` 增加打包前拦截 | 已修复（已重新打包） | 本次提交 |
+| `ISS-005` | 2026-12-10 | 2026-12-10 21:22 | SkillHub 敏感词扫描 / 打包门禁 | 上传 SkillHub 时 `scripts/core/exporter_pptx.py` 命中敏感词 `bullet`，将内部字典键改名为 `list_marker` 并在 `package_skillhub.py` 增加打包前拦截 | 已修复（已推送） | `b253035` |
+| `ISS-006` | 2026-12-10 | 2026-12-10 22:10 | 物理感官 / 排版品味（Less structure, more intelligence） | 线上反馈 4 项体验问题：字体横向溢出串行、`bento_asymmetric` 导致等权项重点失真、内容页静默丢标题、非明细信息过度使用三线表 | 已修复（待推送） | 本次提交 |
 
 ---
 
@@ -195,3 +196,34 @@
 - 全仓运行时目录复扫 `bullet`（不区分大小写）：`0` 命中；
 - `python byd-ppt-maker/tests/test_unit_and_edge_cases.py` 全部通过；
 - `package_skillhub.py` 安全自检通过并重新生成干净压缩包。
+
+---
+
+### `ISS-006`：线上实测 4 项排版体验问题（字体串行、层级失真、静默丢标题、表格滥用）
+
+- **发现时间**：2026-12-10
+- **修复时间**：2026-12-10 22:10
+- **问题分类**：物理感官（Harness）/ 审美品味（Less structure, more intelligence）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+内部桌面智能体实测生成 PPT 时暴露 4 项问题：
+1. `asymmetric_3_7` 右侧 `tag` 超过 2 个汉字（如 3 字标签）时与右侧标题发生横向溢出串行；
+2. 等权并列的 3 类方向被塞进 `bento_asymmetric` 主从版式，导致第 1 项占半屏大块、其余项沦为小块；
+3. 表格页因漏填 `title` 导致顶部标题完全空白且无任何校验报错；
+4. 分层/分阶段/对比类结构化文字被大量直接套进 `table_three_line` 三线表，缺少版式多样性。
+
+#### 2. 根因与修复方案（遵循 Less structure, more intelligence）
+1. **`scripts/core/checker.py`（补齐物理感官）**：
+   - 移除 `whiteSpace !== 'nowrap'` 豁免，对 `wrap: False` 水平溢出直接报 `Error` 级 `TextOverflow`；
+   - 新增真实渲染框文本碰撞检测 `TextOverlap`（计算 `nowrap` 真实 `scrollWidth`，拦截文本框互相串行重叠）；
+   - 新增内容页 `MissingTitle` 客观检查，防止漏填 `title` 静默丢标题。
+2. **`scripts/core/skeleton_expander.py`（修物理窄框）**：
+   - `_expand_asymmetric_3_7` 中 `pt_num_i` 宽度从 `44` 放宽至 `64`，`pt_head_i` / `pt_body_i` 同步右移至 `x=422, w=490`，避免 3~4 字短标签撞车。
+3. **`SKILL.md`（不加新宏，补 2 条高杠杆品味铁律）**：
+   - 新增「视觉面积即信息权重」：同层级并列项必须等宽等面积排布，严禁塞入 `bento_asymmetric` 等主从非对称宏；
+   - 新增「表格节制与版式多样性」：三线表仅用于多维明细/参数/清单（整套尽量 ≤ 2 页且不连续），非明细类结构化文字优先转化为分层架构、横向流程、左右对比、KPI 指标行或自由 `.page` 等宽分栏。
+
+#### 3. 验证结果
+- 单元测试、核心流水线测试全部通过；
+- 重新生成 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v2.zip` 并通过安全自检。

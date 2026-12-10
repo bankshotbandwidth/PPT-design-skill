@@ -846,20 +846,20 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
         els.append({
             "elementId": f"pt_num_{i+1}",
             "elementType": "text",
-            "bounds": [350, y + 6, 44, 28],
+            "bounds": [350, y + 6, 64, 28],
             "content": {"style": "$heading", "fontSize": 18, "color": "$accent", "text": str(p_tag), "align": ["left", "top"], "wrap": False},
         })
         els.append({
             "elementId": f"pt_head_{i+1}",
             "elementType": "text",
-            "bounds": [400, y + 6, 512, 24],
+            "bounds": [422, y + 6, 490, 24],
             "content": {"style": "$heading", "fontSize": 15, "text": p_head, "align": ["left", "top"]},
         })
         if p_body:
             els.append({
                 "elementId": f"pt_body_{i+1}",
                 "elementType": "text",
-                "bounds": [400, y + 32, 512, max(24, row_h - 40)],
+                "bounds": [422, y + 32, 490, max(24, row_h - 40)],
                 "content": {"style": "$body", "fontSize": 12.5, "color": "$muted", "text": p_body, "align": ["left", "top"]},
             })
         if i < n - 1:

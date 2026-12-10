@@ -62,12 +62,12 @@ SLIDE_DOM_INSPECTOR_JS = """
         detail: `Text overflows vertically by ${Math.round(contentH - boxH)}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
       });
     }
-    if (contentW > boxW + 6 && window.getComputedStyle(el).whiteSpace !== 'nowrap') {
+    if (contentW > boxW + 6) {
       issues.push({
-        severity: 'Warning',
+        severity: window.getComputedStyle(el).whiteSpace === 'nowrap' ? 'Error' : 'Warning',
         type: 'TextOverflow',
         elementId: elId,
-        detail: `Text overflows horizontally by ${Math.round(contentW - boxW)}px ${ctxTag}`
+        detail: `Text overflows horizontally by ${Math.round(contentW - boxW)}px (contentW ${Math.round(contentW)}px > bounds.w ${Math.round(boxW)}px) ${ctxTag}`
       });
     }
 
@@ -108,29 +108,44 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  // 4. TextOcclusion (later opaque element covering earlier text)
+  // 4. TextOcclusion (later opaque element covering earlier text) & TextOverlap (text-to-text collision)
   for (let i = 0; i < allEls.length; i++) {
     const a = allEls[i];
     if (a.getAttribute('data-type') !== 'text') continue;
-    if ((a.getAttribute('data-id') || '').startsWith('watermark_')) continue;
-    const ra = a.getBoundingClientRect();
+    const idA = a.getAttribute('data-id') || '';
+    if (idA.startsWith('watermark_')) continue;
+    const ra0 = a.getBoundingClientRect();
+    const innerA = a.querySelector('.text-inner') || a;
+    const effWA = window.getComputedStyle(a).whiteSpace === 'nowrap' ? Math.max(ra0.width, innerA.scrollWidth) : ra0.width;
+    const ra = { left: ra0.left, top: ra0.top, right: ra0.left + effWA, bottom: ra0.bottom, width: effWA, height: ra0.height };
     const areaA = ra.width * ra.height;
     if (areaA <= 0) continue;
     for (let j = i + 1; j < allEls.length; j++) {
       const b = allEls[j];
       const bType = b.getAttribute('data-type');
-      if (bType === 'line') continue;
+      const idB = b.getAttribute('data-id') || '';
+      if (bType === 'line' || idB.startsWith('watermark_')) continue;
       const csB = window.getComputedStyle(b);
       if (bType === 'shape' && (csB.backgroundColor === 'rgba(0, 0, 0, 0)' || csB.backgroundColor === 'transparent')) continue;
-      const rb = b.getBoundingClientRect();
+      const rb0 = b.getBoundingClientRect();
+      const innerB = bType === 'text' ? (b.querySelector('.text-inner') || b) : b;
+      const effWB = (bType === 'text' && csB.whiteSpace === 'nowrap') ? Math.max(rb0.width, innerB.scrollWidth) : rb0.width;
+      const rb = { left: rb0.left, top: rb0.top, right: rb0.left + effWB, bottom: rb0.bottom };
       const ox = Math.max(0, Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left));
       const oy = Math.max(0, Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top));
-      if ((ox * oy) / areaA > 0.25) {
+      if (bType === 'text' && ox > 4 && oy > 4) {
+        issues.push({
+          severity: 'Error',
+          type: 'TextOverlap',
+          elementId: idA,
+          detail: `Text "${idA}" overlaps with text "${idB}" by ${Math.round(ox)}x${Math.round(oy)}px`
+        });
+      } else if (bType !== 'text' && (ox * oy) / areaA > 0.25) {
         issues.push({
           severity: 'Warning',
           type: 'TextOcclusion',
-          elementId: a.getAttribute('data-id') || '',
-          detail: `Text element may be occluded by later element "${b.getAttribute('data-id') || ''}"`
+          elementId: idA,
+          detail: `Text element may be occluded by later element "${idB}"`
         });
       }
     }
@@ -151,6 +166,38 @@ def check_deck_full(
     pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
+
+    # Objective check: content pages should not silently lose their top title
+    for pnum, rel, pdata in loaded_pages:
+        if pdata.get("pageType") != "content":
+            continue
+        has_title = False
+        for el in pdata.get("elements") or []:
+            if el.get("elementType") != "text":
+                continue
+            txt = str((el.get("content") or {}).get("text") or "").strip()
+            if not txt:
+                continue
+            eid = str(el.get("elementId") or "")
+            bounds = el.get("bounds") or [0, 999, 0, 0]
+            fs = float((el.get("content") or {}).get("fontSize") or 0)
+            style_ref = str((el.get("content") or {}).get("style") or "")
+            if (
+                eid in ("action_title", "quote_text")
+                or style_ref in ("$pageTitle", "$title", "$quote")
+                or (float(bounds[1]) < 110 and (fs >= 18 or style_ref in ("$heading", "$bigNum")))
+                or fs >= 26
+            ):
+                has_title = True
+                break
+        if not has_title:
+            issues.append(CheckIssue(
+                severity="Error",
+                issue_type="MissingTitle",
+                file=rel,
+                element_id="action_title",
+                detail="Content page has no top title (missing 'title' in blueprint or top heading text in .page)",
+            ))
 
     if dom_check and pptd is not None and loaded_pages:
         w, h = [int(x) for x in (pptd.get("size") or [960, 540])]
