@@ -15,7 +15,7 @@
 ## 二、 桌面智能体接入配置（开箱即用）
 1. **拷贝 Skill 目录**：将整个 `byd-ppt-maker/` 目录放入桌面智能体 Skill 扫描目录（如 `~/.agents/skills/byd-ppt-maker`），`SKILL.md` 自动以自身所在目录作为 `SKILL_ROOT`。
 2. **内置工具绑定说明**（已在 `SKILL.md` 中直接绑定，无需二次替换）：
-   - **多模态视觉终检**：直接调用内部多模态工具 `multimodal_understanding`；
+   - **多模态视觉终检**：直接调用内部多模态工具 `read_image`；
    - **可选实时文生图**：直接调用内部文生图工具 `text2img-drawer`（日常 95%+ 场景直接命中 152 张离线精选库，0 生图等待）。
 
 ## 三、 安全与合规自检项

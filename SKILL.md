@@ -58,8 +58,8 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --l
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
-1. **极速直出快车道（默认，省 25~40s）**：若全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `multimodal_understanding` 复查九宫格，直接执行 `export` 导出交付**！
-2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**时，才对该单页 `shots/pages/page-N.png` 调用一次 `multimodal_understanding` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
+1. **极速直出快车道（默认，省 25~40s）**：若全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
+2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**时，才对该单页 `shots/pages/page-N.png` 调用一次 `read_image` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
 3. 导出并核对 `skipped_images` 为空，交付 `.pptx` 路径与预览图：
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"

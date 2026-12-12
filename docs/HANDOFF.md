@@ -3,7 +3,7 @@
 > **更新日期**：2026-12-10  
 > **当前工作区路径**：`D:\04_个人\PPT制作skill\byd-ppt-maker`（独立 Git 仓库；根目录另有 `AGENTS.md` 及只读参考仓库 `ppt-master/`、`dsh-workbuddy-ppt/`）  
 > **本机模拟测试安装路径**：`C:\Users\Administrator\.agents\skills\byd-ppt-maker`（已部署 v2 灰度版，仅在本地将工具替换为内置多模态 `read_file` + 即梦生图 MCP `seedream-5-5`，与仓库完全隔离）  
-> **GitHub 仓库（公司内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（工具绑定始终为内部 `multimodal_understanding` + `text2img-drawer`）
+> **GitHub 仓库（公司内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（工具绑定始终为内部 `read_image` + `text2img-drawer`）
 
 ---
 
