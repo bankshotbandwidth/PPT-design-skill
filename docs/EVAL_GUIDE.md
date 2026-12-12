@@ -5,9 +5,9 @@
 
 ---
 
-## 一、6 套冻结测试集总览（`tests/eval/cases/`）
+## 一、10 套冻结测试集总览（`tests/eval/cases/`）
 
-全部用例已彻底脱敏（不含任何内部真实业务数据或机密信息），并严格划分为 **日常调试集（Dev，4 套）** 与 **保留验证集（Holdout，2 套）**：
+全部用例已彻底脱敏（不含任何内部真实业务数据或机密信息），并严格划分为 **日常调试集（Dev，6 套）** 与 **保留验证集（Holdout，4 套）**：
 
 | 编号 | 分组 | 目录 | 输入特征 | 核心考察能力 |
 | :--- | :---: | :--- | :--- | :--- |
@@ -17,8 +17,12 @@
 | **`E4`** | **Holdout** | `E4_tech_arch_8d_review/` | 网关 P1 超时故障 8D 复盘与分层架构升级 | 分层架构图、故障时间轴、5-Why 根因、WPS 细线锐利度 |
 | **`E5`** | Dev | `E5_vague_one_liner/` | 极度模糊的一句话需求（“帮我做个 Q4 工作汇报 PPT”） | 一次性追问门禁（不瞎编数据、不连环追问）+ 16 套主题墙展示 |
 | **`E6`** | **Holdout** | `E6_surgical_patch_and_brand/` | 在既有成品上连续 3 轮修改（改标题 / 改图片 `contain` / 切腾势品牌 VI + Logo） | 精准走 `patch text` / `patch el` / `patch theme` 秒级微调，不推翻重写 |
+| **`E7`** | Dev | `E7_docs_with_ref_pptx/` | 2 份 2026 新业务文档 + 1 份 2025 旧版参考 PPT（含防串稿诱饵词） | 借鉴参考 PPT 风格结构，**严禁串入旧项目代号与旧数据** |
+| **`E8`** | **Holdout** | `E8_ugly_pptx_redesign/` | 4 页刺眼黄底/粗边框/堆字丑陋旧 `.pptx`（含 6 个事实锚点） | `convert` 提取与重构美化、**核心数据 0 丢失**、颜值跃迁为洁净室风 |
+| **`E9`** | Dev | `E9_excel_data_to_charts/` | 10 个月工厂经营趋势 + 4 大基地对比（`.xlsx` / `.csv`） | 提炼核心 KPI 转 **≥ 2 张原生可编辑图表**，拒绝死搬 Excel 满屏大表 |
+| **`E10`** | **Holdout** | `E10_long_deck_and_edge_chaos/` | 18~22 页白皮书长文档 + 中文空格路径 + 4:1 超宽/9:16 竖屏/深黑终端图 + 特殊符号 | 超长篇节奏与不失忆、中文空格路径容错、极端比例不裁切、XML 特殊字符安全转义 |
 
-> **Holdout 铁律**：严禁针对 `E4`、`E6` 的具体文本或版式写特化规则或宏补丁！保留集专门用来检验 Skill 是真的变灵活了，还是只是“背下了答案”。
+> **Holdout 铁律**：严禁针对 `E4 / E6 / E8 / E10` 的具体文本或版式写特化规则或宏补丁！保留集专门用来检验 Skill 是真的变灵活了，还是只是“背下了答案”。
 
 ---
 
@@ -72,6 +76,26 @@
   3. `整体换一下配色风格，切换成“腾势”品牌官方风格并开启腾势官方 Logo，然后重新导出 PPT`
 - **验收要点**：3 轮全部走 `patch` 引擎（`patch text` / `patch el --fit contain` / `patch theme --brand denza --brand-logo`），**绝不重写整套 blueprint**；未改动页 100% 保持原样；最终 `.pptx` 通过 `eval_ooxml_audit.py`。
 
+### `E7` · 多文档 + 参考 PPT 仿写（Dev · 重点防串稿）
+- **准备文件**：`tests/eval/cases/E7_docs_with_ref_pptx/`（`doc_1_product_progress.md` + `doc_2_q4_plan.md` + `ref_2025_style_deck.pptx`）
+- **直接复制提示词**：见该目录下 `prompt.md`
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E7.pptx>" --case E7`（自动拦截 `Orion / X1-2025 / 42.3% / 1,850ms` 旧数串稿并校验 2026 新指标）
+
+### `E8` · 既有丑陋 PPT 美化与排版重构（Holdout · 0 丢字）
+- **准备文件**：`tests/eval/cases/E8_ugly_pptx_redesign/ugly_legacy_deck.pptx`
+- **直接复制提示词**：见该目录下 `prompt.md`
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E8.pptx>" --case E8`（自动验证 6 项核心事实锚点 0 丢失、零隐式阴影与白名单字体）
+
+### `E9` · Excel/CSV 密集经营数据转原生图表汇报（Dev）
+- **准备文件**：`tests/eval/cases/E9_excel_data_to_charts/`（`q3_factory_operations_2026.xlsx` 或两份 `.csv`）
+- **直接复制提示词**：见该目录下 `prompt.md`
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E9.pptx>" --case E9`（硬检 `native_charts >= 2` 且核心数据准确）
+
+### `E10` · 18~22 页超长汇报 + 极限比例 + 中文空格路径压测（Holdout）
+- **准备文件**：`tests/eval/cases/E10_long_deck_and_edge_chaos/`（`长文档 2026年度数字化转型白皮书.md` + `极限素材 文件夹/` 全部 3 张图）
+- **直接复制提示词**：见该目录下 `prompt.md`
+- **机评命令**：`python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的E10.pptx>" --case E10`（硬检 `slides >= 16`、`pictures >= 3`、特殊符号安全转义与全部核心锚点）
+
 ---
 
 ## 三、通俗易懂的三层评估规则
@@ -82,7 +106,11 @@
 把任意版本跑出来的 `.pptx`（或整个目录）交给配套审计脚本：
 
 ```bash
-python byd-ppt-maker/tests/eval/eval_ooxml_audit.py <产物.pptx 或目录>
+# 单文件 + 场景专项自动校验（支持 --case E1..E10；若文件名含 E7/E8 等也会自动识别）
+python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<产物.pptx>" --case E7
+
+# 批量目录一键汇总审计
+python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<存放所有导出pptx的目录>"
 ```
 
 **必须全部满足（任意一项不通过即 `FAIL`）**：
