@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """
 Render 16 REAL finished sample slides (one per master theme in assets/themes/themes.json)
-using the actual byd-ppt-maker engine (curated covers, transparent 3D cutouts, Bento,
-spotlight & dual-axis charts, arch crops, and Opt-In official brand logos), then stitch
-them into a crisp 4x4 visual gallery at assets/themes/themes_picker.png.
+using the actual byd-ppt-maker engine (zero-yellow optical cleanroom covers, transparent 3D
+cutouts, Bento, spotlight & dual-axis charts, arch crops, and Opt-In official brand logos),
+then stitch them into a crisp 4x4 visual gallery at assets/themes/themes_picker.png.
 """
 from __future__ import annotations
 
@@ -47,16 +47,16 @@ def _rgb(h: str) -> tuple[int, int, int]:
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
-# Curated showcase slide spec for each of the 16 master themes
+# Curated showcase slide spec for each of the 16 zero-yellow master themes
 THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
-    "editorial_ink_green": {
+    "cleanroom_optical_silver": {
         "slide": {
             "macro": "cover_split_image",
-            "image": "covers_16x9/cov_01_mgmt_01.jpg",
-            "kicker": "ANNUAL BOARD REPORT",
-            "title": "集团年度经营复盘与增长战略",
-            "subtitle": "暖宣纸白 × 深墨绿 × 哑光黄铜 · 董事会与经营汇报典范",
-            "org": "经营管理委员会",
+            "image": "covers_16x9/cov_02_tech_02.jpg",
+            "kicker": "EXECUTIVE & TECH FLAGSHIP",
+            "title": "新一代数据中台与智算底座规划",
+            "subtitle": "洁净室光学银灰 × 晶圆深海蓝 × 折射冰蓝 · 零黄气旗舰头牌默认风",
+            "org": "技术与经营决策委员会",
             "date": "2026.12",
         }
     },
@@ -65,7 +65,6 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             "macro": "bento_asymmetric",
             "section": "架构评审",
             "title": "新一代智算平台核心架构全面升级",
-            "title_highlight": "核心架构全面升级",
             "tags": ["瑞士网格", "研发评审"],
             "hero": {
                 "tag": "端到端时延",
@@ -92,7 +91,6 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             "macro": "image_left_points",
             "section": "品质 8D 复盘",
             "title": "产线异常根因定位与防呆闭环机制",
-            "title_highlight": "防呆闭环机制",
             "image": "cutouts_png/cut_41_quality_beacon.png",
             "image_shape": "cutout",
             "floating_badge": {"value": "99.94%", "label": "一次合格率 FPY"},
@@ -103,14 +101,28 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             ],
         }
     },
+    "editorial_ink_green": {
+        "slide": {
+            "macro": "kpi_editorial_row",
+            "section": "年度经营管理",
+            "title": "核心经营指标全面超额达成年度目标",
+            "pill_deltas": True,
+            "metrics": [
+                {"label": "综合毛利率提升", "value": "22.6%", "delta": "+2.4pp ↗", "note": "规模效应与供应链垂直降本兑现"},
+                {"label": "研发投入转化率", "value": "94.2%", "delta": "创历史新高", "note": "核心技术平台按期量产上车"},
+                {"label": "经营性现金流净额", "value": "+38%", "delta": "稳健充沛", "note": "库存周转天数缩短 6.5 天"},
+            ],
+            "takeaway": "清透冰瓷白搭配深墨松绿与冷翡翠青，告别泛黄旧纸感，呈现清爽权威的董事会汇报质感。",
+        }
+    },
     "klein_swiss_editorial": {
         "slide": {
             "macro": "cover_split_image",
-            "image": "covers_16x9/cov_04_biz_01.jpg",
+            "image": "covers_16x9/cov_04_biz_02.jpg",
             "kicker": "STRATEGIC PROPOSAL",
-            "title": "新一代智慧出行商业合作企划",
-            "subtitle": "克莱因蓝 × 现代主义瑞士网格 · 高张力立项与大客户提案",
-            "org": "战略合作专项组",
+            "title": "全球化智慧出行生态战略合作企划",
+            "subtitle": "极净冷白 × 纯正克莱因蓝 × 深空墨黑 · 高张力商业立项提案",
+            "org": "全球战略合作部",
             "date": "2026.12",
         }
     },
@@ -134,23 +146,8 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
                 ],
             },
             "insights": [
-                {"heading": "结构持续优化", "body": "高毛利主力车型占比突破 42%，单车净利稳步提升。"},
+                {"heading": "结构持续优化", "body": "高毛利主力产线占比突破 42%，盈利能力稳步提升。"},
                 {"heading": "海外增速领跑", "body": "海外本地化交付提速，成为第二增长曲线。"},
-            ],
-        }
-    },
-    "warm_paper_pine": {
-        "slide": {
-            "macro": "image_left_points",
-            "section": "内部赋能培训",
-            "title": "AI 辅助研发高效工作流实战课程",
-            "image": "cutouts_png/cut_16_study_desk.png",
-            "image_shape": "cutout",
-            "floating_badge": {"value": "4.9 / 5.0", "label": "学员综合满意度"},
-            "points": [
-                {"heading": "模块一：需求结构化拆解", "body": "用提示词模板将模糊业务需求 3 分钟转为可执行规格书。"},
-                {"heading": "模块二：代码与测试协同", "body": "结合自动化单测门禁，平均编码交付效率提升 2.3 倍。"},
-                {"heading": "模块三：安全合规红线", "body": "纯内网工具链规范与核心代码脱敏审查最佳实践。"},
             ],
         }
     },
@@ -159,10 +156,10 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             "macro": "cover_split_image",
             "dark": True,
             "image": "covers_16x9/cov_07_brand_01.jpg",
-            "kicker": "FLAGSHIP TECH LAUNCH",
-            "title": "重构旗舰电动驾控边界",
-            "subtitle": "曜石黑 × 先锋红 × 象牙白 · 重磅技术与车型发布会专属暗调",
-            "org": "产品技术发布会",
+            "kicker": "SMARTISAN OBSIDIAN · THIN RED LINE",
+            "title": "重构旗舰电动驾控与算力边界",
+            "subtitle": "深邃曜石黑 × 冷银灰阶 × 5% 先锋细红线 · 旗舰发布会美学",
+            "org": "年度技术发布会",
             "date": "2026.12",
         }
     },
@@ -170,10 +167,10 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
         "slide": {
             "macro": "cover_split_image",
             "dark": True,
-            "image": "covers_16x9/cov_07_brand_03.jpg",
-            "kicker": "AI FRONTIER KEYNOTE",
-            "title": "端到端世界模型智驾跃迁",
-            "subtitle": "深墨黑 × 荧光青绿 · AI 大模型与智驾前沿路演风",
+            "image": "covers_16x9/cov_07_brand_02.jpg",
+            "kicker": "AI & AUTONOMOUS DRIVING KEYNOTE",
+            "title": "端到端世界模型智驾架构跃迁",
+            "subtitle": "深空钛黑 × 光学电光冰蓝 × 冷银数据字 · 前沿 AI 大模型路演风",
             "org": "智能驾驶技术峰会",
             "date": "2026.12",
         }
@@ -204,7 +201,7 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
                 {"label": "头部集中度 CR3", "value": "58.1%", "delta": "+4.2pp ↗", "note": "规模效应与垂直整合壁垒凸显"},
                 {"label": "海外出口增速", "value": "+64%", "delta": "创新高", "note": "欧洲与东南亚本地化提速"},
             ],
-            "takeaway": "极简黑白报刊排印结合朱红单点高亮，让高密度金融与战略研报阅读零负担。",
+            "takeaway": "经典 Apple #F5F5F7 银雾底配深空墨黑与单点朱红，高密度战略研报阅读零负担。",
         }
     },
     "byd_official_light": {
@@ -212,10 +209,10 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
         "use_brand_logo": True,
         "slide": {
             "macro": "cover_editorial",
-            "image": "covers_16x9/cov_01_mgmt_03.jpg",
+            "image": "covers_16x9/cov_02_tech_01.jpg",
             "kicker": "BYD OFFICIAL VI · OPT-IN",
             "title": "集团季度经营分析与重点工作部署",
-            "subtitle": "纯净暖灰白 × 比亚迪先锋红 · 正式对外/对内官方 VI 标准版",
+            "subtitle": "纯净冰川灰白 × 比亚迪先锋红 × 深钢灰 · 官方标准浅色 VI",
             "status_line": "核心指标全面达成 · 持续领跑全球新能源市场",
             "date": "2026.12",
         },
@@ -228,7 +225,7 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             "image": "covers_16x9/cov_07_brand_04.jpg",
             "kicker": "DENZA EXECUTIVE VI · OPT-IN",
             "title": "新豪华智能座舱体验升级方案",
-            "subtitle": "温润云白 × 腾势深海靛蓝 × 香槟金 · 高端豪华商务调性",
+            "subtitle": "清透冷云白 × 腾势深海靛蓝 × 冷钛银蓝 · 豪华行政调性",
             "status_line": "旗舰级舒享体验 · 智慧安全全面进阶",
             "date": "2026.12",
         },
@@ -238,15 +235,14 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
             "macro": "bento_asymmetric",
             "section": "现代科技活力",
             "title": "四大核心能力驱动研效全面跃迁",
-            "title_highlight": "研效全面跃迁",
-            "tags": ["Apple Bento", "活力首选"],
+            "tags": ["Apple Bento", "电光科技蓝"],
             "hero": {
                 "tag": "AI 引擎",
                 "icon": "fas:bolt",
                 "value": "3.8×",
                 "delta": "+64% ↗",
                 "title": "端到端智能协同底座",
-                "body": "极净亮白底搭配晴空电光蓝与珊瑚橘，兼具现代大厂质感与鲜明活力。",
+                "body": "极净晴空亮白底搭配苹果电光钴蓝与冰川青，清透锐利、现代感十足。",
                 "tone": "primary",
             },
             "top_right": {
@@ -264,15 +260,15 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
     "fresh_mint_amber": {
         "slide": {
             "macro": "image_left_points",
-            "section": "轻盈协作与ESG",
-            "title": "绿色智慧园区与轻盈团队共创体验",
-            "title_highlight": "轻盈团队共创",
-            "image": "insets_4x3/ins_28.jpg",
-            "image_shape": "arch",
-            "floating_badge": {"value": "100%", "label": "绿电微网覆盖"},
+            "section": "培训赋能与ESG",
+            "title": "AI 辅助研发高效工作流实战课程",
+            "image": "cutouts_png/cut_35_multi_device.png",
+            "image_shape": "cutout",
+            "floating_badge": {"value": "4.9 / 5.0", "label": "学员综合满意度"},
             "points": [
-                {"heading": "薄荷青 × 阳光琥珀", "body": "Notion 式轻盈清透视觉，非常适合内部培训、ESG 汇报与团队共创。"},
-                {"heading": "杂志级拱门异形画框", "body": "打破呆板方框图片，搭配右下角悬浮数据小卡更有呼吸感。"},
+                {"heading": "模块一：需求结构化拆解", "body": "用提示词框架将复杂业务需求 3 分钟转为可执行规格书。"},
+                {"heading": "模块二：代码与单测协同", "body": "结合自动化质量门禁，平均编码交付效率提升 2.3 倍。"},
+                {"heading": "模块三：安全合规红线", "body": "纯内网离线工具链规范与核心资产脱敏审查实践。"},
             ],
         }
     },
@@ -281,10 +277,9 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
         "use_brand_logo": True,
         "slide": {
             "macro": "chart_left_insights",
-            "section": "活力战报 · OPT-IN",
+            "section": "业绩战报 · OPT-IN",
             "title": "Q4 终端交付量实现跨越式增长突破",
-            "title_highlight": "跨越式增长突破",
-            "tags": ["活力亮白红", "聚焦图表"],
+            "tags": ["纯白先锋红", "聚焦图表"],
             "callout_number": "+38.2%",
             "callout_label": "Q4 单季环比增速拐点",
             "chart": {
@@ -298,7 +293,7 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
                 "series": [{"type": "bar", "name": "销量", "encode": {"x": "季度", "y": "销量"}}],
             },
             "insights": [
-                {"heading": "彻底化解红 Logo 沉闷感", "body": "纯亮白底 + 活力玫红 + 晴空青点缀，年轻化路演与战报极佳选择。"},
+                {"heading": "纯晶白 × 先锋红 × 钛钢灰", "body": "摒弃红蓝撞色杂乱感，以纯白与高级钢灰衬托单点先锋红。"},
                 {"heading": "单柱聚光灯高亮", "body": "非重点季度自动退灰，视线一眼锁定 Q4 增长拐点。"},
             ],
         },
@@ -306,11 +301,11 @@ THEME_SHOWCASE_SPECS: dict[str, dict[str, Any]] = {
     "sunrise_peach_indigo": {
         "slide": {
             "macro": "cover_split_image",
-            "image": "covers_16x9/cov_illus_04.jpg",
-            "kicker": "FRESH EDITORIAL ILLUSTRATION",
-            "title": "奔赴零碳未来 · 年度文化盛典",
-            "subtitle": "晨曦奶白 × 深靛蓝 × 活力蜜桃橘 · 清新插画封面最佳拍档",
-            "org": "品牌与文化专项组",
+            "image": "covers_16x9/cov_illus_08.jpg",
+            "kicker": "INNOVATION & ENABLEMENT",
+            "title": "跨部门技术共创与数字化赋能季",
+            "subtitle": "极净冷银白 × 星云深靛蓝 × 晴空科技蓝 · 清朗现代分享风",
+            "org": "数字化赋能专项组",
             "date": "2026.12",
         }
     },
@@ -332,7 +327,7 @@ def build_real_themes_picker() -> Path:
             if exe:
                 launch_args["executable_path"] = exe
             browser = pw.chromium.launch(**launch_args)
-            ctx = browser.new_context(viewport={"width": 960, "height": 540}, device_scale_factor=1)
+            ctx = browser.new_context(viewport={"width": 960, "height": 540}, device_scale_factor=2)
             page = ctx.new_page()
             page.route("**/*", make_intranet_route_blocker(blocked))
 
@@ -374,7 +369,7 @@ def build_real_themes_picker() -> Path:
 
             browser.close()
 
-        # Stitch 4x4 high-res real template gallery
+        # Stitch 4x4 high-res real template gallery on crisp optical cool-silver backdrop
         cols = 4
         rows = math.ceil(len(rendered_thumbs) / cols)
         tw, th = 560, 315  # crisp 16:9 thumbnail
@@ -384,7 +379,7 @@ def build_real_themes_picker() -> Path:
 
         W = cols * tw + (cols + 1) * pad
         H = top_banner + rows * (th + hdr_h) + (rows + 1) * pad
-        canvas = Image.new("RGB", (W, H), (241, 244, 249))
+        canvas = Image.new("RGB", (W, H), (238, 242, 248))
         dr = ImageDraw.Draw(canvas)
 
         f_banner = _load_font(28, bold=True)
@@ -394,13 +389,13 @@ def build_real_themes_picker() -> Path:
 
         dr.text(
             (pad, 18),
-            f"BYD PPT Maker · {len(rendered_thumbs)} 套真实成品主题模板速览墙（回复编号 1~{len(rendered_thumbs)} 一键选用）",
+            f"BYD PPT Maker · {len(rendered_thumbs)} 套零黄气高管级主题模板速览墙（回复编号 1~{len(rendered_thumbs)} 一键选用）",
             fill=(15, 23, 42),
             font=f_banner,
         )
         dr.text(
             (pad, 52),
-            "1~6 稳重商务与研发  |  7~8 暗黑重磅发布  |  9~10 工业与报刊研报  |  11~12 品牌官方 VI（Opt-In）  |  13~16 高明度现代活力风（含插画/Bento/聚焦图）",
+            "01 洁净室光学银灰（默认头牌）  |  02~06 研发架构与经营投决  |  07~08 锤子曜石黑与深空钛黑  |  09~10 能源与苹果银白研报  |  11~12 品牌 VI  |  13~16 现代科技与培训",
             fill=(71, 85, 105),
             font=f_sub,
         )
@@ -411,26 +406,21 @@ def build_real_themes_picker() -> Path:
             y = top_banner + pad + r * (th + hdr_h + pad)
             col = cfg["colors"]
 
-            # Clean card header bar above the slide thumbnail
             dr.rounded_rectangle([x, y, x + tw, y + hdr_h + th], radius=10, fill=(255, 255, 255), outline=(203, 213, 225), width=2)
-            # Number pill
             pill_bg = _rgb(col["primary"])
             dr.rounded_rectangle([x + 8, y + 6, x + 52, y + 32], radius=6, fill=pill_bg)
-            # Ensure legible text on bright lime primary (#08)
-            num_txt_col = (15, 23, 42) if tid == "midnight_lime_tech" else (255, 255, 255)
+            luma = 0.299 * pill_bg[0] + 0.587 * pill_bg[1] + 0.114 * pill_bg[2]
+            num_txt_col = (15, 23, 42) if luma > 165 else (255, 255, 255)
             dr.text((x + 17, y + 8), f"#{idx:02d}", fill=num_txt_col, font=f_badge)
 
-            # Theme display name
             short_name = cfg["name"].replace("（Opt-In）", "").strip()
             dr.text((x + 60, y + 8), short_name, fill=(15, 23, 42), font=f_name)
 
-            # 4 tiny color swatches on right side of header
             for si, sk in enumerate(["bg", "primary", "accent", "text"]):
                 sx = x + tw - 16 - (4 - si) * 20
                 sy = y + 11
                 dr.ellipse([sx, sy, sx + 14, sy + 14], fill=_rgb(col[sk]), outline=(180, 188, 200), width=1)
 
-            # Paste crisp 16:9 rendered slide preview
             with Image.open(png_p) as sim:
                 sim_r = sim.convert("RGB").resize((tw - 4, th - 2), Image.Resampling.LANCZOS)
                 canvas.paste(sim_r, (x + 2, y + hdr_h))

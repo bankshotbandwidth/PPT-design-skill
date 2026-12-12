@@ -28,15 +28,24 @@ def load_themes() -> dict[str, Any]:
     return json.loads(THEMES_PATH.read_text(encoding="utf-8")).get("themes", {})
 
 
+LEGACY_THEME_ALIASES: dict[str, str] = {
+    "warm_paper_pine": "fresh_mint_amber",
+    "apple_cleanroom_silver": "cleanroom_optical_silver",
+    "smartisan_obsidian_red": "obsidian_pioneer_red",
+}
+
+
 def resolve_theme_id(theme_ref: Any) -> str:
-    """Resolve exact theme ID OR 1-based picker number (e.g. '13', '#13', 13) to canonical theme_id."""
+    """Resolve exact theme ID, legacy alias, OR 1-based picker number (e.g. '1', '#13', 13) to canonical theme_id."""
     themes = load_themes()
     if not themes:
-        return "editorial_ink_green"
+        return "cleanroom_optical_silver"
     keys = list(themes.keys())
     raw = str(theme_ref or "").strip()
     if raw in themes:
         return raw
+    if raw in LEGACY_THEME_ALIASES and LEGACY_THEME_ALIASES[raw] in themes:
+        return LEGACY_THEME_ALIASES[raw]
     cleaned = raw.lstrip("#")
     if cleaned.isdigit():
         idx = int(cleaned)
@@ -65,14 +74,14 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     return {
         "colors": dict(c),
         "textStyles": {
-            "coverTitle": {"fontSize": 42, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.15},
+            "coverTitle": {"fontSize": 44, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.15},
             "coverSub": {"fontSize": 16, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.45},
-            "pageTitle": {"fontSize": 22, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.25},
+            "pageTitle": {"fontSize": 24, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.25},
             "kicker": {"fontSize": 10, "bold": True, "color": "$primary", "fontFamily": body_font, "letterSpacing": 1.5},
             "heading": {"fontSize": 15, "bold": True, "color": "$text", "fontFamily": body_font, "lineHeight": 1.3},
             "body": {"fontSize": 13, "color": "$text", "fontFamily": body_font, "lineHeight": 1.5},
-            "muted": {"fontSize": 11, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.4},
-            "bigNum": {"fontSize": 48, "bold": True, "color": "$primary", "fontFamily": num_font, "lineHeight": 1.0},
+            "muted": {"fontSize": 11.5, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.4},
+            "bigNum": {"fontSize": 54, "bold": True, "color": "$primary", "fontFamily": num_font, "lineHeight": 1.0},
             "caption": {"fontSize": 9, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.3},
         },
         "tableStyles": {
@@ -307,8 +316,8 @@ def _header_and_footer(
                 title,
                 spec["title_highlight"],
                 text_x=48.0,
-                text_y=48.0,
-                font_size=22.0,
+                text_y=47.0,
+                font_size=24.0,
                 max_w=864.0,
                 color=str(spec.get("highlight_color") or "#FDE04788"),
                 bar_h=8.5,
@@ -318,7 +327,7 @@ def _header_and_footer(
         els.append({
             "elementId": "action_title",
             "elementType": "text",
-            "bounds": [48, 48, 864, 34 if not subtitle else 32],
+            "bounds": [48, 47, 864, 36 if not subtitle else 34],
             "content": {
                 "style": "$pageTitle",
                 "color": text_col,
@@ -331,7 +340,7 @@ def _header_and_footer(
         els.append({
             "elementId": "page_subtitle",
             "elementType": "text",
-            "bounds": [48, 82, 864, 20],
+            "bounds": [48, 83, 864, 20],
             "content": {
                 "style": "$muted",
                 "fontSize": 12,
@@ -342,7 +351,7 @@ def _header_and_footer(
         })
 
     # Crisp header divider rule
-    rule_y = 106 if subtitle else 90
+    rule_y = 107 if subtitle else 91
     els.append({
         "elementId": "header_rule",
         "elementType": "line",
@@ -543,8 +552,8 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
         bg = {"type": "image", "src": img, "fit": {"mode": "cover"}}
         # Subtle left scrim derived from exact theme bg/darkBg for seamless WCAG contrast
         t_cols = deck_meta.get("theme_colors") or {}
-        base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0F1218" if dark else "#F7F5EF")
-        base_hex6 = base_hex[:7] if isinstance(base_hex, str) and base_hex.startswith("#") and len(base_hex) >= 7 else ("#0F1218" if dark else "#F7F5EF")
+        base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0B0D12" if dark else "#F2F5FA")
+        base_hex6 = base_hex[:7] if isinstance(base_hex, str) and base_hex.startswith("#") and len(base_hex) >= 7 else ("#0B0D12" if dark else "#F2F5FA")
         scrim_c = f"{base_hex6}D9" if dark else f"{base_hex6}E2"
         scrim_end = f"{base_hex6}00"
         els.append({
@@ -799,7 +808,7 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
             "elementId": "left_metric",
             "elementType": "text",
             "bounds": [48, top_y, 250, 62],
-            "content": {"style": "$bigNum", "fontSize": 46, "text": str(spec["left_metric"]), "align": ["left", "top"], "wrap": False},
+            "content": {"style": "$bigNum", "fontSize": 50, "text": str(spec["left_metric"]), "align": ["left", "top"], "wrap": False},
         })
     thesis_y = top_y + 72 if spec.get("left_metric") else top_y + 6
     els.append({
@@ -918,7 +927,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
             "bounds": [inner_x, top_y + 44, inner_w, 60],
             "content": {
                 "style": "$bigNum",
-                "fontSize": 42 if n <= 3 else 36,
+                "fontSize": 44 if n <= 3 else 36,
                 "color": "$primary",
                 "text": str(m.get("value", "")),
                 "align": ["left", "middle"],
@@ -1655,7 +1664,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
             "bounds": [hx + 24.0, cur_y, hw - 48.0, 58.0],
             "content": {
                 "style": "$bigNum",
-                "fontSize": 48,
+                "fontSize": 52,
                 "color": h_accent,
                 "text": str(hero["value"]),
                 "align": ["left", "middle"],
@@ -2619,7 +2628,7 @@ def compile_blueprint_to_pptd(
     pages_dir.mkdir(parents=True, exist_ok=True)
     media_dir.mkdir(parents=True, exist_ok=True)
 
-    theme_id = resolve_theme_id(bp.get("theme_id") or "editorial_ink_green")
+    theme_id = resolve_theme_id(bp.get("theme_id") or "cleanroom_optical_silver")
     theme_block = build_pptd_theme_block(theme_id)
     if isinstance(bp.get("theme_override"), dict):
         for k, v in bp["theme_override"].items():

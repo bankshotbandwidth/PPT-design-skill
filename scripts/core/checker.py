@@ -2,26 +2,82 @@
 # -*- coding: utf-8 -*-
 """
 Dual-Layer Quality Gate Checker for byd-ppt-maker (byd_ppt.py check).
-- Layer 1: Pure Python static schema, theme, bounds, chart integrity & anti-card checks (<50ms)
-- Layer 2: Real-font DOM measurement via headless local Edge at [960, 540]:
-           BrokenImage, TextOverflow (exact px), TextOcclusion, ChineseOrphanWrap
+- Layer 1: Pure Python static schema, theme, bounds, chart integrity, anti-card,
+           MissingTitle, PageUnderfilled, BalanceWarning & raw image-text contrast (<60ms)
+- Layer 2: Real-font DOM measurement via headless local Edge/Chromium at [960, 540]:
+           SrcNotFound, TextOverflow (exact px), TextOverlap (H+V overflow-aware),
+           TextOcclusion, ChineseOrphanWrap, LowContrast (WCAG composited background)
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 from ..shared.browser_engine import get_browser_launch_args, make_intranet_route_blocker
 from .renderer_html import build_page_html
-from .schema import CheckIssue, find_pptd_entry, validate_deck_static
+from .schema import (
+    CheckIssue,
+    contrast_ratio,
+    find_pptd_entry,
+    parse_hex_rgba,
+    resolve_color,
+    validate_deck_static,
+)
+
+CHROME_ELEMENT_IDS = {
+    "motif_bar",
+    "kicker",
+    "action_title",
+    "page_subtitle",
+    "title_highlighter",
+    "header_rule",
+    "footer_rule",
+    "footer_left",
+    "footer_source",
+    "footer_page",
+    "brand_logo",
+    "watermark_bleed",
+}
 
 SLIDE_DOM_INSPECTOR_JS = """
 () => {
   const issues = [];
   const canvas = document.querySelector('.slide-canvas');
   if (!canvas) return issues;
+
+  function parseRgba(str) {
+    if (!str) return [0, 0, 0, 0];
+    const m = str.match(/rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);
+    if (!m) return [0, 0, 0, 0];
+    return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), m[4] !== undefined ? parseFloat(m[4]) : 1.0];
+  }
+
+  function blendOver(fg, bg) {
+    const a = Math.max(0, Math.min(1, fg[3]));
+    return [
+      fg[0] * a + bg[0] * (1 - a),
+      fg[1] * a + bg[1] * (1 - a),
+      fg[2] * a + bg[2] * (1 - a),
+      1.0
+    ];
+  }
+
+  function relLum(rgb) {
+    const lin = (c) => {
+      const x = Math.max(0, Math.min(255, c)) / 255.0;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+  }
+
+  function wcagRatio(rgb1, rgb2) {
+    const l1 = relLum(rgb1);
+    const l2 = relLum(rgb2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
 
   // 1. Broken images
   document.querySelectorAll('img').forEach((img) => {
@@ -36,7 +92,12 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  // 2. Real-font TextOverflow & TextUnderFill
+  const canvasCs = window.getComputedStyle(canvas);
+  const canvasHasBgImg = canvasCs.backgroundImage && canvasCs.backgroundImage !== 'none';
+  const canvasRgbaRaw = parseRgba(canvasCs.backgroundColor);
+  const baseCanvasRgb = canvasRgbaRaw[3] > 0.02 ? [canvasRgbaRaw[0], canvasRgbaRaw[1], canvasRgbaRaw[2], 1.0] : [255, 255, 255, 1.0];
+
+  // 2. Real-font TextOverflow, ChineseOrphanWrap & Composited LowContrast
   const textEls = Array.from(document.querySelectorAll('.ppt-text'));
   const allEls = Array.from(document.querySelectorAll('.ppt-el'));
 
@@ -45,26 +106,29 @@ SLIDE_DOM_INSPECTOR_JS = """
     if (elId.startsWith('watermark_')) return;
     const inner = el.querySelector('.ppt-text-inner');
     if (!inner) return;
+    const rawTxt = (inner.textContent || '').trim();
+    const cs = window.getComputedStyle(el);
     const boxH = el.clientHeight;
     const boxW = el.clientWidth;
     const boxX = Math.round(el.offsetLeft);
     const boxY = Math.round(el.offsetTop);
-    const fsVal = Math.round(parseFloat(window.getComputedStyle(el).fontSize || '14') * 10) / 10;
+    const fsVal = Math.round(parseFloat(cs.fontSize || '14') * 10) / 10;
     const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}]`;
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
 
     if (contentH > boxH + 4) {
+      const overPx = Math.round(contentH - boxH);
       issues.push({
-        severity: 'Warning',
+        severity: overPx > Math.max(14, boxH * 0.35) ? 'Error' : 'Warning',
         type: 'TextOverflow',
         elementId: elId,
-        detail: `Text overflows vertically by ${Math.round(contentH - boxH)}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
+        detail: `Text overflows vertically by ${overPx}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
       });
     }
     if (contentW > boxW + 6) {
       issues.push({
-        severity: window.getComputedStyle(el).whiteSpace === 'nowrap' ? 'Error' : 'Warning',
+        severity: cs.whiteSpace === 'nowrap' ? 'Error' : 'Warning',
         type: 'TextOverflow',
         elementId: elId,
         detail: `Text overflows horizontally by ${Math.round(contentW - boxW)}px (contentW ${Math.round(contentW)}px > bounds.w ${Math.round(boxW)}px) ${ctxTag}`
@@ -72,7 +136,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
 
     // 3. Chinese single-character orphan wrap on prominent titles (fontSize >= 18px)
-    const fs = parseFloat(window.getComputedStyle(el).fontSize || '14');
+    const fs = parseFloat(cs.fontSize || '14');
     if (fs >= 18) {
       const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT, null);
       let node;
@@ -100,26 +164,110 @@ SLIDE_DOM_INSPECTOR_JS = """
               severity: 'Warning',
               type: 'ChineseOrphanWrap',
               elementId: elId,
-              detail: `Title wrapped with single orphan char "${lines[lines.length - 1].chars}" on last line ${ctxTag}`
+              detail: `Title wrapped with single orphan char "${lines.length >= 2 ? lines[lines.length - 1].chars : ''}" on last line ${ctxTag}`
             });
           }
         }
       }
     }
+
+    // 4. Deterministic composited foreground/background WCAG contrast check
+    const elOp = parseFloat(cs.opacity || '1');
+    if (rawTxt.length > 0 && elOp >= 0.35) {
+      const myIdx = allEls.indexOf(el);
+      const rect = el.getBoundingClientRect();
+      const cx = cs.textAlign === 'center'
+        ? rect.left + rect.width * 0.5
+        : (cs.textAlign === 'right' ? rect.right - Math.min(rect.width * 0.5, 40) : rect.left + Math.min(rect.width * 0.5, 40));
+      const cy = rect.top + rect.height * 0.5;
+      let bgRgb = baseCanvasRgb.slice();
+      let unknownImgBg = canvasHasBgImg;
+
+      for (let k = 0; k < myIdx; k++) {
+        const under = allEls[k];
+        const uId = under.getAttribute('data-id') || '';
+        if (uId.startsWith('watermark_') || uId === 'title_highlighter') continue;
+        const uType = under.getAttribute('data-type') || '';
+        if (uType === 'text' || uType === 'line' || uType === 'icon') continue;
+        const ur = under.getBoundingClientRect();
+        if (cx < ur.left || cx > ur.right || cy < ur.top || cy > ur.bottom) continue;
+
+        if (uType === 'image' || uType === 'chart') {
+          unknownImgBg = true;
+          continue;
+        }
+        const ucs = window.getComputedStyle(under);
+        const uop = parseFloat(ucs.opacity || '1');
+        if (ucs.backgroundImage && ucs.backgroundImage !== 'none') {
+          // Extract first rgba/rgb stop from CSS gradient if available (e.g. cover_scrim)
+          const gm = ucs.backgroundImage.match(/rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+(?:\\s*,\\s*[\\d.]+)?\\s*\\)/i);
+          if (gm) {
+            const gCol = parseRgba(gm[0]);
+            gCol[3] *= uop;
+            if (gCol[3] >= 0.72) unknownImgBg = false;
+            bgRgb = blendOver(gCol, bgRgb);
+          } else {
+            unknownImgBg = true;
+          }
+          continue;
+        }
+        let uCol = parseRgba(ucs.backgroundColor);
+        if (uCol[3] <= 0.02) {
+          const svgPath = under.querySelector('svg path');
+          if (svgPath) {
+            const fillCss = window.getComputedStyle(svgPath).fill;
+            if (fillCss && fillCss !== 'none') {
+              uCol = parseRgba(fillCss);
+            }
+          }
+        }
+        uCol[3] *= uop;
+        if (uCol[3] > 0.02) {
+          if (uCol[3] >= 0.78) unknownImgBg = false;
+          bgRgb = blendOver(uCol, bgRgb);
+        }
+      }
+
+      const ownBg = parseRgba(cs.backgroundColor);
+      if (ownBg[3] > 0.02) {
+        if (ownBg[3] >= 0.78) unknownImgBg = false;
+        bgRgb = blendOver(ownBg, bgRgb);
+      }
+
+      if (!unknownImgBg) {
+        const fgCol = parseRgba(cs.color);
+        const ratio = wcagRatio(fgCol, bgRgb);
+        const fw = parseInt(cs.fontWeight || '400', 10) || 400;
+        const isLarge = fs >= 22 || (fs >= 18 && fw >= 600);
+        const minWarn = isLarge ? 2.8 : 3.2;
+        const minErr = isLarge ? 2.0 : 2.2;
+        if (ratio < minWarn) {
+          issues.push({
+            severity: ratio < minErr ? 'Error' : 'Warning',
+            type: 'LowContrast',
+            elementId: elId,
+            detail: `Low text/background contrast ${ratio.toFixed(2)}:1 (text rgb(${Math.round(fgCol[0])},${Math.round(fgCol[1])},${Math.round(fgCol[2])}) on bg rgb(${Math.round(bgRgb[0])},${Math.round(bgRgb[1])},${Math.round(bgRgb[2])})) ${ctxTag}`
+          });
+        }
+      }
+    }
   });
 
-  // 4. TextOcclusion (later opaque element covering earlier text) & TextOverlap (text-to-text collision)
+  // 5. TextOcclusion (later opaque element covering earlier text) & TextOverlap (H+V overflow-aware text collision)
   for (let i = 0; i < allEls.length; i++) {
     const a = allEls[i];
     if (a.getAttribute('data-type') !== 'text') continue;
     const idA = a.getAttribute('data-id') || '';
     if (idA.startsWith('watermark_')) continue;
+    const csA = window.getComputedStyle(a);
     const ra0 = a.getBoundingClientRect();
-    const innerA = a.querySelector('.text-inner') || a;
-    const effWA = window.getComputedStyle(a).whiteSpace === 'nowrap' ? Math.max(ra0.width, innerA.scrollWidth) : ra0.width;
-    const ra = { left: ra0.left, top: ra0.top, right: ra0.left + effWA, bottom: ra0.bottom, width: effWA, height: ra0.height };
+    const innerA = a.querySelector('.ppt-text-inner') || a;
+    const effWA = csA.whiteSpace === 'nowrap' ? Math.max(ra0.width, innerA.scrollWidth) : ra0.width;
+    const effHA = Math.max(ra0.height, innerA.scrollHeight);
+    const ra = { left: ra0.left, top: ra0.top, right: ra0.left + effWA, bottom: ra0.top + effHA, width: effWA, height: effHA };
     const areaA = ra.width * ra.height;
     if (areaA <= 0) continue;
+
     for (let j = i + 1; j < allEls.length; j++) {
       const b = allEls[j];
       const bType = b.getAttribute('data-type');
@@ -128,9 +276,10 @@ SLIDE_DOM_INSPECTOR_JS = """
       const csB = window.getComputedStyle(b);
       if (bType === 'shape' && (csB.backgroundColor === 'rgba(0, 0, 0, 0)' || csB.backgroundColor === 'transparent')) continue;
       const rb0 = b.getBoundingClientRect();
-      const innerB = bType === 'text' ? (b.querySelector('.text-inner') || b) : b;
+      const innerB = bType === 'text' ? (b.querySelector('.ppt-text-inner') || b) : b;
       const effWB = (bType === 'text' && csB.whiteSpace === 'nowrap') ? Math.max(rb0.width, innerB.scrollWidth) : rb0.width;
-      const rb = { left: rb0.left, top: rb0.top, right: rb0.left + effWB, bottom: rb0.bottom };
+      const effHB = bType === 'text' ? Math.max(rb0.height, innerB.scrollHeight) : rb0.height;
+      const rb = { left: rb0.left, top: rb0.top, right: rb0.left + effWB, bottom: rb0.top + effHB };
       const ox = Math.max(0, Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left));
       const oy = Math.max(0, Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top));
       if (bType === 'text' && ox > 4 && oy > 4) {
@@ -156,51 +305,249 @@ SLIDE_DOM_INSPECTOR_JS = """
 """
 
 
+def _resolve_text_hex(el: dict[str, Any], theme_colors: dict[str, str], text_styles: dict[str, Any]) -> str:
+    content = el.get("content") or {}
+    col = content.get("color")
+    if not col:
+        st = str(content.get("style") or "")
+        if st.startswith("$") and st[1:] in text_styles:
+            col = text_styles[st[1:]].get("color")
+    return resolve_color(col or "$text", theme_colors, "#0F172A")
+
+
+def _sample_image_region_hex(
+    img_path: Path,
+    img_bounds: tuple[float, float, float, float],
+    sample_box: tuple[float, float, float, float],
+) -> str | None:
+    if not img_path.is_file():
+        return None
+    ix, iy, iw, ih = img_bounds
+    sx, sy, sw, sh = sample_box
+    if iw <= 1 or ih <= 1:
+        return None
+    u0 = max(0.0, min(1.0, (sx - ix) / iw))
+    v0 = max(0.0, min(1.0, (sy - iy) / ih))
+    u1 = max(u0 + 0.02, min(1.0, (sx + sw - ix) / iw))
+    v1 = max(v0 + 0.02, min(1.0, (sy + sh - iy) / ih))
+    try:
+        with Image.open(img_path) as im:
+            rgb_im = im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
+            c0, r0 = int(u0 * 95), int(v0 * 53)
+            c1, r1 = max(c0 + 1, int(u1 * 96)), max(r0 + 1, int(v1 * 54))
+            crop = rgb_im.crop((c0, r0, c1, r1))
+            px = list(crop.getdata())
+            if not px:
+                return None
+            mr = int(sum(p[0] for p in px) / len(px))
+            mg = int(sum(p[1] for p in px) / len(px))
+            mb = int(sum(p[2] for p in px) / len(px))
+            return f"#{mr:02X}{mg:02X}{mb:02X}"
+    except Exception:
+        return None
+
+
+def _check_page_layout_and_image_contrast(
+    pdata: dict[str, Any],
+    rel: str,
+    deck_root: Path,
+    theme_colors: dict[str, str],
+    text_styles: dict[str, Any],
+    w_canvas: float,
+    h_canvas: float,
+    issues: list[CheckIssue],
+) -> None:
+    """Objective physical checks for MissingTitle, PageUnderfilled, BalanceWarning & raw image-text LowContrast."""
+    els = [e for e in (pdata.get("elements") or []) if isinstance(e, dict)]
+    ptype = str(pdata.get("pageType") or "content")
+
+    # 1. Raw image-to-text contrast when text sits directly over an image without an intervening scrim shape
+    bg = pdata.get("background") or {}
+    bg_img_path = (deck_root / str(bg["src"])).resolve() if (isinstance(bg, dict) and bg.get("type") == "image" and bg.get("src")) else None
+
+    for idx, el in enumerate(els):
+        if el.get("elementType") != "text":
+            continue
+        eid = str(el.get("elementId") or "")
+        if eid.startswith("watermark_"):
+            continue
+        txt = str((el.get("content") or {}).get("text") or "").strip()
+        if not txt:
+            continue
+        b = el.get("bounds")
+        if not isinstance(b, list) or len(b) != 4:
+            continue
+        bx, by, bw, bh = [float(v) for v in b]
+        cx, cy = bx + min(bw * 0.5, 60.0), by + bh * 0.5
+
+        has_protective_shape = False
+        top_img_src: tuple[Path, tuple[float, float, float, float]] | None = (
+            (bg_img_path, (0.0, 0.0, w_canvas, h_canvas)) if bg_img_path else None
+        )
+        for prev in els[:idx]:
+            pid = str(prev.get("elementId") or "")
+            if pid.startswith("watermark_") or pid == "title_highlighter":
+                continue
+            ptype_el = prev.get("elementType")
+            pb = prev.get("bounds")
+            if not isinstance(pb, list) or len(pb) != 4:
+                continue
+            px, py, pw, ph = [float(v) for v in pb]
+            if not (px <= cx <= px + pw and py <= cy <= py + ph):
+                continue
+            if ptype_el == "shape":
+                pfill = prev.get("fill") or {}
+                if pfill.get("type") in ("solid", "gradient"):
+                    alpha = float(pfill.get("alpha", 1.0)) * float(prev.get("opacity", 1.0))
+                    if pfill.get("type") == "solid":
+                        _, _, _, hex_a = parse_hex_rgba(resolve_color(pfill.get("color", "#FFFFFF"), theme_colors))
+                        alpha *= hex_a
+                    if alpha >= 0.45 or pfill.get("type") == "gradient":
+                        has_protective_shape = True
+            elif ptype_el == "image" and prev.get("src"):
+                top_img_src = ((deck_root / str(prev["src"])).resolve(), (px, py, pw, ph))
+                has_protective_shape = False
+
+        if top_img_src and not has_protective_shape and not (el.get("content") or {}).get("backgroundColor"):
+            sampled_hex = _sample_image_region_hex(top_img_src[0], top_img_src[1], (bx, by, min(bw, 180.0), bh))
+            if sampled_hex:
+                t_hex = _resolve_text_hex(el, theme_colors, text_styles)
+                ratio = contrast_ratio(t_hex, sampled_hex)
+                if ratio < 2.6:
+                    issues.append(CheckIssue(
+                        severity="Error" if ratio < 1.9 else "Warning",
+                        issue_type="LowContrast",
+                        file=rel,
+                        element_id=eid,
+                        detail=f"Text ({t_hex}) placed directly over image region ({sampled_hex}) with low contrast {ratio:.2f}:1; add a scrim/backdrop or flip text color",
+                    ))
+
+    # 2. Content page structural checks: MissingTitle, PageUnderfilled, BalanceWarning
+    if ptype != "content":
+        return
+
+    has_title = False
+    is_statement_page = False
+    body_boxes: list[tuple[float, float, float, float]] = []
+
+    for el in els:
+        eid = str(el.get("elementId") or "")
+        b = el.get("bounds")
+        if not isinstance(b, list) or len(b) != 4:
+            continue
+        bx, by, bw, bh = [float(v) for v in b]
+
+        if el.get("elementType") == "text":
+            content = el.get("content") or {}
+            txt = str(content.get("text") or "").strip()
+            fs = float(content.get("fontSize") or 0)
+            style_ref = str(content.get("style") or "")
+            if txt and (
+                eid in ("action_title", "quote_text")
+                or style_ref in ("$pageTitle", "$title", "$quote")
+                or (by < 110 and (fs >= 18 or style_ref in ("$heading", "$bigNum")))
+                or fs >= 26
+            ):
+                has_title = True
+            if txt and (eid == "quote_text" or style_ref == "$quote" or (by >= 115 and fs >= 28 and bw >= w_canvas * 0.55)):
+                is_statement_page = True
+
+        # Filter out recurring header/footer/watermark chrome to isolate body geometry
+        if eid in CHROME_ELEMENT_IDS or eid.startswith(("hdr_pill_", "watermark_")):
+            continue
+        if by + bh <= 112 or by >= h_canvas - 44:
+            continue
+        if el.get("elementType") == "text" and not str((el.get("content") or {}).get("text") or "").strip():
+            continue
+        body_boxes.append((bx, by, bw, bh))
+
+    if not has_title:
+        issues.append(CheckIssue(
+            severity="Error",
+            issue_type="MissingTitle",
+            file=rel,
+            element_id="action_title",
+            detail="Content page has no top title (missing 'title' in blueprint or top heading text in .page)",
+        ))
+
+    if is_statement_page:
+        return
+
+    if not body_boxes:
+        issues.append(CheckIssue(
+            severity="Warning",
+            issue_type="PageUnderfilled",
+            file=rel,
+            element_id="",
+            detail="Content page has no body elements in y=[112..496]",
+        ))
+        return
+
+    min_x = min(b[0] for b in body_boxes)
+    max_x = max(b[0] + b[2] for b in body_boxes)
+    min_y = min(b[1] for b in body_boxes)
+    max_y = max(b[1] + b[3] for b in body_boxes)
+    footer_y = h_canvas - 40.0
+
+    # Head-heavy / bottom-half empty check (more than ~52% of body height left completely blank below)
+    if max_y < 295.0:
+        issues.append(CheckIssue(
+            severity="Warning",
+            issue_type="PageUnderfilled",
+            file=rel,
+            element_id="",
+            detail=f"Content body ends at y={round(max_y)}px, leaving bottom {round(footer_y - max_y)}px empty (head-heavy; add takeaway strip, visual anchor, or expand vertical spacing)",
+        ))
+    elif min_y > 305.0:
+        issues.append(CheckIssue(
+            severity="Warning",
+            issue_type="PageUnderfilled",
+            file=rel,
+            element_id="",
+            detail=f"Content body starts at y={round(min_y)}px, leaving top half of body empty",
+        ))
+
+    # Half-screen horizontal collapse check (entire right half or left half left blank)
+    if max_x <= w_canvas * 0.49:
+        issues.append(CheckIssue(
+            severity="Warning",
+            issue_type="BalanceWarning",
+            file=rel,
+            element_id="",
+            detail=f"Content body is confined to left half x=[{round(min_x)}..{round(max_x)}], leaving right half of slide empty",
+        ))
+    elif min_x >= w_canvas * 0.51:
+        issues.append(CheckIssue(
+            severity="Warning",
+            issue_type="BalanceWarning",
+            file=rel,
+            element_id="",
+            detail=f"Content body is confined to right half x=[{round(min_x)}..{round(max_x)}], leaving left half of slide empty",
+        ))
+
+
 def check_deck_full(
     deck_dir: Path,
     page_spec: str | None = None,
     auto_fix: bool = False,
     dom_check: bool = True,
 ) -> dict[str, Any]:
-    """Run Layer 1 static checks + Layer 2 real-font headless Edge DOM checks."""
+    """Run Layer 1 static & geometry checks + Layer 2 real-font headless Edge DOM checks."""
     pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
 
-    # Objective check: content pages should not silently lose their top title
-    for pnum, rel, pdata in loaded_pages:
-        if pdata.get("pageType") != "content":
-            continue
-        has_title = False
-        for el in pdata.get("elements") or []:
-            if el.get("elementType") != "text":
-                continue
-            txt = str((el.get("content") or {}).get("text") or "").strip()
-            if not txt:
-                continue
-            eid = str(el.get("elementId") or "")
-            bounds = el.get("bounds") or [0, 999, 0, 0]
-            fs = float((el.get("content") or {}).get("fontSize") or 0)
-            style_ref = str((el.get("content") or {}).get("style") or "")
-            if (
-                eid in ("action_title", "quote_text")
-                or style_ref in ("$pageTitle", "$title", "$quote")
-                or (float(bounds[1]) < 110 and (fs >= 18 or style_ref in ("$heading", "$bigNum")))
-                or fs >= 26
-            ):
-                has_title = True
-                break
-        if not has_title:
-            issues.append(CheckIssue(
-                severity="Error",
-                issue_type="MissingTitle",
-                file=rel,
-                element_id="action_title",
-                detail="Content page has no top title (missing 'title' in blueprint or top heading text in .page)",
-            ))
+    w, h = [int(x) for x in ((pptd or {}).get("size") or [960, 540])]
+    theme = (pptd or {}).get("theme") or {}
+    theme_colors = dict(theme.get("colors") or {})
+    text_styles = dict(theme.get("textStyles") or {})
+
+    for _pnum, rel, pdata in loaded_pages:
+        _check_page_layout_and_image_contrast(
+            pdata, rel, deck_root, theme_colors, text_styles, float(w), float(h), issues
+        )
 
     if dom_check and pptd is not None and loaded_pages:
-        w, h = [int(x) for x in (pptd.get("size") or [960, 540])]
         blocked_urls: list[str] = []
         tmp_dir = deck_root / ".check_tmp"
         tmp_dir.mkdir(exist_ok=True)

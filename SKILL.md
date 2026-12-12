@@ -12,7 +12,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（**有用户图片时先跑**）；
   - `media --category cover|chapter|inset|cutout --query "关键词" --top 6`：离线按需检索 154 张精选图库（**不要直接读取 32KB `manifest.json`**）；
   - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / copied_media / missing_media` 回执；
-  - `check <deck_dir> [--level auto] [--json]`：静态规范 + 无头浏览器真实字形 DOM 检测（溢出报错附带当前 `bounds` 与 `fontSize`）；
+  - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG 与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
   - `convert <in.pptx> -o <deck_dir>`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`；
@@ -48,18 +48,18 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
 ```
 
-### 第三步：双层机器质量门校验（必跑）
+### 第三步：双层机器质量门校验（必跑，秒级闭环）
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --level auto --json
 ```
-- `--level auto` 仅修复静态 schema 类型问题；`TextOverflow` / `ChineseOrphanWrap` / `TextOcclusion` 等 DOM 告警会附带当前 `bounds` 与 `fontSize`，可直接用 `patch el` 或修改 `.page` 快速收敛至 `0 Error`。
+- `--level auto` 自动修复静态数值类型；针对 `TextOverflow` / `TextOverlap` / `ChineseOrphanWrap` / `LowContrast` / `PageUnderfilled` / `BalanceWarning` / `MissingTitle`，结合报错附带的 `[bounds, fontSize]` 直接用 `patch el` 或修改 `.page` 收敛至 `0 Error` 且无明显空洞/低对比度告警。
 
-### 第四步：镜像截图、VLM 终检（`Max Retry <= 2`）与兜底导出
+### 第四步：预览截图、快慢分流导出（常规页免 VLM 极速直出）
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
-1. 调用 `multimodal_understanding` 审视九宫格（`contact_sheet.png` 或分批 `contact_sheet_1.png, _2.png...`）——**九宫格仅看配色/节奏/留白，不读小字**；对疑似瑕疵页/截图密集页读 `shots/pages/page-N.png` 精修（勿因 VLM 对代码/符号的 OCR 幻觉误改原文）。
-2. **防卡死兜底红线**：精修满 2 轮或 `multimodal_understanding` 重试 2 次仍不可用时，只要 `check` 为 `0 Error`，**必须立刻停止重试并执行 `export` 正常交付**。
+1. **极速直出快车道（默认，省 25~40s）**：若全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `multimodal_understanding` 复查九宫格，直接执行 `export` 导出交付**！
+2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**时，才对该单页 `shots/pages/page-N.png` 调用一次 `multimodal_understanding` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
 3. 导出并核对 `skipped_images` 为空，交付 `.pptx` 路径与预览图：
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"
@@ -69,5 +69,5 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o
 收到局部修改指令时，直接精准 Patch 后单页重检并重导出（`< 1.5s`）：
 - 改文案：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch text "workspace/<session_id>/deck" -p 3 --id action_title --text "新标题"`
 - 改单元素坐标/字号/适配/底色：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch el "workspace/<session_id>/deck" -p 5 --id left_img --fit contain --bounds 48,120,420,310`
-- 换主题/品牌 Logo：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch theme "workspace/<session_id>/deck" --theme editorial_ink_green --brand denza --brand-logo`
+- 换主题/品牌 Logo：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch theme "workspace/<session_id>/deck" --theme cleanroom_optical_silver --brand denza --brand-logo`
 - 删页/回滚：`patch delete ... -p 4` / `patch rollback ... --rev 1`

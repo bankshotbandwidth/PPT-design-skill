@@ -16,9 +16,10 @@
 | `ISS-001` | 2026-12-09 | 2026-12-09 21:01 | SkillHub 安全扫描 / 打包 | 上传 SkillHub 触发 6 项代码安全静态扫描提示及 `examples/*.pptx` 二进制文件告警 | 已修复（待内网上传复验） | `80f7aed` |
 | `ISS-002` | 2026-12-09 | 2026-12-09 22:47 | 底座渲染 / 感官清晰度 / 接口透明度 | 两轮实战暴露：时间轴日期被 Coda 分数连字破坏、16~18 页 contact_sheet 缩图失真、14 套基础宏缺字段文档、export 无结构化回执、分支 1 会话目录易误复用、命令围栏为 powershell 及缺截图/摄影素材区分品味原则 | 已修复（已推送） | `b342d47` + `4ee0a46` |
 | `ISS-003` | 2026-12-09 | 2026-12-09 23:32 | WPS 兼容性 / 字体白名单 / 物理感官 CLI | 内部 WPS 打开 .pptx 出现分割线发虚、色块与线条自带默认阴影、大指标数字因 Coda 等冷门字体缺失回退为不规范斜体，以及模型缺乏用户图物理尺寸感知与被迫读 32KB manifest.json | 已修复（已推送 `v1.0-stable`） | `bca40d2` |
-| `ISS-004` | 2026-12-10 | 2026-12-10 00:22 | v2 架构演进（减法 + Harness 加法） | 清理 11 个冷门字体减重 ~17MB、`SKILL.md` 与 7 份场景小文件瘦身、`check` 溢出附带坐标字号、`compile` 结构化回执、新增 `patch el` 与 `--name` 并行灰度打包 | 已修复（`feat/v2-less-structure` 分支并行灰度） | 本次提交 |
+| `ISS-004` | 2026-12-10 | 2026-12-10 00:22 | v2 架构演进（减法 + Harness 加法） | 清理 11 个冷门字体减重 ~17MB、`SKILL.md` 与 7 份场景小文件瘦身、`check` 溢出附带坐标字号、`compile` 结构化回执、新增 `patch el` 与 `--name` 并行灰度打包 | 已修复（`feat/v2-less-structure` 分支并行灰度） | `a3ce157` |
 | `ISS-005` | 2026-12-10 | 2026-12-10 21:22 | SkillHub 敏感词扫描 / 打包门禁 | 上传 SkillHub 时 `scripts/core/exporter_pptx.py` 命中敏感词 `bullet`，将内部字典键改名为 `list_marker` 并在 `package_skillhub.py` 增加打包前拦截 | 已修复（已推送） | `b253035` |
-| `ISS-006` | 2026-12-10 | 2026-12-10 22:10 | 物理感官 / 排版品味（Less structure, more intelligence） | 线上反馈 4 项体验问题：字体横向溢出串行、`bento_asymmetric` 导致等权项重点失真、内容页静默丢标题、非明细信息过度使用三线表 | 已修复（待推送） | 本次提交 |
+| `ISS-006` | 2026-12-10 | 2026-12-10 22:10 | 物理感官 / 排版品味（Less structure, more intelligence） | 线上反馈 4 项体验问题：字体横向溢出串行、`bento_asymmetric` 导致等权项重点失真、内容页静默丢标题、非明细信息过度使用三线表 | 已修复（已推送） | `9cc5d19` |
+| `ISS-007` | 2026-12-12 | 2026-12-12 19:20 | 零黄气配色重构 / 物理感官增强 / 质检提速（P0） | 实测反馈浅色模板偏黄陈旧、全套九宫格 VLM 终检耗时过长、页面下半屏空洞与低对比度缺少代码拦截及 `.ppt-text-inner` 撞车选择器漏检 | 已修复（本次推送） | 本次提交 |
 
 ---
 
@@ -227,3 +228,36 @@
 #### 3. 验证结果
 - 单元测试、核心流水线测试全部通过；
 - 重新生成 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v2.zip` 并通过安全自检。
+
+---
+
+### `ISS-007`：16 套主题全面去黄重构、排版均衡/对比度物理感官补齐与免 VLM 快车道提速（P0）
+
+- **发现时间**：2026-12-12
+- **修复时间**：2026-12-12 19:20
+- **问题分类**：视觉配色重构 / 物理感官（Better Harness）/ 端到端提速
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+内部试用反馈以下核心优化诉求：
+1. 原有浅色主题库中多套模板采用偏黄宣纸底（如 `#F7F3E8`、`#F4EFE6`）或高饱和荧光/橘红撞色（如 `#B8EB46`、`#C0652B`、`#FFF3E8`），在办公大屏与投影仪上呈现陈旧泛黄感，缺乏洁净室光学银灰般的现代精密科技质感；
+2. 每次生成均强制串行等待全套九宫格多模态视觉终检（`multimodal_understanding`），增加 25~40s 耗时且缩略图易诱发 OCR 幻觉；
+3. `checker.py` 中 `TextOverlap` 误写 `.text-inner`（实际 DOM 为 `.ppt-text-inner`）导致部分不换行文本横向穿透漏检，且缺乏对“下半屏空洞（头重脚轻）”“半屏偏沉”及“文字与底色/异形块低对比度”的确定性代码检测。
+
+#### 2. 修复方案与改动文件
+1. **`assets/themes/themes.json` + `assets/themes/themes_picker.png` + `scripts/build_themes_showcase_picker.py` + `references/scenarios.md`**：
+   - 新增并将 **`#01 cleanroom_optical_silver`（洁净室光学银灰 · 旗舰通用）** 扶正为默认头牌；
+   - 全系 14 套浅色主题背景严格满足 `B >= R` 零黄气标准，清洗刺眼荧光绿与土橘撞色，升级 `#07` 曜石黑细红线与 `#08` 深空钛黑电光冰蓝，并将全部 16 套主题胶囊与辅助色校准至 WCAG 高对比可读标准；
+   - 在 `skeleton_expander.py` 内置 `LEGACY_THEME_ALIASES`（如 `warm_paper_pine -> fresh_mint_amber`）确保旧图纸 100% 向下兼容，同时提振全局 `$coverTitle`（`44pt`）、`$pageTitle`（`24pt`）、`$bigNum`（`54pt`）字号对比张力并重绘高清 16 套主题速览墙。
+2. **`scripts/core/checker.py`**：
+   - 修复 `.ppt-text-inner` 选择器并纳入水平+垂直真实溢出尺寸计算 `TextOverlap`；
+   - 新增确定性内容页几何均衡检测 `PageUnderfilled`（下半屏留空告警）与 `BalanceWarning`（半屏水平偏沉告警）；
+   - 新增 `LowContrast` 复合背景色（含普通形状、柔彩胶囊、渐变遮罩、自定义 `<svg><path>>` 异形色块）及无遮罩底图区域的 WCAG 对比度检测。
+3. **`SKILL.md`**：
+   - 将第四步优化为**快慢分流**：内置宏 + 内置精选图库在 `check` 通过（`0 Error`）后走默认极速直出快车道（跳过全套九宫格 VLM 复查，省 25~40s）；仅当页面含未知用户本地图或手写复杂自由 `.page` 画布时，才对单页执行 `Max Retry <= 1` 点射核验。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（新增全部浅色主题 `B >= R` 零黄气断言及 `TextOverlap / LowContrast / PageUnderfilled / BalanceWarning` 物理感官专项单测）：100% PASS；
+- `test_core_pipeline.py`（6 步核心双向流水线）：`0 error / 0 warning` PASS；
+- `run_e2e_7scenarios_benchmark.py`（7 大场景 39 页全量基准）：7/7 全部 `err=0 warn=0` PASS（单套 5~6 页全链路耗时 `5.1s~6.7s`）；
+- 重新打包 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v2.zip` 并通过 SkillHub 安全特征自检。

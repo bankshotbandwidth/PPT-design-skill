@@ -259,7 +259,7 @@ def extract_style_dna(image_path: str | Path, themes_json_path: str | Path | Non
     mood = "dark_tech" if is_dark else ("vibrant" if ps >= 0.48 else "editorial")
 
     # Match nearest built-in theme if themes.json is available
-    rec_theme = "obsidian_pioneer_red" if is_dark else "vibrant_cobalt_coral"
+    rec_theme = "obsidian_pioneer_red" if is_dark else "cleanroom_optical_silver"
     tpath = Path(themes_json_path) if themes_json_path else (Path(__file__).resolve().parents[2] / "assets" / "themes" / "themes.json")
     if tpath.exists():
         try:

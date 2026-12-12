@@ -258,6 +258,13 @@ def test_p0_visual_upgrade_features() -> None:
     """Verify P0 features: 4 vibrant themes, pastel pills, highlighter bar, bento_asymmetric, chart highlight."""
     # 1. Verify all 4 new vibrant themes exist in themes.json (total >= 16)
     themes_data = json.loads((ROOT / "assets" / "themes" / "themes.json").read_text(encoding="utf-8"))["themes"]
+    theme_keys = list(themes_data.keys())
+    assert theme_keys[0] == "cleanroom_optical_silver", f"Expected #01 flagship theme to be cleanroom_optical_silver, got {theme_keys[0]}"
+    for tid, tcfg in themes_data.items():
+        if tcfg.get("mode") == "light":
+            bg_hex = tcfg["colors"]["bg"].lstrip("#")
+            r_v, _g_v, b_v = int(bg_hex[0:2], 16), int(bg_hex[2:4], 16), int(bg_hex[4:6], 16)
+            assert b_v >= r_v, f"Light theme {tid} has yellowish background #{bg_hex} (R={r_v} > B={b_v})"
     for tid in ("vibrant_cobalt_coral", "fresh_mint_amber", "byd_vibrant_white_red", "sunrise_peach_indigo"):
         assert tid in themes_data, f"Missing P0 vibrant theme: {tid}"
     assert len(themes_data) >= 16
@@ -389,9 +396,10 @@ slides:
     assert len(chart_shapes) == 1
     pts = list(chart_shapes[0].chart.plots[0].series[0].points)
     assert len(pts) == 4
-    # Point 0 (Q1) should be dimmed #CBD5E1, Point 3 (Q4) should be highlighted accent #FF6B4A
+    # Point 0 (Q1) should be dimmed #CBD5E1, Point 3 (Q4) should match vibrant_cobalt_coral $accent
+    expected_acc = themes_data["vibrant_cobalt_coral"]["colors"]["accent"].lstrip("#").upper()
     assert str(pts[0].format.fill.fore_color.rgb) == "CBD5E1"
-    assert str(pts[3].format.fill.fore_color.rgb) == "FF6B4A"
+    assert str(pts[3].format.fill.fore_color.rgb) == expected_acc
 
     # Verify theme patching to another vibrant theme (byd_vibrant_white_red) works cleanly
     pat = run_cli("patch", "theme", str(d), "--theme", "byd_vibrant_white_red")
@@ -655,6 +663,105 @@ slides:
     print("  [P2 Dual-Axis Combo Chart + Bleed Watermark + OOXML Morph + Style DNA]: PASS")
 
 
+def test_p0_harness_balance_contrast_and_collision() -> None:
+    """Verify P0 physical sensors: .ppt-text-inner TextOverlap (H+V), PageUnderfilled, BalanceWarning, LowContrast."""
+    d = WORK / "p0_harness_sensor_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    (d / "pages").mkdir(parents=True)
+    (d / "deck.pptd").write_text("""
+version: v2
+title: P0 Harness Sensor Verification
+size: [960, 540]
+theme:
+  colors:
+    bg: "#F2F5FA"
+    surface: "#FFFFFF"
+    primary: "#163560"
+    accent: "#0066CC"
+    text: "#0F172A"
+    muted: "#5B6B82"
+    line: "#D5DFEC"
+  textStyles:
+    pageTitle: {fontSize: 24, bold: true, color: "$text"}
+pages:
+  - pages/p_defects.page
+  - pages/p_clean.page
+""", encoding="utf-8")
+
+    # Page 1 intentionally triggers:
+    # - Horizontal nowrap overflow collision (tag_a colliding into head_b)
+    # - LowContrast (dark #0F172A text on dark #163560 box)
+    # - PageUnderfilled (all body elements end at y=220 < 295)
+    # - BalanceWarning (all body elements stay in left half x <= 440)
+    (d / "pages" / "p_defects.page").write_text("""
+pageType: content
+background: {type: solid, color: "$bg"}
+elements:
+  - elementId: action_title
+    elementType: text
+    bounds: [48, 47, 864, 34]
+    content: {style: "$pageTitle", text: "物理感官异常拦截专项测试页"}
+  - elementId: tag_a
+    elementType: text
+    bounds: [48, 130, 36, 24]
+    content: {fontSize: 15, bold: true, color: "$primary", text: "超长不换行标签撞车测试", wrap: false}
+  - elementId: head_b
+    elementType: text
+    bounds: [92, 130, 260, 24]
+    content: {fontSize: 15, bold: true, color: "$text", text: "右侧紧邻小标题被左侧标签穿透"}
+  - elementId: dark_card
+    elementType: shape
+    bounds: [48, 170, 360, 46]
+    shapeName: rect
+    fill: {type: solid, color: "$primary"}
+  - elementId: dark_on_dark_txt
+    elementType: text
+    bounds: [60, 180, 320, 26]
+    content: {fontSize: 14, color: "#0F172A", text: "深蓝底块上误写深黑字触发低对比度"}
+""", encoding="utf-8")
+
+    # Page 2 is balanced, full-height, high-contrast -> 0 errors, 0 warnings
+    (d / "pages" / "p_clean.page").write_text("""
+pageType: content
+background: {type: solid, color: "$bg"}
+elements:
+  - elementId: action_title
+    elementType: text
+    bounds: [48, 47, 864, 34]
+    content: {style: "$pageTitle", text: "均衡饱满且高对比度的标准洁净室页面"}
+  - elementId: left_zone
+    elementType: shape
+    bounds: [48, 120, 416, 330]
+    shapeName: roundRect
+    fill: {type: solid, color: "$primary"}
+  - elementId: left_txt
+    elementType: text
+    bounds: [72, 148, 368, 80]
+    content: {fontSize: 18, bold: true, color: "#FFFFFF", text: "深海晶圆蓝底配纯白字（对比度 > 11:1）"}
+  - elementId: right_zone
+    elementType: shape
+    bounds: [488, 120, 424, 330]
+    shapeName: roundRect
+    fill: {type: solid, color: "$surface"}
+  - elementId: right_txt
+    elementType: text
+    bounds: [512, 148, 376, 80]
+    content: {fontSize: 16, bold: true, color: "$text", text: "纯白晶透模块配墨钢深色字（左右均衡且上下饱满）"}
+""", encoding="utf-8")
+
+    chk1 = run_cli("check", str(d), "-p", "1", "--json")
+    d1 = json.loads(chk1.stdout)
+    t1 = {i["type"] for i in d1["issues"]}
+    for expected in ("TextOverlap", "LowContrast", "PageUnderfilled", "BalanceWarning"):
+        assert expected in t1, f"Expected {expected} on defective page, got {t1} ({d1['lines']})"
+
+    chk2 = run_cli("check", str(d), "-p", "2", "--json")
+    d2 = json.loads(chk2.stdout)
+    assert d2["ok"] and d2["warning_count"] == 0, f"Expected 0 issues on clean page, got: {d2['lines']}"
+    print("  [P0 Harness Sensors: TextOverlap(.ppt-text-inner) + LowContrast + PageUnderfilled + BalanceWarning]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -663,6 +770,7 @@ def main() -> None:
     test_p0_visual_upgrade_features()
     test_p1_visual_upgrade_features()
     test_p2_tier3_visual_upgrade_features()
+    test_p0_harness_balance_contrast_and_collision()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 
