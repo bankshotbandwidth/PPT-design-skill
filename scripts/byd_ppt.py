@@ -98,12 +98,13 @@ def main(argv: list[str] | None = None) -> int:
     p_probe.add_argument("target", type=Path, help="Local image file or directory containing user images")
 
     # media
-    p_media = sub.add_parser("media", help="Query offline curated_media library without loading full manifest.json")
-    p_media.add_argument("--category", type=str, default=None, help="cover|chapter|inset|cutout (or full category name)")
-    p_media.add_argument("--query", type=str, default="", help="Keywords to match tags/scenarios")
+    p_media = sub.add_parser("media", help="Query offline curated_media library or recommend a full deck visual kit")
+    p_media.add_argument("--category", type=str, default=None, help="cover|chapter|inset|cutout|3d (or full category name)")
+    p_media.add_argument("--query", type=str, default="", help="Keywords to match tags/scenarios (supports Chinese/English synonyms)")
     p_media.add_argument("--scenario", type=str, default=None, help="Filter by scenario e.g. 02-tech")
     p_media.add_argument("--tone", type=str, default=None, help="Filter by tone: light|dark")
     p_media.add_argument("--top", type=int, default=6, help="Max results to return (default 6)")
+    p_media.add_argument("--recommend-deck", action="store_true", help="Return a ready-to-use visual kit (covers + chapters + 3D cutouts + insets + icons)")
 
     args = parser.parse_args(argv)
 
@@ -197,7 +198,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "media":
-        from scripts.shared.media_tools import query_curated_media
+        from scripts.shared.media_tools import query_curated_media, recommend_deck_media
+        if args.recommend_deck:
+            kit = recommend_deck_media(
+                scenario=args.scenario,
+                query=args.query,
+                tone=args.tone,
+            )
+            print(json.dumps(kit, ensure_ascii=False, indent=2))
+            return 0
         items = query_curated_media(
             category=args.category,
             query=args.query,

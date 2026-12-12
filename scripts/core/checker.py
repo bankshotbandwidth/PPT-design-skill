@@ -526,6 +526,104 @@ def _check_page_layout_and_image_contrast(
         ))
 
 
+def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
+    """Extract a lightweight geometry/macro signature for deck-level rhythm diversity checks."""
+    ptype = str(pdata.get("pageType") or "content")
+    if ptype in ("cover", "chapter", "table_of_contents", "final"):
+        return None
+    if ptype == "bento":
+        return "bento_asymmetric"
+
+    els = [e for e in (pdata.get("elements") or []) if isinstance(e, dict)]
+    body_ids: set[str] = set()
+    type_counts: dict[str, int] = {}
+    for el in els:
+        eid = str(el.get("elementId") or "")
+        if eid in CHROME_ELEMENT_IDS or eid.startswith(("hdr_pill_", "watermark_", "so_what_")):
+            continue
+        body_ids.add(eid)
+        et = str(el.get("elementType") or "")
+        type_counts[et] = type_counts.get(et, 0) + 1
+
+    if "editorial_table" in body_ids:
+        return "table_three_line"
+    if "cmp_bar_0" in body_ids or "cmp_bg_0" in body_ids:
+        return "two_col_compare"
+    if "left_field_bg" in body_ids or "left_thesis" in body_ids:
+        return "asymmetric_3_7"
+    if "kpi_val_1" in body_ids:
+        return "kpi_editorial_row"
+    if "main_chart" in body_ids:
+        return "chart_left_insights"
+    if "tl_axis" in body_ids:
+        return "timeline_horizontal"
+    if "arch_tag_bg_1" in body_ids:
+        return "architecture_layers"
+    if "left_img" in body_ids:
+        return "image_left_points"
+    if "fw_arc_1" in body_ids:
+        return "flywheel_cycle"
+    if "fn_tier_1" in body_ids:
+        return "funnel_pyramid"
+    if "manifesto_text" in body_ids:
+        return "quote_manifesto"
+    if type_counts.get("table", 0) > 0:
+        return "raw:table"
+    if type_counts.get("chart", 0) > 0:
+        return "raw:chart"
+    if type_counts.get("image", 0) > 0:
+        return "raw:image"
+    return "raw:text_layout"
+
+
+def _check_deck_rhythm(
+    loaded_pages: list[tuple[int, str, dict[str, Any]]],
+    issues: list[CheckIssue],
+) -> None:
+    """Warn when >=3 consecutive content slides share the same layout signature (or >=2 consecutive tables)."""
+    if len(loaded_pages) < 3:
+        return
+
+    def _flush(sig: str | None, run: list[tuple[int, str]]) -> None:
+        if not sig or not run:
+            return
+        if sig in ("table_three_line", "raw:table") and len(run) >= 2:
+            p_span = f"pages {run[0][0]}..{run[-1][0]}"
+            issues.append(CheckIssue(
+                severity="Warning",
+                issue_type="RhythmWarning",
+                file=run[-1][1],
+                element_id="",
+                detail=f"{len(run)} consecutive full-width tables ({p_span}); break visual fatigue with chart_left_insights, bento_asymmetric, or kpi_editorial_row",
+            ))
+        elif len(run) >= 3:
+            p_span = f"pages {run[0][0]}..{run[-1][0]}"
+            issues.append(CheckIssue(
+                severity="Warning",
+                issue_type="RhythmWarning",
+                file=run[-1][1],
+                element_id="",
+                detail=f"{len(run)} consecutive slides repeat layout '{sig}' ({p_span}); alternate with bento_asymmetric, chart_left_insights, image_left_points, or chapter_divider",
+            ))
+
+    cur_sig: str | None = None
+    cur_run: list[tuple[int, str]] = []
+    for pnum, rel, pdata in loaded_pages:
+        sig = _extract_layout_signature(pdata)
+        if sig is None:
+            _flush(cur_sig, cur_run)
+            cur_sig = None
+            cur_run = []
+            continue
+        if sig == cur_sig:
+            cur_run.append((pnum, rel))
+        else:
+            _flush(cur_sig, cur_run)
+            cur_sig = sig
+            cur_run = [(pnum, rel)]
+    _flush(cur_sig, cur_run)
+
+
 def check_deck_full(
     deck_dir: Path,
     page_spec: str | None = None,
@@ -546,6 +644,9 @@ def check_deck_full(
         _check_page_layout_and_image_contrast(
             pdata, rel, deck_root, theme_colors, text_styles, float(w), float(h), issues
         )
+
+    if page_spec is None and len(loaded_pages) >= 3:
+        _check_deck_rhythm(loaded_pages, issues)
 
     if dom_check and pptd is not None and loaded_pages:
         blocked_urls: list[str] = []

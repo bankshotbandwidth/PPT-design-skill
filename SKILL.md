@@ -10,7 +10,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **根目录（`SKILL_ROOT`）**：本 `SKILL.md` 所在目录，所有脚本与离线资产均从此处读取；单次会话产物写入 `workspace/<session_id>/`（路径含中文/空格时一律加双引号，命令统一使用 `bash` 与正斜杠 `/`）。
 - **核心 CLI**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" <subcommand>`
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（**有用户图片时先跑**）；
-  - `media --category cover|chapter|inset|cutout --query "关键词" --top 6`：离线按需检索 154 张精选图库（**不要直接读取 32KB `manifest.json`**）；
+  - `media --recommend-deck --scenario 01..07 --query "关键词" [--tone light|dark]`：一键推荐整套配图方案（含封面 + 章节 + 4 个高匹配 3D 透明主体 `cutout` + 实证图 + 8 个推荐矢量图标）；也支持 `--category cover|chapter|inset|cutout --query "关键词"` 按类检索（内置业务同义词与零空载保底，**不要直接读取 32KB `manifest.json`**）；
   - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / copied_media / missing_media` 回执；
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG 与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
@@ -42,7 +42,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
-1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② `byd_ppt.py media` 检索离线 154 张无字图库 → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
+1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的封面、章节、**48 款 3D 透明主体（`cutout`）**与 **67 款矢量图标（`fas:*`）**，并在封面/章节/Bento/3:7/KPI 等关键页点睛使用 2~4 处 → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
 2. **双轨生成**：常规页可用 `blueprint.yaml` 调用 20 套宏后 `compile`（核对回执中 `missing_media` 为空）；**遇到超宽代码/架构截图、多图展陈或非常规版式时，直接编写或修改 `pages/*.page` 的 7 大原子元素，不要被宏槽位框死**。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"

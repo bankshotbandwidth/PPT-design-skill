@@ -762,6 +762,331 @@ elements:
     print("  [P0 Harness Sensors: TextOverlap(.ppt-text-inner) + LowContrast + PageUnderfilled + BalanceWarning]: PASS")
 
 
+def test_p1a_3d_cutouts_icons_and_media_recommender() -> None:
+    """Verify P1-A: semantic synonym search, zero-empty fallback, --recommend-deck, and 6 macros with 3D cutouts & icons."""
+    # 1. Synonym search: "储能 动力" -> must hit cut_02_battery
+    m_syn = run_cli("media", "--category", "cutout", "--query", "储能 动力", "--top", "4")
+    assert m_syn.returncode == 0
+    syn_items = json.loads(m_syn.stdout)["items"]
+    assert any(it["id"] == "cut_02_battery" for it in syn_items), f"Synonym search failed to hit cut_02_battery: {syn_items}"
+
+    # 2. Zero-empty fallback on nonsense query
+    m_fb = run_cli("media", "--category", "cutout", "--query", "火星未知词汇xyz999", "--scenario", "02-tech", "--top", "3")
+    assert m_fb.returncode == 0
+    fb_items = json.loads(m_fb.stdout)["items"]
+    assert len(fb_items) == 3 and all(it.get("fallback") for it in fb_items), f"Zero-empty fallback failed: {fb_items}"
+
+    # 3. One-shot --recommend-deck visual kit
+    m_kit = run_cli("media", "--recommend-deck", "--scenario", "02-tech", "--query", "数据中台 算力 芯片")
+    assert m_kit.returncode == 0
+    kit = json.loads(m_kit.stdout)
+    assert len(kit["covers"]) >= 1 and len(kit["chapters"]) >= 1 and len(kit["cutouts"]) == 4 and len(kit["icons"]) == 8
+
+    # 4. Compile & verify all 6 upgraded macros (cover_editorial, chapter_divider, bento_asymmetric, asymmetric_3_7, kpi_editorial_row, two_col_compare)
+    d = WORK / "p1a_3d_icons_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp_path = WORK / "p1a_3d_icons_bp.yaml"
+    bp_path.write_text("""
+title: "P1-A 3D 悬浮主体与矢量图标全面唤醒验证"
+theme_id: cleanroom_optical_silver
+footer_text: "P1-A 视觉资产唤醒专项验证"
+slides:
+  - macro: cover_editorial
+    slug: cover_3d
+    kicker: "CLEANROOM OPTICAL SILVER"
+    title: "新一代数据中台与异构智算架构升级"
+    subtitle: "透明 3D 悬浮主体展台 · 100% 离线原生可编辑"
+    cutout: "cutouts_png/cut_03_ai_chip.png"
+    status_line: "核心集群吞吐提升 3.4 倍 · 推理成本下降 38%"
+    org: "平台架构专项组"
+    date: "2026.12"
+  - macro: chapter_divider
+    slug: chapter_3d
+    number: "01"
+    title: "电池与算力底座协同突破"
+    subtitle: "章节页右侧 3D 透明主体与微光环自然融合"
+    cutout: "cutouts_png/cut_02_battery.png"
+  - macro: bento_asymmetric
+    slug: bento_3d
+    section: "核心突破"
+    title: "算力池化与存储分层驱动全链路效能跃迁"
+    hero:
+      tag: "异构算力底座"
+      icon: "fas:microchip"
+      value: "3.4×"
+      delta: "+64% ↗"
+      title: "统一调度消除碎片损耗"
+      body: "跨集群张量并行与智能队列调度，将有效利用率稳定拉升至 92%。"
+      cutout: "cutouts_png/cut_34_database.png"
+    top_right:
+      tag: "低时延引擎"
+      value: "18ms"
+      title: "P99 实时检索响应"
+      body: "冷热分层索引与向量加速协同，端到端查询耗时压降 52%。"
+    bottom_left:
+      tag: "高可用"
+      icon: "fas:shield-halved"
+      value: "99.99%"
+      title: "多活容灾"
+      body: "跨机房秒级切换。"
+    bottom_right:
+      tag: "降本"
+      icon: "fas:bolt"
+      value: "-38%"
+      title: "单位算力成本"
+      body: "全周期 TCO 显著优化。"
+  - macro: asymmetric_3_7
+    slug: asym_3d
+    section: "架构演进"
+    title: "三大工程支柱保障平台长周期平滑演进"
+    left_metric: "100%"
+    left_heading: "全域核心资产血缘可追溯"
+    left_body: "覆盖 38 个业务域与万级数据表。"
+    cutout: "cutouts_png/cut_06_cloud_server.png"
+    points:
+      - tag: "01"
+        heading: "批流一体实时计算引擎"
+        body: "统一 SQL 与状态管理层，消除离线与实时双链路口径偏差。"
+      - tag: "02"
+        heading: "自动化数据质量拦截门禁"
+        body: "上线前自动执行血缘影响评估与异常波动熔断，故障率下降 71%。"
+      - tag: "03"
+        heading: "多租户细粒度安全隔离"
+        body: "行级权限控制与敏感字段动态脱敏，满足全集团内网合规要求。"
+  - macro: kpi_editorial_row
+    slug: kpi_icons
+    section: "量化成效"
+    title: "Q4 核心效能指标全面兑现业务价值"
+    pill_deltas: true
+    metrics:
+      - label: "集群综合利用率"
+        value: "92.4%"
+        delta: "+18.5pp ↗"
+        note: "闲置 GPU 碎片回收率大幅提升"
+        icon: "fas:microchip"
+      - label: "存储单位成本"
+        value: "-38.5%"
+        delta: "超预期"
+        note: "冷热分层自动归档零感知迁移"
+        icon: "fas:database"
+      - label: "线上零事故运行"
+        value: "365天"
+        delta: "99.99% SLA"
+        note: "全链路自动化容灾演练常态化"
+        icon: "fas:shield-halved"
+    takeaway: "不新增硬件预算前提下，新底座可平滑承载未来 18 个月全业务域算力翻倍需求。"
+  - macro: two_col_compare
+    slug: cmp_icons
+    section: "方案对比"
+    title: "新旧数据底座架构能力代际跃迁对比"
+    left:
+      title: "传统烟囱式数仓架构"
+      icon: "fas:triangle-exclamation"
+      items:
+        - heading: "算力孤岛严重"
+          body: "各业务线独立采购集群，高峰排队与低谷闲置并存。"
+        - heading: "批流口径割裂"
+          body: "离线 T+1 与实时链路重复开发，核对运维人力成本高。"
+    right:
+      title: "新一代洁净室智算湖仓"
+      icon: "fas:circle-check"
+      items:
+        - heading: "全局弹性池化调度"
+          body: "分钟级扩缩容与异构混部，算力利用率跃升至 92%。"
+        - heading: "湖仓一体统一语义"
+          body: "一份数据服务批流与 AI 推理，研发交付周期缩短一半。"
+""", encoding="utf-8")
+
+    comp = run_cli("compile", str(bp_path), "-o", str(d))
+    assert comp.returncode == 0, f"P1-A compile failed: {comp.stderr}"
+    comp_d = json.loads(comp.stdout)
+    assert comp_d["missing_media"] == [], f"Unexpected missing_media: {comp_d['missing_media']}"
+    assert comp_d["copied_media"] >= 4, f"Expected >=4 3D cutouts copied, got {comp_d['copied_media']}"
+
+    chk = run_cli("check", str(d), "--json")
+    chk_d = json.loads(chk.stdout)
+    assert chk_d["ok"] and chk_d["warning_count"] == 0, f"P1-A check issues: {chk_d['lines']}"
+
+    shot = run_cli("screenshot", str(d), "-o", str(WORK / "p1a_shots"), "--scale", "2")
+    assert shot.returncode == 0, f"P1-A screenshot failed: {shot.stderr}"
+
+    pptx_out = WORK / "p1a_3d_icons.pptx"
+    exp = run_cli("export", str(d), "-o", str(pptx_out))
+    assert exp.returncode == 0 and pptx_out.exists()
+    exp_d = json.loads(exp.stdout)
+    assert exp_d["skipped_images"] == [] and exp_d["pages"] == 6
+    print("  [P1-A Semantic Media Recommender + 3D Cutouts & Vector Icons in 6 Core Macros]: PASS")
+
+
+def test_p1b_tonal_fields_so_what_window_frame_and_rhythm() -> None:
+    """Verify P1-B: borderless tonal surface fields, universal so_what synthesis strip, window mockup frame & RhythmWarning."""
+    # 1. Showcase deck exercising tonal fields, so_what strip across 5 macros, and window mockup frame
+    d = WORK / "p1b_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp_path = WORK / "p1b_showcase_blueprint.yaml"
+    bp_path.write_text("""
+title: "P1-B 微色差场域、底部结论条与样机框验收"
+theme_id: cleanroom_optical_silver
+footer_text: "企业级汇报样例 · P1-B 排版均衡与视觉节奏"
+slides:
+  - macro: asymmetric_3_7
+    slug: asym_sowhat
+    section: "01 · 战略锚点"
+    title: "左场域托底与底部结论条彻底消除头重脚轻感"
+    left_metric: "99.9%"
+    left_heading: "核心数据资产全链路可观测"
+    left_body: "洁净室亮白场域自然承托核心判断，视觉层级一目了然。"
+    cutout: "cutouts_png/cut_03_ai_chip.png"
+    points:
+      - tag: "01"
+        heading: "微色差场域替代生硬黑框"
+        body: "在光学银灰底面上叠加纯白无边框场域，实现 3%~5% 柔和明度跃迁。"
+      - tag: "02"
+        heading: "主体高度动态让位零重叠"
+        body: "启用底部结论条后，正文区底边自动收束至 y=446，确保零碰撞。"
+      - tag: "03"
+        heading: "100% 原生可编辑导出"
+        body: "所有场域块与色条均为标准 OOXML 矢量图形，WPS 打开零失真。"
+    so_what: "微色差场域 + 底部一句话结论条，让每一页汇报都具备咨询级视觉收束力。"
+  - macro: two_col_compare
+    slug: cmp_sowhat
+    section: "02 · 方案演进"
+    title: "新旧平台架构能力对比呈现清晰主次关系"
+    left:
+      title: "旧版分散式方案"
+      icon: "fas:triangle-exclamation"
+      items:
+        - heading: "运维割裂"
+          body: "各业务域独立部署，版本碎片化严重。"
+        - heading: "扩容缓慢"
+          body: "人工申请资源，交付周期长达 2 周。"
+    right:
+      title: "新一代统一底座"
+      icon: "fas:circle-check"
+      items:
+        - heading: "统一纳管"
+          body: "全域标准协议接入，零侵入平滑升级。"
+        - heading: "秒级弹性"
+          body: "基于负载自动扩缩容，资源利用率提升 45%。"
+    so_what_label: "决策建议"
+    so_what: "建议 Q1 完成核心交易域灰度切换，Q2 全面推广至集团 12 个事业部。"
+  - macro: image_left_points
+    slug: win_mockup
+    section: "03 · 系统实景"
+    title: "极简窗口样机框让代码与界面截图瞬间体面"
+    image: "insets_4x3/ins_28.jpg"
+    image_frame: window
+    frame_title: "Smart Grid Control Console · v2.4"
+    image_caption: "图：系统监控主界面实时运行态势"
+    points:
+      - heading: "原生矢量极简顶栏"
+        body: "自带微圆角外框、三色圆点与可选窗口标题，彻底告别生硬裸贴截图。"
+      - heading: "默认 contain 零裁切"
+        body: "样机框内图默认完整展示，不切掉截图边缘的关键菜单与指标数字。"
+      - heading: "底部结论收束要点"
+        body: "配合底部 so_what 条一句话交代截图背后的业务价值。"
+    so_what: "所有产品原型、代码与架构截图均可一键套用 window 样机框实现零失真展示。"
+  - macro: architecture_layers
+    slug: arch_sowhat
+    section: "04 · 分层架构"
+    title: "四层解耦架构支撑高并发企业级实时推理"
+    layers:
+      - name: "应用接入层"
+        modules: ["桌面智能体", "研发助手", "BI 洞察"]
+      - name: "编排调度层"
+        highlight: true
+        modules: ["意图路由", "工具沙箱", "质量门禁"]
+      - name: "模型与资产层"
+        modules: ["离线视觉库", "矢量图元库", "原生导出引擎"]
+    so_what: "编排调度层与物理检查引擎完全解耦，未来底层模型升级可直接享受能力红利。"
+  - macro: bento_asymmetric
+    slug: bento_sowhat
+    section: "05 · 全景成果"
+    title: "Bento 非对称拼图兼容底部结论条动态收束"
+    hero:
+      tag: "效率跃迁"
+      icon: "fas:rocket"
+      value: "4.2×"
+      delta: "+320%"
+      title: "端到端交付提速"
+      body: "物理底座快检通过直出，减少无效等待。"
+      cutout: "cutouts_png/cut_02_battery.png"
+    top_right:
+      tag: "视觉一致"
+      value: "100%"
+      title: "WPS 所见即所得"
+      body: "零隐式投影、标准企业字体白名单全面落地。"
+    bottom_left:
+      tag: "资产唤醒"
+      value: "48款"
+      title: "3D 透明主体"
+      body: "按需一键成套推荐。"
+    bottom_right:
+      tag: "离线图标"
+      value: "67款"
+      title: "矢量办公图标"
+      body: "纯内网零外链。"
+    so_what: "五类高频宏全面支持底部一句话结论条，彻底杜绝下半屏空洞与元素碰撞。"
+""", encoding="utf-8")
+
+    comp = run_cli("compile", str(bp_path), "-o", str(d))
+    assert comp.returncode == 0, f"P1-B compile failed: {comp.stderr}"
+    chk = run_cli("check", str(d), "--json")
+    chk_d = json.loads(chk.stdout)
+    assert chk_d["ok"] and chk_d["warning_count"] == 0, f"P1-B showcase check issues: {chk_d['lines']}"
+
+    shot = run_cli("screenshot", str(d), "-o", str(WORK / "p1b_shots"), "--scale", "2")
+    assert shot.returncode == 0, f"P1-B screenshot failed: {shot.stderr}"
+
+    pptx_out = WORK / "p1b_showcase.pptx"
+    exp = run_cli("export", str(d), "-o", str(pptx_out))
+    assert exp.returncode == 0 and pptx_out.exists()
+
+    # 2. Negative test for RhythmWarning (3 consecutive identical macros + 2 consecutive tables)
+    dr = WORK / "p1b_rhythm_neg"
+    if dr.exists():
+        shutil.rmtree(dr)
+    r_bp = WORK / "p1b_rhythm_neg.yaml"
+    r_bp.write_text("""
+title: "节奏同构检测负向用例"
+theme_id: cleanroom_optical_silver
+slides:
+  - macro: two_col_compare
+    slug: cmp_1
+    title: "对比页一"
+    left: {title: "A1", items: ["条目一", "条目二"]}
+    right: {title: "B1", items: ["条目一", "条目二"]}
+  - macro: two_col_compare
+    slug: cmp_2
+    title: "对比页二"
+    left: {title: "A2", items: ["条目一", "条目二"]}
+    right: {title: "B2", items: ["条目一", "条目二"]}
+  - macro: two_col_compare
+    slug: cmp_3
+    title: "对比页三"
+    left: {title: "A3", items: ["条目一", "条目二"]}
+    right: {title: "B3", items: ["条目一", "条目二"]}
+  - macro: table_three_line
+    slug: tbl_1
+    title: "表格页一"
+    headers: ["维度", "指标"]
+    rows: [["项1", "98%"], ["项2", "95%"]]
+  - macro: table_three_line
+    slug: tbl_2
+    title: "表格页二"
+    headers: ["维度", "指标"]
+    rows: [["项1", "99%"], ["项2", "96%"]]
+""", encoding="utf-8")
+    assert run_cli("compile", str(r_bp), "-o", str(dr)).returncode == 0
+    r_chk = json.loads(run_cli("check", str(dr), "--json").stdout)
+    rhythm_warns = [i for i in r_chk["issues"] if i["type"] == "RhythmWarning"]
+    assert len(rhythm_warns) == 2, f"Expected 2 RhythmWarnings (3x compare + 2x table), got: {r_chk['lines']}"
+    assert r_chk["ok"], "RhythmWarning must be Warning severity and never block export!"
+    print("  [P1-B Tonal Fields + Universal so_what Strip + Window Mockup + RhythmWarning]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -771,6 +1096,8 @@ def main() -> None:
     test_p1_visual_upgrade_features()
     test_p2_tier3_visual_upgrade_features()
     test_p0_harness_balance_contrast_and_collision()
+    test_p1a_3d_cutouts_icons_and_media_recommender()
+    test_p1b_tonal_fields_so_what_window_frame_and_rhythm()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

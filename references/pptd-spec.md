@@ -29,27 +29,28 @@
 ### 单页通用增强字段（适用于大多数内容页宏）
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
 - `title_highlight: "核心短语"`（可选 `highlight_color: "#FDE04788"`）：标题关键词下方荧光笔高亮色带；
-- `watermark: "01"` / `"2026"`：角落 6.5% 极浅出血巨型水印纹理。
+- `watermark: "01"` / `"2026"`：角落 6.5% 极浅出血巨型水印纹理；
+- `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，自动动态缩放正文区零重叠）。
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
 > 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge / title_highlight / watermark`；以下列出各宏专属字段（均为 `blueprint.yaml` 的 `pages[]` 项内字段）：
-- `cover_editorial`：左 62% 巨型标题+状态条 + 右 38% 色块/配图；字段：`title, subtitle, kicker, tag, status_line, image, dark, title_size, org, author, date`
+- `cover_editorial`：左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
 - `cover_split_image`：整版出血 `16:9` 左留白封面图 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
 - `toc_editorial`：左大字目录锚点 + 右细线编号目录；字段：`toc_heading, toc_desc, items: [{title, desc}]`（或字符串列表）
-- `chapter_divider`：深色/纹理底 + 章节巨型数字 + 标题；字段：`number, title, subtitle, image, watermark`
-- `asymmetric_3_7`：左 30% 核心判断/大数字 + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, points: [{tag, heading, body}]`
-- `kpi_editorial_row`：3~4 列大数字 KPI 看板 + 底部结论条；字段：`metrics: [{value, label, delta, note}], pill_deltas, takeaway_label, takeaway`
+- `chapter_divider`：深色/纹理底 + 章节巨型数字 + 标题（支持右侧悬浮 3D 主体）；字段：`number, title, subtitle, image, cutout, watermark`
+- `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`
+- `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta, note, icon}], pill_deltas, takeaway_label, takeaway`
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories...}, callout_number, callout_label, insights: [str]`
-- `two_col_compare`：顶粗线双栏对比；字段：`left: {title, items: [{heading, body}]}, right: {title, items: [{heading, body}]}`
+- `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`
 - `timeline_horizontal`：带箭头横向时间轴（3~5 阶段）；字段：`stages: [{time, title, desc, highlight}]`
 - `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float], note`
 - `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`
-- `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_shape: arch|pill|roundRect|ellipse|cutout, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`
+- `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`
 - `quote_manifesto`：高张力定调金句页；字段：`quote, quote_highlight, highlight_color, attribution, dark, font_size, watermark`
 - `closing_loop`：行动清单闭环封底页；字段：`title, title_size, subtitle, next_steps: [str], dark, org, contact, date`
 
 ### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
-- `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）
+- `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块支持 `cutout` 3D 悬浮主体 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）
 - `flywheel_cycle`：环形飞轮 / 闭环生态图（`center_title / center_sub` + 3~5 段 `stages: [{title, desc}]`）
 - `funnel_pyramid`：漏斗转化 / 金字塔分层图（`variant: funnel|pyramid` + 3~5 层 `layers: [{label, value, desc}]`）
 - `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（`items: [{label, note, percent, value, status, highlight}]` 或 `{before, after}` 哑铃模式）

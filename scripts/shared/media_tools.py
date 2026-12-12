@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Lightweight read-only media sensing tools for byd-ppt-maker (Better Harness):
+Lightweight read-only media sensing & semantic recommendation tools for byd-ppt-maker (Better Harness):
   1. probe_local_media: Measure objective resolution, aspect ratio, orientation & brightness
      of user-provided images so the agent can make informed layout decisions.
-  2. query_curated_media: Search the offline 154-image curated library on demand without
-     loading the full 32KB manifest.json into model context.
+  2. query_curated_media: Search the offline 154-image curated library with business synonym
+     expansion & zero-empty fallback (no need to load 32KB manifest.json into model context).
+  3. recommend_deck_media: One-shot visual kit recommender returning matched covers, chapters,
+     3D transparent cutouts, insets & vector icons for a scenario/topic/tone.
 """
 from __future__ import annotations
 
@@ -15,6 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
+
+from .icons import ICON_PATHS
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = SKILL_ROOT / "assets" / "curated_media" / "manifest.json"
@@ -36,6 +40,72 @@ CATEGORY_ALIASES = {
     "cutouts_png": "cutouts_png",
     "3d": "cutouts_png",
 }
+
+# Business & engineering synonym clusters so queries like "储能/大模型/降本/出海" reliably hit 3D cutouts & covers
+SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("电池", "电芯", "刀片", "储能", "动力", "续航", "ctb", "battery", "pack", "超充", "充电", "charger"),
+    ("芯片", "算力", "半导体", "晶圆", "大模型", "ai", "智能体", "agent", "神经网络", "llm", "gpu", "npu", "chip", "neural", "机器人", "robot"),
+    ("智驾", "自动驾驶", "激光雷达", "座舱", "车机", "网联", "adas", "lidar", "cockpit", "car", "汽车", "新能源", "suv", "越野", "车型", "ev"),
+    ("电机", "电驱", "底盘", "总成", "动力总成", "motor"),
+    ("数据", "中台", "数据库", "湖仓", "看板", "报表", "bi", "云", "服务器", "集群", "架构", "算力", "cloud", "server", "database", "dashboard", "prism", "棱镜"),
+    ("工厂", "产线", "制造", "智造", "机械臂", "品质", "质量", "8d", "预警", "合规", "安全", "风控", "盾牌", "齿轮", "精密", "quality", "shield", "gear", "beacon"),
+    ("经营", "增长", "营收", "利润", "kpi", "okr", "目标", "战略", "降本", "增效", "成本", "财务", "投决", "里程碑", "奖杯", "荣誉", "target", "growth", "cost", "trophy", "calendar", "milestone"),
+    ("供应链", "出海", "全球", "海外", "货轮", "物流", "仓储", "港口", "合作", "生态", "握手", "招商", "客户", "展厅", "globe", "ship", "logistics", "handshake", "showroom"),
+    ("零碳", "碳中和", "绿电", "光伏", "风电", "esg", "环保", "园区", "城市", "智慧城市", "green", "leaf", "city"),
+    ("培训", "课程", "赋能", "学习", "团队", "协作", "沟通", "办公", "多端", "流程", "工作流", "自动化", "书", "咖啡", "study", "books", "workflow", "multi_device", "speech"),
+    ("发布", "路演", "演讲", "火箭", "启航", "创新", "突破", "洞察", "放大镜", "rocket", "bulb", "microphone", "lens", "plane"),
+)
+
+# Cool/zero-yellow preferred cover IDs for light mode so --recommend-deck naturally aligns with cleanroom silver aesthetic
+COOL_LIGHT_COVERS = {
+    "cov_02_tech_01", "cov_02_tech_02", "cov_02_tech_03", "cov_03_qual_02", "cov_03_qual_03",
+    "cov_04_biz_02", "cov_04_biz_03", "cov_05_ana_02", "cov_05_ana_04",
+    "cov_warm_02", "cov_warm_04", "cov_warm_08", "cov_warm_09", "cov_warm_11", "cov_warm_13", "cov_warm_14",
+    "cov_illus_01", "cov_illus_08", "cov_illus_10",
+}
+
+SCENARIO_DEFAULT_ICONS: dict[str, list[str]] = {
+    "01-management-report": ["fas:chart-line", "fas:bullseye", "fas:arrow-trend-up", "fas:trophy", "fas:calendar", "fas:users", "fas:clipboard-check", "fas:flag"],
+    "02-tech-engineering": ["fas:microchip", "fas:server", "fas:database", "fas:layer-group", "fas:cloud", "fas:code", "fas:bolt", "fas:shield-halved"],
+    "03-quality-8d-review": ["fas:shield-halved", "fas:triangle-exclamation", "fas:magnifying-glass", "fas:gears", "fas:industry", "fas:circle-check", "fas:wrench", "fas:list-check"],
+    "04-business-proposal": ["fas:rocket", "fas:handshake", "fas:globe", "fas:coins", "fas:chart-bar", "fas:building", "fas:leaf", "fas:arrow-trend-up"],
+    "05-analysis-decision": ["fas:chart-pie", "fas:scale-balanced", "fas:magnifying-glass", "fas:chart-line", "fas:compass", "fas:coins", "fas:target", "fas:file-lines"],
+    "06-education-training": ["fas:graduation-cap", "fas:book-open", "fas:lightbulb", "fas:users", "fas:clipboard-check", "fas:clock", "fas:star", "fas:circle-check"],
+    "07-brand-product-launch": ["fas:car", "fas:battery-full", "fas:bolt", "fas:gauge-high", "fas:microchip", "fas:rocket", "fas:star", "fas:shield-halved"],
+}
+
+SCENARIO_PREFIX_MAP = {
+    "01": "01-management-report",
+    "02": "02-tech-engineering",
+    "03": "03-quality-8d-review",
+    "04": "04-business-proposal",
+    "05": "05-analysis-decision",
+    "06": "06-education-training",
+    "07": "07-brand-product-launch",
+}
+
+
+def _normalize_scenario(scenario: str | None) -> str:
+    s = (scenario or "").strip().lower()
+    if not s:
+        return ""
+    for pref, full in SCENARIO_PREFIX_MAP.items():
+        if s.startswith(pref) or s in full:
+            return full
+    return s
+
+
+def _expand_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """Return (direct_tokens, synonym_tokens) for semantic matching."""
+    direct = list(dict.fromkeys(tokens))
+    syns: list[str] = []
+    for tk in direct:
+        for grp in SYNONYM_GROUPS:
+            if any(tk == term or (len(tk) >= 2 and (tk in term or term in tk)) for term in grp):
+                for term in grp:
+                    if term not in direct and term not in syns:
+                        syns.append(term)
+    return direct, syns
 
 
 def _probe_one_image(img_file: Path) -> dict[str, Any] | None:
@@ -88,6 +158,22 @@ def probe_local_media(target: Path) -> list[dict[str, Any]]:
     return results
 
 
+def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[str, Any]:
+    compact: dict[str, Any] = {
+        "category": cat,
+        "id": it.get("id", ""),
+        "file": it.get("file", ""),
+        "scenario": it.get("scenario", ""),
+        "tag": it.get("tag", it.get("name", "")),
+        "tone": it.get("tone", ""),
+    }
+    if it.get("accent"):
+        compact["accent"] = it["accent"]
+    if fallback:
+        compact["fallback"] = True
+    return compact
+
+
 def query_curated_media(
     category: str | None = None,
     query: str = "",
@@ -95,7 +181,7 @@ def query_curated_media(
     tone: str | None = None,
     top: int = 6,
 ) -> list[dict[str, Any]]:
-    """Query offline curated_media manifest and return compact top-N matches."""
+    """Query offline curated_media manifest with semantic synonym expansion & zero-empty fallback."""
     if not MANIFEST_PATH.is_file():
         return []
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -106,44 +192,102 @@ def query_curated_media(
     else:
         cats = all_cats
 
-    tokens = [t.lower() for t in re.split(r"[\s,，、/|]+", (query or "").strip()) if t]
-    scen_q = (scenario or "").strip().lower()
+    raw_tokens = [t.lower() for t in re.split(r"[\s,，、/|]+", (query or "").strip()) if t]
+    direct_tokens, syn_tokens = _expand_tokens(raw_tokens)
+    scen_q = _normalize_scenario(scenario)
     tone_q = (tone or "").strip().lower()
 
-    scored: list[tuple[int, int, dict[str, Any]]] = []
+    scored: list[tuple[float, int, dict[str, Any]]] = []
+    fallback_pool: list[tuple[float, int, dict[str, Any]]] = []
     order_idx = 0
+
     for cat in cats:
         items = data.get(cat) or []
         for it in items:
             if not isinstance(it, dict):
                 continue
             order_idx += 1
-            if tone_q and str(it.get("tone") or "").lower() != tone_q:
+            item_tone = str(it.get("tone") or "").lower()
+            # Cutouts are transparent PNGs without light/dark tone restriction
+            if tone_q and cat != "cutouts_png" and item_tone and item_tone != tone_q:
                 continue
             item_scen = str(it.get("scenario") or "").lower()
-            if scen_q and scen_q not in item_scen:
+            scen_match = (not scen_q) or (scen_q in item_scen) or (scen_q[:2] == item_scen[:2])
+            if scen_q and not scen_match and not raw_tokens:
                 continue
+
+            tag_l = str(it.get("tag") or "").lower()
             haystack = " ".join(
                 str(it.get(k) or "") for k in ("id", "file", "scenario", "tag", "tone", "name", "desc")
             ).lower()
-            score = 0
-            for tk in tokens:
-                if tk in haystack:
-                    score += 3 if tk in str(it.get("tag") or "").lower() else 1
-            if tokens and score == 0:
-                continue
-            compact = {
-                "category": cat,
-                "id": it.get("id", ""),
-                "file": it.get("file", ""),
-                "scenario": it.get("scenario", ""),
-                "tag": it.get("tag", it.get("name", "")),
-                "tone": it.get("tone", ""),
-            }
-            if it.get("accent"):
-                compact["accent"] = it["accent"]
-            scored.append((-score, order_idx, compact))
 
-    scored.sort(key=lambda x: (x[0], x[1]))
+            cool_bonus = 0.6 if (cat == "covers_16x9" and tone_q != "dark" and it.get("id") in COOL_LIGHT_COVERS) else 0.0
+            scen_bonus = 1.2 if (scen_q and scen_match) else 0.0
+            fallback_pool.append((-(scen_bonus + cool_bonus), order_idx, _compact_item(cat, it, fallback=True)))
+
+            score = 0.0
+            for tk in direct_tokens:
+                if tk in tag_l:
+                    score += 4.0
+                elif tk in haystack:
+                    score += 2.0
+            for stk in syn_tokens:
+                if stk in tag_l:
+                    score += 1.6
+                elif stk in haystack:
+                    score += 0.9
+
+            if raw_tokens and score <= 0.0:
+                continue
+            total_score = score + scen_bonus + cool_bonus
+            scored.append((-total_score, order_idx, _compact_item(cat, it)))
+
     limit = max(1, min(20, int(top)))
-    return [row[2] for row in scored[:limit]]
+    if scored:
+        scored.sort(key=lambda x: (x[0], x[1]))
+        return [row[2] for row in scored[:limit]]
+
+    # Zero-empty fallback: always return best scenario/tone candidates so the agent never gives up on visuals
+    fallback_pool.sort(key=lambda x: (x[0], x[1]))
+    return [row[2] for row in fallback_pool[:limit]]
+
+
+def recommend_deck_media(
+    scenario: str | None = None,
+    query: str = "",
+    tone: str | None = "light",
+) -> dict[str, Any]:
+    """One-call visual kit recommender: returns matched covers, chapters, 3D cutouts, insets & icons."""
+    scen_norm = _normalize_scenario(scenario) or "01-management-report"
+    tone_norm = (tone or "light").strip().lower()
+    if tone_norm not in ("light", "dark"):
+        tone_norm = "light"
+
+    covers = query_curated_media(category="cover", query=query, scenario=scen_norm, tone=tone_norm, top=2)
+    chapters = query_curated_media(category="chapter", query=query, scenario=scen_norm, tone=tone_norm, top=2)
+    cutouts = query_curated_media(category="cutout", query=query, scenario=scen_norm, tone=None, top=4)
+    insets = query_curated_media(category="inset", query=query, scenario=scen_norm, tone=None, top=2)
+
+    # Pick 8 relevant offline vector icons
+    icons = list(SCENARIO_DEFAULT_ICONS.get(scen_norm, SCENARIO_DEFAULT_ICONS["01-management-report"]))
+    raw_tokens = [t.lower() for t in re.split(r"[\s,，、/|]+", (query or "").strip()) if t]
+    _, syn_tokens = _expand_tokens(raw_tokens)
+    extra_icons: list[str] = []
+    for tk in raw_tokens + syn_tokens:
+        for ik in ICON_PATHS:
+            if len(tk) >= 2 and (tk == ik or tk in ik):
+                f_ik = f"fas:{ik}"
+                if f_ik not in extra_icons:
+                    extra_icons.append(f_ik)
+    merged_icons = list(dict.fromkeys(extra_icons + icons))[:8]
+
+    return {
+        "ok": True,
+        "scenario": scen_norm,
+        "tone": tone_norm,
+        "covers": covers,
+        "chapters": chapters,
+        "cutouts": cutouts,
+        "insets": insets,
+        "icons": merged_icons,
+    }

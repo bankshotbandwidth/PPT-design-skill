@@ -19,7 +19,8 @@
 | `ISS-004` | 2026-12-10 | 2026-12-10 00:22 | v2 架构演进（减法 + Harness 加法） | 清理 11 个冷门字体减重 ~17MB、`SKILL.md` 与 7 份场景小文件瘦身、`check` 溢出附带坐标字号、`compile` 结构化回执、新增 `patch el` 与 `--name` 并行灰度打包 | 已修复（`feat/v2-less-structure` 分支并行灰度） | `a3ce157` |
 | `ISS-005` | 2026-12-10 | 2026-12-10 21:22 | SkillHub 敏感词扫描 / 打包门禁 | 上传 SkillHub 时 `scripts/core/exporter_pptx.py` 命中敏感词 `bullet`，将内部字典键改名为 `list_marker` 并在 `package_skillhub.py` 增加打包前拦截 | 已修复（已推送） | `b253035` |
 | `ISS-006` | 2026-12-10 | 2026-12-10 22:10 | 物理感官 / 排版品味（Less structure, more intelligence） | 线上反馈 4 项体验问题：字体横向溢出串行、`bento_asymmetric` 导致等权项重点失真、内容页静默丢标题、非明细信息过度使用三线表 | 已修复（已推送） | `9cc5d19` |
-| `ISS-007` | 2026-12-12 | 2026-12-12 19:20 | 零黄气配色重构 / 物理感官增强 / 质检提速（P0） | 实测反馈浅色模板偏黄陈旧、全套九宫格 VLM 终检耗时过长、页面下半屏空洞与低对比度缺少代码拦截及 `.ppt-text-inner` 撞车选择器漏检 | 已修复（本次推送） | 本次提交 |
+| `ISS-007` | 2026-12-12 | 2026-12-12 19:20 | 零黄气配色重构 / 物理感官增强 / 质检提速（P0） | 实测反馈浅色模板偏黄陈旧、全套九宫格 VLM 终检耗时过长、页面下半屏空洞与低对比度缺少代码拦截及 `.ppt-text-inner` 撞车选择器漏检 | 已修复（已推送） | `c2b4824` |
+| `ISS-008` | 2026-12-12 | 2026-12-12 20:00 | 3D/矢量素材全面唤醒 + 排版均衡与节奏防重（P1-A + P1-B） | 48 款 3D 透明主体与 67 款矢量图标利用率低；部分页面缺少微色差场域托底、底部一句话结论收束、截图样机框及连续页同构告警 | 已修复（本次推送） | 本次提交 |
 
 ---
 
@@ -236,7 +237,7 @@
 - **发现时间**：2026-12-12
 - **修复时间**：2026-12-12 19:20
 - **问题分类**：视觉配色重构 / 物理感官（Better Harness）/ 端到端提速
-- **关联 Commit**：本次提交
+- **关联 Commit**：`c2b4824`
 
 #### 1. 问题现象
 内部试用反馈以下核心优化诉求：
@@ -261,3 +262,33 @@
 - `test_core_pipeline.py`（6 步核心双向流水线）：`0 error / 0 warning` PASS；
 - `run_e2e_7scenarios_benchmark.py`（7 大场景 39 页全量基准）：7/7 全部 `err=0 warn=0` PASS（单套 5~6 页全链路耗时 `5.1s~6.7s`）；
 - 重新打包 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v2.zip` 并通过 SkillHub 安全特征自检。
+
+---
+
+### `ISS-008`：全面唤醒 48 款 3D 透明主体与 67 款矢量图标 + 排版均衡与相邻页节奏防重（P1-A + P1-B）
+
+- **发现时间**：2026-12-12
+- **修复时间**：2026-12-12 20:00
+- **问题分类**：视觉资产检索唤醒 / 排版美学与均衡 / 物理感官（Better Harness）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+内部试用与对比调研暴露两类高杠杆体验瓶颈：
+1. **3D 与矢量素材严重闲置**：内置 48 款无背景 3D 透明主体（`cutouts_png/`）与 67 款离线矢量图标在实测中极少被调用，根因是 `editorial-design-rules.md` 曾误导模型“80%纯底无图”、19/20 套宏没有 `cutout` 槽位、以及 `media` 子命令使用严格字面子串匹配导致频繁返回空列表；
+2. **排版层级与视觉节奏可进一步拔高**：部分内容页（如 `asymmetric_3_7`、`two_col_compare`、`kpi_editorial_row`）缺少洁净室级微色差场域托底与底部一句话 `so_what` 结论收束条；用户传入系统/代码/架构截图时缺少原生矢量极简窗口样机框；整套 PPT 缺少对连续 3 页同构或连续 2 页全屏表格的视觉节奏防重提醒。
+
+#### 2. 修复方案与改动文件
+1. **P1-A（全面唤醒 3D 主体与矢量图标）**：
+   - **`scripts/shared/media_tools.py` + `scripts/byd_ppt.py`**：新增 11 组工程与业务语义同义词库、零空结果保底回退（`fallback: True`）、冷调高清封面优先排序，以及 `media --recommend-deck --query "<主题>"` 一键成套配图推荐（一次返回封面 + 章节 + 4 张 3D 透明主体 + 4:3 配图 + 8 个推荐矢量图标）；
+   - **`scripts/core/skeleton_expander.py`**：为 `cover_editorial`、`chapter_divider`（同时修复深色底 `footer_page` 对比度）、`bento_asymmetric`（`hero.cutout`）、`asymmetric_3_7` 解锁原生 `cutout` 3D 透明主体槽位；为 `kpi_editorial_row`（`metrics[].icon`）和 `two_col_compare`（`left/right.icon`）解锁矢量图标槽位；`compile` 自动拷贝并本地化上述全部 `cutout` 引用；
+   - **`references/editorial-design-rules.md` + `SKILL.md` + `references/pptd-spec.md`**：清除“80%纯底无图”误导措辞，写入“每套 PPT 至少使用 1~2 枚 3D 透明主体与适量矢量图标”与 `--recommend-deck` 标准动线。
+2. **P1-B（融合 WorkBuddy / ppt-master 排版均衡与节奏防重）**：
+   - **`scripts/core/skeleton_expander.py`**：新增 `_surface_field_fill()` 与 `_make_synthesis_strip()`；为 `asymmetric_3_7`、`kpi_editorial_row`、`two_col_compare`、`architecture_layers` 引入无边框洁净室微色差场域托底；为 9 套高频内容宏全面支持通用底部一句话 `so_what` / `so_what_label` 结论条（主体高度动态让位零重叠）；为 `image_left_points` 新增 `image_frame: "window"`（可选 `frame_title`）100% 原生可编辑极简窗口样机框（默认 `contain` 零裁切）；
+   - **`scripts/core/checker.py`**：新增整套级几何签名与相邻页同构防重检测 `RhythmWarning`（连续 ≥ 3 页同构或连续 ≥ 2 页全屏表格发出非阻塞 Warning 提醒）。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（新增 `test_p1a_3d_cutouts_icons_and_media_recommender` 与 `test_p1b_tonal_fields_so_what_window_frame_and_rhythm`）：全部 8 组测试 100% PASS；
+- `test_core_pipeline.py`（全链路 6 项测试）：100% PASS（`errors=0, warnings=0`）；
+- `run_e2e_7scenarios_benchmark.py`（7 大高频办公场景 39 页端到端回归）：全部 `err=0, warn=0`，单套导出耗时 `5.01s~6.64s`；
+- 肉眼检视 P1-A（6 页）与 P1-B（5 页）渲染 `contact_sheet.png` 均清晰锐利、层次分明、零重叠；
+- `package_skillhub.py` 重新生成 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v2.zip`，安全模式自检 0 命中。
