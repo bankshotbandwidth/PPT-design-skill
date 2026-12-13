@@ -14,7 +14,7 @@ from typing import Any
 from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
@@ -673,6 +673,33 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                     ser.format.fill.background()
                     ser.format.line.color.rgb = rgb_c
                     ser.format.line.width = Pt(2.0)
+                    # Strip Office 2007 3D beveled diamond/red-square default markers in WPS:
+                    # explicitly inject crisp flat circle marker with matching stroke & zero effects
+                    ser_el = ser._element
+                    hex_v = f"{rgb_c[0]:02X}{rgb_c[1]:02X}{rgb_c[2]:02X}"
+                    for old_mk in list(ser_el.findall(qn("c:marker"))):
+                        ser_el.remove(old_mk)
+                    mk = etree.Element(qn("c:marker"))
+                    etree.SubElement(mk, qn("c:symbol"), val="circle")
+                    etree.SubElement(mk, qn("c:size"), val="5" if first_type == "radar" else "6")
+                    msp = etree.SubElement(mk, qn("c:spPr"))
+                    msf = etree.SubElement(msp, qn("a:solidFill"))
+                    etree.SubElement(msf, qn("a:srgbClr"), val="FFFFFF")
+                    mln = etree.SubElement(msp, qn("a:ln"), w="19050")
+                    mlsf = etree.SubElement(mln, qn("a:solidFill"))
+                    etree.SubElement(mlsf, qn("a:srgbClr"), val=hex_v)
+                    etree.SubElement(msp, qn("a:effectLst"))
+                    # Insert <c:marker> after <c:spPr> and before <c:cat>/<c:val>
+                    ins_idx = len(ser_el)
+                    for ci, ch in enumerate(list(ser_el)):
+                        if ch.tag in (qn("c:dPt"), qn("c:dLbls"), qn("c:trendline"), qn("c:errBars"), qn("c:cat"), qn("c:val"), qn("c:smooth")):
+                            ins_idx = ci
+                            break
+                    ser_el.insert(ins_idx, mk)
+                    # Ensure series spPr has empty <a:effectLst/> to kill implicit 3D shadow in WPS
+                    sp_pr = ser_el.find(qn("c:spPr"))
+                    if sp_pr is not None and sp_pr.find(qn("a:effectLst")) is None:
+                        etree.SubElement(sp_pr, qn("a:effectLst"))
                 elif first_type == "bar" and hl_cats:
                     hl_rgb = _rgb(hl_col_ref or base_col_ref, tc)
                     dim_rgb = _rgb(dim_col_ref, tc, "#CBD5E1")
@@ -696,6 +723,18 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 plot.data_labels.font.size = Pt(9)
                 plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
 
+        # Strip Office 2007 beveled 3D chart style (c14:style val="118" / c:style val="18") for crisp flat WPS rendering
+        cs_el = chart._chartSpace
+        for ac in list(cs_el.findall("{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent")):
+            if ac.find(".//{http://schemas.microsoft.com/office/drawing/2007/8/2/chart}style") is not None or ac.find(".//" + qn("c:style")) is not None:
+                cs_el.remove(ac)
+        for old_st in list(cs_el.findall(qn("c:style"))):
+            cs_el.remove(old_st)
+        st_el = etree.Element(qn("c:style"), val="2")
+        chart_node = cs_el.find(qn("c:chart"))
+        if chart_node is not None:
+            cs_el.insert(list(cs_el).index(chart_node), st_el)
+
         # Soften axes & gridlines
         if hasattr(chart, "value_axis"):
             va = chart.value_axis
@@ -705,11 +744,18 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             va.major_gridlines.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
             va.major_gridlines.format.line.width = Pt(0.5)
             va.format.line.fill.background()
+            if first_type == "radar":
+                # Hide cluttered radial 0/20/40/60/80/100 numeric labels that collide with top axis category label in WPS
+                va.tick_label_position = XL_TICK_LABEL_POSITION.NONE
         if hasattr(chart, "category_axis"):
             ca = chart.category_axis
             ca.tick_labels.font.size = Pt(9.5)
             ca.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
             ca.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
+            if first_type == "radar":
+                ca.has_major_gridlines = True
+                ca.major_gridlines.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
+                ca.major_gridlines.format.line.width = Pt(0.5)
 
         # Upgrade mixed bar + line series into genuine native dual-axis combo chart
         series_types = {str(s.get("type", "bar")) for s in series}

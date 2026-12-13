@@ -80,6 +80,20 @@ def resolve_theme_id(theme_ref: Any) -> str:
     return keys[0]
 
 
+def derive_dark_gradient_stops(base_hex: str) -> tuple[str, str, str]:
+    """Derive 135-degree micro-luminance (top, mid, bottom) hex stops from a theme's darkBg color."""
+    r, g, b, _ = parse_hex_rgba(base_hex or "#0F213A")
+    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    top_l = min(0.30, l + 0.055)
+    bot_l = max(0.02, l - 0.025)
+    tr, tg, tb = colorsys.hls_to_rgb(h, top_l, min(1.0, s * 1.06))
+    br, bg_c, bb = colorsys.hls_to_rgb(h, bot_l, s)
+    top_hex = f"#{int(round(tr * 255)):02X}{int(round(tg * 255)):02X}{int(round(tb * 255)):02X}"
+    mid_hex = f"#{r:02X}{g:02X}{b:02X}"
+    bot_hex = f"#{int(round(br * 255)):02X}{int(round(bg_c * 255)):02X}{int(round(bb * 255)):02X}"
+    return top_hex, mid_hex, bot_hex
+
+
 def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     themes = load_themes()
     resolved_id = resolve_theme_id(theme_id)
@@ -87,6 +101,9 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     c = dict(t["colors"])
     if "darkAccent" not in c:
         c["darkAccent"] = c.get("accent", "#E5C384")
+    top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(str(c.get("darkBg") or "#0F213A"))
+    c.setdefault("darkBgLight", top_hex)
+    c.setdefault("darkBgDeep", bot_hex)
     f = t["fonts"]
     raw_lat = str(f.get("latin") or "Arial").strip()
     safe_lat = raw_lat if raw_lat in ("Arial", "Calibri", "Segoe UI") else "Arial"
@@ -392,26 +409,16 @@ def _surface_field_border(deck_meta: dict[str, Any], elevated: bool = True) -> d
 
 
 def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
-    """135-degree Apple Keynote micro-luminance native OOXML gradient background for dark cover/chapter/closing slides."""
-    t_cols = deck_meta.get("theme_colors") or {}
-    base_hex = str(t_cols.get("darkBg") or "#0F213A")
-    r, g, b, _ = parse_hex_rgba(base_hex)
-    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
-    top_l = min(0.30, l + 0.055)
-    bot_l = max(0.02, l - 0.025)
-    tr, tg, tb = colorsys.hls_to_rgb(h, top_l, min(1.0, s * 1.06))
-    br, bg_c, bb = colorsys.hls_to_rgb(h, bot_l, s)
-    top_hex = f"#{int(round(tr * 255)):02X}{int(round(tg * 255)):02X}{int(round(tb * 255)):02X}"
-    mid_hex = f"#{r:02X}{g:02X}{b:02X}"
-    bot_hex = f"#{int(round(br * 255)):02X}{int(round(bg_c * 255)):02X}{int(round(bb * 255)):02X}"
+    """135-degree Apple Keynote micro-luminance native OOXML gradient background bound to theme tokens."""
+    _ = deck_meta
     return {
         "type": "gradient",
         "gradientType": "linear",
         "angle": 45,
         "stops": [
-            {"position": 0.0, "color": top_hex},
-            {"position": 0.56, "color": mid_hex},
-            {"position": 1.0, "color": bot_hex},
+            {"position": 0.0, "color": "$darkBgLight"},
+            {"position": 0.56, "color": "$darkBg"},
+            {"position": 1.0, "color": "$darkBgDeep"},
         ],
     }
 
@@ -810,7 +817,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "content": {
                 "style": "$kicker",
                 "fontSize": 11,
-                "color": "$accent" if dark else "$primary",
+                "color": "$darkAccent" if dark else "$primary",
                 "text": kicker_txt.upper(),
                 "align": ["left", "middle"],
             },
@@ -849,7 +856,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "elementType": "shape",
             "bounds": [56, 392, 4, 34],
             "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$accent" if dark else "$primary"},
+            "fill": {"type": "solid", "color": "$darkAccent" if dark else "$primary"},
         })
         els.append({
             "elementId": "status_text",

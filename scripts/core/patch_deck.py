@@ -10,8 +10,65 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .schema import dump_yaml_clean, find_pptd_entry, load_yaml_safe
-from .skeleton_expander import build_pptd_theme_block, load_themes, resolve_theme_id
+from .schema import dump_yaml_clean, find_pptd_entry, load_yaml_safe, parse_hex_rgba
+from .skeleton_expander import build_pptd_theme_block, derive_dark_gradient_stops, load_themes, resolve_theme_id
+
+
+def _is_dark_page_bg(bg: Any, deck_is_dark: bool, theme_colors: dict[str, str]) -> bool:
+    if deck_is_dark:
+        return True
+    if not isinstance(bg, dict):
+        return False
+    btype = str(bg.get("type") or "solid").lower()
+    if btype == "solid":
+        bg_c = str(bg.get("color", "")).strip().lower()
+        if bg_c in ("$darkbg", "$darkbglight", "$darkbgdeep", "#111317", "#121417", "#0f172a"):
+            return True
+        if bg_c.startswith("#"):
+            r, g, b, _ = parse_hex_rgba(bg_c)
+            return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 < 0.45
+        return False
+    if btype == "gradient":
+        stops = bg.get("stops") or []
+        for st in stops:
+            sc = str((st or {}).get("color", "")).strip()
+            scl = sc.lower()
+            if scl in ("$darkbg", "$darkbglight", "$darkbgdeep"):
+                return True
+            resolved = theme_colors.get(sc[1:], sc) if sc.startswith("$") else sc
+            if isinstance(resolved, str) and resolved.startswith("#"):
+                r, g, b, _ = parse_hex_rgba(resolved)
+                if (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 < 0.45:
+                    return True
+    return False
+
+
+def _migrate_static_dark_gradient_bg(
+    pd: dict[str, Any],
+    old_dark_stops: set[str],
+) -> bool:
+    """Upgrade legacy static-hex 135-deg dark stage gradient backgrounds to dynamic theme tokens."""
+    bg = pd.get("background")
+    if not isinstance(bg, dict) or str(bg.get("type") or "").lower() != "gradient":
+        return False
+    stops = bg.get("stops") or []
+    if len(stops) != 3:
+        return False
+    stop_colors = [str((s or {}).get("color", "")).strip() for s in stops]
+    if any(c.startswith("$") for c in stop_colors):
+        return False
+    ptype = str(pd.get("pageType") or "").lower()
+    upper_colors = {c.upper() for c in stop_colors}
+    matches_old_theme = bool(old_dark_stops) and upper_colors.issubset(old_dark_stops)
+    is_dark_stage_page = ptype in ("cover", "section", "final") and float(bg.get("angle", 0)) == 45.0
+    if not (matches_old_theme or is_dark_stage_page):
+        return False
+    bg["stops"] = [
+        {"position": 0.0, "color": "$darkBgLight"},
+        {"position": 0.56, "color": "$darkBg"},
+        {"position": 1.0, "color": "$darkBgDeep"},
+    ]
+    return True
 
 
 def _snapshot_deck(deck_root: Path) -> int:
@@ -140,13 +197,47 @@ def switch_deck_theme(
     if err or not isinstance(pptd, dict):
         raise ValueError(err)
 
+    old_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
+    old_dark_bg = str(old_theme_colors.get("darkBg") or "").strip()
+    old_dark_stops = {h.upper() for h in derive_dark_gradient_stops(old_dark_bg)} if old_dark_bg else set()
+
     if theme_id:
         resolved_tid = resolve_theme_id(theme_id)
         pptd["themeId"] = resolved_tid
         pptd["theme"] = build_pptd_theme_block(resolved_tid)
+        # Upgrade any legacy static-hex dark stage gradient backgrounds & sync cover_scrim on theme switch
+        new_tcols = dict((pptd.get("theme") or {}).get("colors") or {})
+        for rel_p in pptd.get("pages") or []:
+            pf = root / rel_p
+            pd, _ = load_yaml_safe(pf)
+            if not isinstance(pd, dict):
+                continue
+            changed_pg = _migrate_static_dark_gradient_bg(pd, old_dark_stops)
+            for el in pd.get("elements") or []:
+                if el.get("elementId") == "cover_scrim":
+                    efill = el.get("fill")
+                    if isinstance(efill, dict) and efill.get("type") == "gradient":
+                        stops = efill.get("stops") or []
+                        if stops:
+                            first_c = str((stops[0] or {}).get("color", "")).strip()
+                            is_dark_scrim = first_c.upper().endswith("D9") or _is_dark_page_bg(
+                                {"type": "solid", "color": first_c[:7]}, False, new_tcols
+                            )
+                            base_h = str(new_tcols.get("darkBg" if is_dark_scrim else "bg") or ("#0B0D12" if is_dark_scrim else "#F2F5FA"))
+                            base_h6 = base_h[:7] if base_h.startswith("#") and len(base_h) >= 7 else ("#0B0D12" if is_dark_scrim else "#F2F5FA")
+                            scrim_c = f"{base_h6}D9" if is_dark_scrim else f"{base_h6}E2"
+                            efill["stops"] = [
+                                {"position": 0.0, "color": scrim_c},
+                                {"position": 0.72, "color": scrim_c},
+                                {"position": 1.0, "color": f"{base_h6}00"},
+                            ]
+                            changed_pg = True
+            if changed_pg:
+                pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
 
     themes_all = load_themes()
     deck_is_dark = (themes_all.get(pptd.get("themeId") or "", {}).get("mode") == "dark")
+    new_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
 
     eff_brand = brand_id or (pptd.get("brandId") if enable_brand_logo else None)
     if eff_brand:
@@ -180,8 +271,7 @@ def switch_deck_theme(
                     if not isinstance(pd, dict):
                         continue
                     ptype = str(pd.get("pageType") or "").lower()
-                    bg_c = str((pd.get("background") or {}).get("color", "")).lower()
-                    is_dark_pg = deck_is_dark or bg_c in ("$darkbg", "#111317", "#121417", "#0f172a")
+                    is_dark_pg = _is_dark_page_bg(pd.get("background"), deck_is_dark, new_theme_colors)
                     chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
                     els = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
                     if chosen and (idx_p == 0 or ptype == "cover"):

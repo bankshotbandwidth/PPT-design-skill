@@ -10,6 +10,7 @@ Comprehensive Unit & Edge-Case Tests for byd-ppt-maker:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,12 @@ from pptx import Presentation
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts" / "byd_ppt.py"
-WORK = ROOT / "workspace" / "_test_unit_edge"
+_DEFAULT_WORK = ROOT / "workspace" / "_test_unit_edge"
+WORK = (
+    ROOT / "workspace" / f"_test_unit_edge_run_{os.getpid()}"
+    if (_DEFAULT_WORK.exists() and any(_DEFAULT_WORK.glob("~$*.pptx")))
+    else _DEFAULT_WORK
+)
 
 
 def run_cli(*args: str) -> subprocess.CompletedProcess:
@@ -1605,12 +1611,94 @@ slides:
         s2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
         # Slide 1: orthogonal/loop connectors exported as native <a:custGeom> + database cylinder <a:prstGeom prst="can"> + 0 implicit shadows
         assert "<a:lnTo>" in s1_xml and 'prst="can"' in s1_xml
-        # Slide 2: native chart + dashed target_line + custGeom growth_bridge bracket
+        # Slide 2: native chart + dashed target_line + custGeom growth_bridge bracket + flat radar markers & hidden radial tick labels
         assert 'prstDash val="dash"' in s2_xml and "<a:custGeom>" in s2_xml
+        c2_xml = zf.read("ppt/charts/chart2.xml").decode("utf-8")
+        assert '<c:symbol val="circle"/>' in c2_xml, "Radar series must have explicit flat circle markers (no WPS 3D diamond/red square)!"
+        assert '<c:tickLblPos val="none"/>' in c2_xml, "Radar value axis must hide radial 0..100 tick labels to avoid colliding with top category label!"
+        assert 'val="118"' not in c2_xml and '<c:style val="18"/>' not in c2_xml, "Office 2007 3D chart style 18/118 must be stripped!"
         for sx_name, s_xml in (("slide1", s1_xml), ("slide2", s2_xml)):
             assert 'effectRef idx="2"' not in s_xml and 'effectRef idx="1"' not in s_xml, f"Implicit shadow leaked in {sx_name}!"
 
     print("  [Route B Phase 2: Chrome+Layout Solver + Semantic Connectors + 40+ Shapes/Radar Preview + TargetLine/GrowthBridge + Table Right-Align]: PASS")
+
+
+def test_patch_theme_dark_gradient_sync_and_legacy_migration() -> None:
+    """Verify P0 fix: V3 135-deg dark gradient backgrounds bind to $darkBgLight/$darkBg/$darkBgDeep and sync cleanly on patch theme (plus legacy static-hex migration & dark gradient cover logo selection)."""
+    import zipfile
+
+    d = WORK / "patch_theme_grad_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp = WORK / "patch_theme_grad_bp.yaml"
+    bp.write_text("""
+theme_id: editorial_ink_green
+title: "主题切换渐变背景联动回归验证"
+footer_text: "回归测试"
+slides:
+  - macro: cover_editorial
+    slug: cover_dark
+    dark: true
+    title: "Q3 经营业绩复盘与 Q4 冲刺"
+    subtitle: "深色渐变封面测试"
+  - macro: chapter_divider
+    slug: sec_dark
+    number: "01"
+    title: "核心经营指标复盘"
+    subtitle: "深色渐变章节页测试"
+  - macro: closing_loop
+    slug: close_dark
+    title: "提请拍板 850 万元预算"
+    subtitle: "深色渐变封底测试"
+""", encoding="utf-8")
+
+    assert run_cli("compile", str(bp), "-o", str(d)).returncode == 0
+
+    # 1. Freshly compiled V3 dark gradient pages must bind to dynamic theme tokens, never static green hex
+    p1_txt = (d / "pages" / "01_cover_dark.page").read_text(encoding="utf-8")
+    p3_txt = (d / "pages" / "03_close_dark.page").read_text(encoding="utf-8")
+    for label, txt in (("cover", p1_txt), ("closing", p3_txt)):
+        assert "$darkBgLight" in txt and "$darkBg" in txt and "$darkBgDeep" in txt, (
+            f"Expected dynamic gradient tokens in {label} page, got:\n{txt[:400]}"
+        )
+        assert "#104838" not in txt and "#0C3026" not in txt, f"Static green hex leaked in {label} page!"
+
+    # 2. Simulate a legacy V3 page (e.g. chapter slide) with hardcoded editorial_ink_green static hex stops
+    p2_path = d / "pages" / "02_sec_dark.page"
+    p2_legacy = (
+        p2_path.read_text(encoding="utf-8")
+        .replace("$darkBgLight", "'#104838'")
+        .replace("$darkBgDeep", "'#09261E'")
+        .replace("color: $darkBg\n", "color: '#0C3026'\n")
+    )
+    p2_path.write_text(p2_legacy, encoding="utf-8")
+
+    # 3. Switch theme to denza_executive_navy with brand logo
+    pt = run_cli("patch", "theme", str(d), "--theme", "denza_executive_navy", "--brand", "denza", "--brand-logo")
+    assert pt.returncode == 0, f"patch theme failed: {pt.stderr}"
+
+    # Legacy chapter page must be migrated back to dynamic tokens; dark gradient cover must pick dark-bg logo
+    p2_after = p2_path.read_text(encoding="utf-8")
+    assert "$darkBgLight" in p2_after and "$darkBgDeep" in p2_after and "#104838" not in p2_after
+    p1_after = (d / "pages" / "01_cover_dark.page").read_text(encoding="utf-8")
+    assert "cover_logo" in p1_after and "dark" in p1_after.lower(), (
+        f"Dark gradient cover must select dark-bg brand logo, got:\n{p1_after[-400:]}"
+    )
+
+    chk = json.loads(run_cli("check", str(d), "--json").stdout)
+    assert chk["ok"], f"Patched gradient deck failed check: {chk['lines']}"
+
+    pptx_out = WORK / "patch_theme_grad_denza.pptx"
+    exp = json.loads(run_cli("export", str(d), "-o", str(pptx_out)).stdout)
+    assert exp["ok"] and pptx_out.exists()
+
+    with zipfile.ZipFile(pptx_out, "r") as zf:
+        for idx in (1, 2, 3):
+            sxml = zf.read(f"ppt/slides/slide{idx}.xml").decode("utf-8").upper()
+            assert "<A:GRADFILL>" in sxml, f"Slide {idx} lost native gradient background after patch theme!"
+            for stale in ("104838", "0C3026", "09261E"):
+                assert stale not in sxml, f"Slide {idx} still contains stale editorial_ink_green hex {stale}!"
+    print("  [Patch Theme Dark Gradient Sync + Legacy Migration + Dark Cover Logo]: PASS")
 
 
 def main() -> None:
@@ -1626,6 +1714,7 @@ def main() -> None:
     test_p1b_tonal_fields_so_what_window_frame_and_rhythm()
     test_route_a_phase1_vector_optical_typography_and_checker()
     test_route_b_phase2_layout_connectors_and_storytelling()
+    test_patch_theme_dark_gradient_sync_and_legacy_migration()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

@@ -42,7 +42,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
-1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的封面、章节、**48 款 3D 透明主体（`cutout`）**与 **67 款矢量图标（`fas:*`）**，并在封面/章节/Bento/3:7/KPI 等关键页点睛使用 2~4 处 → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
+1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的 16:9 封面底图、章节底图、48 款 3D 透明主体（`cutout`）与 67 款矢量图标（`fas:*`）——**封面与章节转折页优先选用全幅质感底图（`cover_split_image` / `chapter_divider` + `image`）营造电影感与呼吸节奏，避免千篇一律“纯色+右侧 3D 摆件”；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）** → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
 2. **双轨生成**：常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（最稳最快，核对 `missing_media / connector_warnings` 为空）；**遇到多层泳道+侧边栏架构、左图右表复合看板或非常规版式时，用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或直接编写 `.page` 原子元素，不被宏槽位框死**。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"

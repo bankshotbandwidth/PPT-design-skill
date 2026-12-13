@@ -33,10 +33,10 @@
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
 > 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
-- `cover_editorial`：左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
-- `cover_split_image`：整版出血 `16:9` 左留白封面图 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
+- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；整版出血 `16:9` 精选质感封面底图（`covers_16x9/...`）+ 左侧渐变蒙版 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
+- `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
 - `toc_editorial`：左大字目录锚点 + 右细线编号目录；字段：`toc_heading, toc_desc, items: [{title, desc}]`（或字符串列表）
-- `chapter_divider`：深色/纹理底 + 章节巨型数字 + 标题（支持右侧悬浮 3D 主体）；字段：`number, title, subtitle, image, cutout`
+- `chapter_divider`：章节转折页，**优先传 `image: "chapters_16x9/..."` 生成全幅柔焦光影底图 + 雾面暗罩 + 巨型数字与细线**（也支持不传图用深色渐变 + 右侧悬浮 3D 主体 `cutout` 错落切换）；字段：`number, title, subtitle, image, cutout`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（`tag` 建议 2~4 字符短编号如 `01` / `10/20`）
 - `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta, note, icon}], pill_deltas, takeaway_label, takeaway`
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories...}, callout_number, callout_label, insights: [str]`

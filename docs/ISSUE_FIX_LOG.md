@@ -35,6 +35,7 @@
 | `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
 | `ISS-021` | 2026-12-13 | 2026-12-13 17:49 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变（`<p:cSld><p:bg>` 合规排序） + 3D 素材画风分层防串味（纯净悬浮无圆盘）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | `5a1a4d5` + `4661728` + `da4ea24` |
 | `ISS-022` | 2026-12-13 | 2026-12-13 18:28 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B + Flash 加固） | 新增编译期 `layout_solver.py`（`chrome: true` + `row/col/grid/box` + `connectors` 语义磁吸连线、标签避让与 Flash 别名/报错指路）；`renderer_html.py` 补齐 40+ 形状与雷达/散点/水平条/堆叠图预览；`chart_builder.py` 新增原生 `target_line`（标题同排零遮挡胶囊）+ `growth_bridge` 并修复 WPS 雷达图改用纯线框 `RADAR_MARKERS` 防实色盖图与字叠；`table_three_line` 数值列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 并行灰度） | `27dcc39` + `739d160` |
+| `ISS-023` | 2026-12-13 | 2026-12-13 22:35 | V3 全量 A/B 实测消缺（渐变切色 P0 / WPS 雷达图去 3D 脏标记 / 封面章节全幅底图回归） | 修复 `patch theme` 切主题时深色 135° 渐变背景与 `cover_scrim` 残留旧主题色及深色渐变封面 Logo 选错底色问题；优化封面/章节全幅氛围底图与正文 3D 点睛分工（并修 `cover_split_image` 深色模式 `$darkAccent` 对比度）；剥离 WPS 雷达/折线图 Office 2007 立体默认样式（`style 18/118`）、显式注入扁平圆点 marker 并隐藏雷达图径向刻度防叠字；单测增加 WPS 文件锁自动避让 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -630,3 +631,39 @@
 #### 3. 验证结果
 - `test_route_b_phase2_layout_connectors_and_storytelling()`（复杂三层泳道+侧边栏闭环架构、复合经营看板、数值右对齐三线表）：`check` `0 error / 0 warning`、`export` `0` 位图全原生矢量、`eval_ooxml_audit.py` 100% PASS（`shadows(idx>0)=0`）；
 - `test_core_pipeline.py` 6/6 PASS；`package_skillhub.py --name byd-ppt-maker-v3` 安全扫描 0 命中，已生成并行灰度包 `dist/byd-ppt-maker-v3.zip`（50.90 MB）并随 `feat/v3-visual-and-canvas` 推送（`main` / `v2.0-stable` 基线保持不变）。
+
+---
+
+### `ISS-023`：V3 全量 10 场景 A/B 对比实测消缺（渐变切色 P0 / WPS 雷达图精修 / 封面章节底图分工优化）
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 22:35
+- **问题分类**：物理底座缺陷修复 / WPS 图表渲染 / 视觉品味引导（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+在开展 `main`（V2）vs `feat/v3-visual-and-canvas`（V3）全量 E1–E10 隔离对比评测与 WPS 实机走查时，暴露出 4 项具体问题：
+1. **【P0】`patch theme` 切换主题时 V3 深色渐变页残留原主题色**：`skeleton_expander.py` 中 `_make_dark_stage_background` 将 135° 三段渐变写死为编译期静态 hex（如 `#104838` / `#0C3026` / `#09261E`），导致 E6 切换腾势深海蓝主题后封底仍残留原墨绿色；同时 `patch_deck.py` 的深色页判定仅检查 `solid` 背景，未覆盖 `gradient` 封面，易在 `--brand-logo` 时选错浅底 Logo。
+2. **WPS 打开原生雷达图出现 3D 立体蓝菱形/红方块且刻度 `100` 与顶部轴标叠字**：`python-pptx` 创建 `RADAR_MARKERS` 时默认写入 Office 2007 立体样式（`<c14:style val="118"/>` / `<c:style val="18"/>`）且 `<c:ser>` 缺显式 `<c:marker>`，WPS 渲染出丑陋 3D 红方块无视自定义灰线色；同时值轴默认 `<c:tickLblPos val="nextTo"/>` 导致 `0..100` 径向数字挤在网格中并与顶部类目标签重叠。
+3. **封面与章节转折页千篇一律“纯色/渐变底 + 右侧 3D 物件”，雪藏内置 16:9 高质感底图**：`SKILL.md` 与 `editorial-design-rules.md` 前文写“全屏底图克制”且加粗强调在封面/章节用 `cutout`，导致模型避险几乎不再选用 `cover_split_image`（`covers_16x9`）与 `chapter_divider(image=chapters_16x9)`；且 `cover_split_image` 深色模式下 `cover_kicker` / `status_bar` 使用 `$accent` 易在深铜等主题触发 `LowContrast`。
+4. **单测重跑遇 WPS 预览文件锁失败**：`test_unit_and_edge_cases.py` 固定写 `workspace/_test_unit_edge/*.pptx`，若本机 WPS 正打开预览文件则报 `PermissionError`。
+
+#### 2. 修复方案
+1. **`scripts/core/skeleton_expander.py` + `scripts/core/patch_deck.py`**：
+   - 抽离 `derive_dark_gradient_stops()`，在 `build_pptd_theme_block()` 中按当前主题 `darkBg` 动态派生 `darkBgLight` / `darkBgDeep` 写入 `theme.colors`，`_make_dark_stage_background()` 改为输出动态 token（`$darkBgLight` / `$darkBg` / `$darkBgDeep`）；
+   - `switch_deck_theme()` 切换主题时自动迁移存量静态 hex 深色渐变页为动态 token、同步更新 `cover_scrim` 蒙版色，并增强 `_is_dark_page_bg()` 准确识别深色渐变封面以匹配深底 Logo；
+   - `cover_split_image` 在 `dark: true` 时将 `cover_kicker` 与 `status_bar` 改用 `$darkAccent`。
+2. **`scripts/core/chart_builder.py`**：
+   - 统一剥离 `<c14:style val="118"/>` / `<c:style val="18"/>` 立体样式并替换为扁平 `<c:style val="2"/>`；
+   - 为 `radar` / `line` 每个 `<c:ser>` 显式注入扁平无阴影圆点 `<c:marker>`（白底 + 系列色描边 + 空 `<a:effectLst/>`）；
+   - 雷达图值轴设为 `XL_TICK_LABEL_POSITION.NONE`（`<c:tickLblPos val="none"/>`）隐藏杂乱径向刻度，并为类目轴设置 `$line` `0.5pt` 柔细网格线。
+3. **`SKILL.md` + `references/editorial-design-rules.md` + `references/pptd-spec.md`**：
+   - 理顺素材分工：战略汇报/方案评审/大赛策划/年度总结封面优先选用 `cover_split_image`（`covers_16x9` 全幅底图），章节转折页优先选用 `chapter_divider` + `chapters_16x9` 全幅柔焦光影底图，3D 透明主体（`cutout`）重点回归正文 Bento / 3:7 / 封底或硬核科技封面点睛。
+4. **`tests/test_unit_and_edge_cases.py`**：
+   - 新增 `test_patch_theme_dark_gradient_sync_and_legacy_migration()` 回归测试，在 `Route B` 测试补充雷达图扁平圆点 marker、隐藏径向刻度及去 3D 样式 OOXML 断言，并新增 `~$*.pptx` 文件锁检测自动切换独立工作目录。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（全部 11/11 组）与 `test_core_pipeline.py`（6/6 步）：**100% PASS**；
+- 真实 E6 复测：切换腾势深海蓝主题后 P09 封底 100% 同步变深海蓝，`eval_ooxml_audit.py --case E6` PASS；
+- 独立子代理重跑新版 E1：自发选用 `cover_split_image` 全幅底图与 `chapter_divider` 全幅柔焦底图，0 Error / 0 Warning，`eval_ooxml_audit.py --case E1` PASS；
+- 重新打包 `dist/byd-ppt-maker-v3.zip` 安全特征扫描 0 命中，已提交并推送至 `feat/v3-visual-and-canvas`（暂不合并 `main`）。
