@@ -36,7 +36,8 @@
 | `ISS-021` | 2026-12-13 | 2026-12-13 17:49 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变（`<p:cSld><p:bg>` 合规排序） + 3D 素材画风分层防串味（纯净悬浮无圆盘）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | `5a1a4d5` + `4661728` + `da4ea24` |
 | `ISS-022` | 2026-12-13 | 2026-12-13 18:28 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B + Flash 加固） | 新增编译期 `layout_solver.py`（`chrome: true` + `row/col/grid/box` + `connectors` 语义磁吸连线、标签避让与 Flash 别名/报错指路）；`renderer_html.py` 补齐 40+ 形状与雷达/散点/水平条/堆叠图预览；`chart_builder.py` 新增原生 `target_line`（标题同排零遮挡胶囊）+ `growth_bridge` 并修复 WPS 雷达图改用纯线框 `RADAR_MARKERS` 防实色盖图与字叠；`table_three_line` 数值列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 并行灰度） | `27dcc39` + `739d160` |
 | `ISS-023` | 2026-12-13 | 2026-12-13 22:35 | V3 全量 A/B 实测消缺（渐变切色 P0 / WPS 雷达图去 3D 脏标记 / 封面章节全幅底图回归） | 修复 `patch theme` 切主题时深色 135° 渐变背景与 `cover_scrim` 残留旧主题色及深色渐变封面 Logo 选错底色问题；优化封面/章节全幅氛围底图与正文 3D 点睛分工（并修 `cover_split_image` 深色模式 `$darkAccent` 对比度）；剥离 WPS 雷达/折线图 Office 2007 立体默认样式（`style 18/118`）、显式注入扁平圆点 marker 并隐藏雷达图径向刻度防叠字；单测增加 WPS 文件锁自动避让 | 已修复（`feat/v3-visual-and-canvas` 分支） | `220cfbe` |
-| `ISS-024` | 2026-12-14 | 2026-12-14 00:45 | 原生矢量图标多段相对路径 `m` 坐标漂移修复 + 发布包瘦身至 <50MB | 修复 `icons.py` 拼接多段 `<path d="m..."/>` 时未将独立子路径开头小写 `m` 归一化为绝对 `M ... l`，导致 `circle-check` 对勾飞出圆外、`list-check` 出现斜线劈穿的问题；新增全部 66 款图标 OOXML 边界回归断言；`package_skillhub.py` 排除研发期拼图预览使 `byd-ppt-maker-v3.zip` 降至 50MB 以下 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-024` | 2026-12-14 | 2026-12-14 00:45 | 原生矢量图标多段相对路径 `m` 坐标漂移修复 + 发布包瘦身至 <50MB | 修复 `icons.py` 拼接多段 `<path d="m..."/>` 时未将独立子路径开头小写 `m` 归一化为绝对 `M ... l`，导致 `circle-check` 对勾飞出圆外、`list-check` 出现斜线劈穿的问题；新增全部 66 款图标 OOXML 边界回归断言；`package_skillhub.py` 排除研发期拼图预览使 `byd-ppt-maker-v3.zip` 降至 50MB 以下 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b5d7002` |
+| `ISS-025` | 2026-12-14 | 2026-12-14 01:35 | V3 vs `ppt-master` v6.11.0 10 场景全量横评与离线可视化报告发布 | 完成 E1–E10 脱敏 10 大高频办公场景双边独立实测、LibreOffice 25 真实渲染盲审（BYD V3 9 胜 1 平 0 负，均耗时 70.6s vs 206.2s，102 页零重叠，48 张离线/实景配图 vs 8 张）并发布大白话 Markdown 报告、纯离线交互式对比 HTML 与 60 张实拍图，沉淀 3 项客观偷师改进点 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -690,3 +691,30 @@
 #### 3. 验证结果
 - 全部 66 款图标 OOXML 边界检验 `0` 越界，`test_route_a_phase1_vector_optical_typography_and_checker` PASS；
 - `package_skillhub.py --name byd-ppt-maker-v3` 重新打包并推送至 `feat/v3-visual-and-canvas`。
+
+---
+
+### `ISS-025`：`byd-ppt-maker` V3 vs `ppt-master` v6.11.0 10 场景全量横评与离线可视化报告发布
+
+- **发现/评测时间**：2026-12-14
+- **完成时间**：2026-12-14 01:35
+- **问题分类**：全场景基准评测 / 可视化报告 / 竞品客观对标（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 评测背景与方法
+- 采用统一 10 套脱敏高频办公场景（E1 纯长文档、E2 多比例/深黑代码截图、E3 经营数据复盘、E4 技术架构与 8D 复盘、E5 模糊一句话需求、E6 多轮局部微调与品牌 VI、E7 参考 PPT 仿写防串稿、E8 丑陋旧稿重构 0 丢字、E9 Excel/CSV 转原生图表、E10 18 页超长多模态白皮书压测），由 `byd-ppt-maker` V3 与 `ppt-master` v6.11.0 独立出稿。
+- 全部 20 套 `.pptx` 统一通过 LibreOffice 25 headless 转 PDF + PyMuPDF 130 DPI 导出逐页实拍图，结合 `eval_ooxml_audit.py` 底层审计与逐页人工视觉盲审综合评判。
+
+#### 2. 核心评测结果（严格脱敏 + 100% 公平口径）
+- **实拍胜率**：BYD V3 **9 胜 1 平 0 负**（E3 经营数据局持平，其余 9 场景胜出）。
+- **交付速度**：BYD V3 平均 **70.6s**（总耗时 706.0s），`ppt-master` 平均 **206.2s**（总耗时 2062.5s），BYD V3 快 **2.9 倍**。
+- **排版稳定性**：BYD V3 全部 102 页**零文字重叠、零溢出**；`ppt-master` 在 6/10 套（E1/E2/E4/E7/E9/E10）出现封面压字、数字撞正文或底行出框。
+- **离线配图与局部微调**：BYD V3 共嵌入 **48 张**离线/实景/3D 配图，E6 走 `patch` 引擎 **21s** 无损换肤并挂品牌 Logo；`ppt-master` 共 **8 张**（仅用户自带截图，其余 8 套 0 配图），E6 手动改色耗时 76.5s 且两页表格表头对比度受损。
+- **公平字体说明**：底层脚本对 `ppt-master` 6 套报 `Non-whitelist fonts: Microsoft YaHei`，实为微软雅黑英文别名，Windows/WPS 均正常显示不乱码；剔除该误报后其真实底层合规率为 **9/10**（仅 E8 机械保留 4 页 `< min_slides=5` 为硬伤）。
+- **沉淀 3 项客观偷师亮点**：① E3 深绿鎏金高密数据配色与图表锐度；② E9 多类型原生图表混搭（4 图 1 表）；③ E8 `beautify_inventory` 逐字零丢失机器校验思路。
+
+#### 3. 交付产物与验证
+1. **`docs/EVAL_V3_VS_PPT_MASTER.md`**：大白话 10 场景横评报告（30 秒省流结论、6 维度人话对比表、E1–E10 实物图并排对比、客观偷师清单）。
+2. **`docs/EVAL_V3_VS_PPT_MASTER.html` + `docs/eval_assets/v3_vs_ppt_master/`（60 张实拍图 + `manifest.json`）**：纯内网零外链交互式可视化对比网页（SVG 耗时柱状图、6 维能力条、E1–E10 三视角交互对比与 Lightbox 全屏放大）。
+3. **无头 Edge 实测自检**：遍历 10 场景 × 3 视角共 **60/60 张图全部加载正常**（`naturalWidth > 0`）、**0 JS 控制台报错**、**0 外部网络请求**。
+4. **打包与安全复核**：`package_skillhub.py --name byd-ppt-maker-v3` 自动排除 `docs/` 与 `docs/eval_assets/`，`dist/byd-ppt-maker-v3.zip` 体积维持 ~47MB、0 安全扫描告警。
