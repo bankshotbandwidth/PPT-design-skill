@@ -520,7 +520,9 @@ def export_pptd_to_pptx(
             fill.solid()
             fill.fore_color.rgb = _rgb(bg.get("color", "#FFFFFF"), tc, "#FFFFFF")
         elif bg_type == "gradient":
-            bg_el = slide.background._element
+            # slide.background._element is <p:cSld>; must obtain <p:bg> placed before <p:spTree>
+            cSld = slide.background._element
+            bg_el = cSld.get_or_add_bg()
             for tag_rm in ("p:bgPr", "p:bgRef"):
                 for old_ch in bg_el.findall(qn(tag_rm)):
                     bg_el.remove(old_ch)

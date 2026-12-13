@@ -1299,8 +1299,13 @@ slides:
         for anchor in ("380ms", "1,450万", "99.98%", "800M TPM"):
             assert anchor in s2_plain, f"Missing dual-scale KPI plain text {anchor} in {s2_plain}"
         assert "<a:custGeom>" in s2_xml and "<p:pic>" not in s2_xml, "Slide 2 icons must be 100% vector shapes with 0 <p:pic>!"
-        # Slide 3: native 135-deg linear gradient slide background <p:bg><p:bgPr><a:gradFill>
-        assert "<p:bgPr><a:gradFill>" in s3_xml, "Slide 3 dark chapter must use native OOXML <p:bgPr><a:gradFill>!"
+        # Slide 3: native 135-deg linear gradient slide background strictly inside <p:cSld><p:bg><p:bgPr><a:gradFill> BEFORE <p:spTree>
+        s3_root = ET.fromstring(s3_xml)
+        ns_p = {"p": "http://schemas.openxmlformats.org/presentationml/2006/main", "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+        cSld = s3_root.find("p:cSld", ns_p)
+        assert cSld is not None and len(cSld) >= 2
+        assert cSld[0].tag == f"{{{ns_p['p']}}}bg", f"First child of <p:cSld> must be <p:bg> for WPS/PPT rendering, got {cSld[0].tag}"
+        assert cSld[0].find("p:bgPr/a:gradFill", ns_p) is not None, "Slide 3 dark chapter must use native OOXML <p:bg><p:bgPr><a:gradFill>!"
         # Slide 4: multi-segment elbow & feedback polylines + smooth curve exported as <a:custGeom> with <a:lnTo> & <a:cubicBezTo> + <a:tailEnd>
         assert "<a:lnTo>" in s4_xml and "<a:cubicBezTo>" in s4_xml and "<a:tailEnd" in s4_xml
         for sx_name, s_xml in (("slide2", s2_xml), ("slide3", s3_xml), ("slide4", s4_xml)):

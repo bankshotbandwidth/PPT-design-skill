@@ -586,7 +586,7 @@
 1. **`scripts/core/shape_ooxml.py` + `scripts/shared/icons.py` + `scripts/core/exporter_pptx.py`**：
    - `set_custom_svg_geometry` 升级 `100×` 亚像素坐标系并完整支持 `M/L/H/V/C/S/Q/T/A/Z`（含 W3C F.6.5 椭圆弧转精确三次贝塞尔）及圆头/圆角连接线属性（`cap="rnd"` / `<a:round/>`）；
    - 新增 `get_icon_vector_path` 将全部 66 款离线矢量图标编译为纯原生 OOXML `<a:custGeom>` 矢量描边形状（`0` 位图、免浏览器截图、WPS 内可直接改轮廓色）；
-   - `exporter_pptx.py` 对 `>=3` 点正交折线与平滑贝塞尔曲线导出原生开放 `<a:custGeom>` 路径并保留 `<a:headEnd>/<a:tailEnd>` 箭头与零隐式阴影；补齐幻灯片级 `<p:bgPr><a:gradFill>` 原生渐变背景与 `image.border` 导出。
+   - `exporter_pptx.py` 对 `>=3` 点正交折线与平滑贝塞尔曲线导出原生开放 `<a:custGeom>` 路径并保留 `<a:headEnd>/<a:tailEnd>` 箭头与零隐式阴影；补齐幻灯片级严格合规的 `<p:cSld><p:bg><p:bgPr><a:gradFill>`（经 `cSld.get_or_add_bg()` 确保 `<p:bg>` 位于 `<p:spTree>` 之前，解决 WPS 下深色渐变页丢失背景变白的问题）原生渐变背景与 `image.border` 导出。
 2. **`scripts/core/skeleton_expander.py` + `scripts/shared/media_tools.py` + `scripts/core/renderer_html.py` + `scripts/core/schema.py`**：
    - 为浅色提升承载面补齐 `0.6pt` `$line` 抗投影吞没微描边；为深色封面/章节/金句/封底升级 `135°` 原生三色点微光舞台渐变；3D 悬浮主体保持纯净悬浮（WPS 实测验证去除背后径向圆盘与底部椭圆，避免 OOXML 径向渐变外接方角半径截断产生硬圆印与扁宽素材底影悬空）；
    - `media_tools.py` 新增 `precision / editorial / friendly` 三档 3D 素材画风分层评分，硬核研发/高管汇报优先匹配晶透芯片/电机/神经网络等工业精密主体；
