@@ -1290,6 +1290,7 @@ slides:
     assert exp_res["media_count"] == 2, f"Icons must export as pure OOXML vectors, not raster images! Got media_count={exp_res['media_count']}"
 
     # Inspect raw OOXML inside exported .pptx
+    import zipfile
     with zipfile.ZipFile(pptx_out, "r") as zf:
         s2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
         s3_xml = zf.read("ppt/slides/slide3.xml").decode("utf-8")
@@ -1362,6 +1363,256 @@ elements:
     print("  [Route A Phase 1: Native Vector Icons/Polylines + 135° Dark Gradient + Style Tiers + Dual-Scale KPI + Piercing/Table Sensors]: PASS")
 
 
+def test_route_b_phase2_layout_connectors_and_storytelling() -> None:
+    """Verify Route B Phase 2: chrome+layout solver, semantic connectors, 40+ shape/chart preview parity, target_line+growth_bridge, and numeric table right-alignment."""
+    d = WORK / "route_b_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp = WORK / "route_b_showcase.yaml"
+    bp.write_text("""
+theme_id: cleanroom_optical_silver
+title: "Route B Phase 2 自由画布与数据叙事 2.0 实测"
+footer_text: "智能制造工程中心 · Route B Phase 2"
+slides:
+  - slug: complex_arch_swimlane
+    chrome: true
+    section: "01 · 复杂架构拓扑（自由画布）"
+    title: "车云协同三层架构与实时遥测侧边栏闭环"
+    subtitle: "零坐标手算：chrome 自动继承页眉页脚 + row/col 弹性求解 + 语义磁吸正交连线"
+    tags: ["自由画布", "磁吸连线"]
+    so_what: "左侧三层泳道与右侧实时风控竖栏通过语义锚点自动正交互联，改动任意模块全页自动对齐不崩盘。"
+    layout:
+      type: row
+      gap: 24
+      children:
+        - id: left_layers
+          type: col
+          flex: 3.1
+          gap: 14
+          children:
+            - id: layer_app
+              type: row
+              surface: surface
+              title: "应用编排层 · 智能决策与调度"
+              gap: 12
+              children:
+                - id: node_dispatch
+                  surface: card
+                  accent_bar: top
+                  icon: "fas:microchip"
+                  title: "产线实时排产引擎"
+                  body: "毫秒级响应急单插单与设备切换"
+                - id: node_twin
+                  surface: card
+                  accent_bar: top
+                  icon: "fas:layer-group"
+                  title: "数字孪生仿真沙盘"
+                  body: "提前 48 小时预演瓶颈与能耗拐点"
+            - id: layer_mid
+              type: row
+              surface: surface
+              title: "数据中台层 · 湖仓一体与特征计算"
+              gap: 12
+              children:
+                - id: node_lake
+                  surface: card
+                  shapeName: can
+                  title: "实时时序湖仓"
+                  align: center
+                - id: node_feat
+                  surface: card
+                  icon: "fas:bolt"
+                  title: "流批一体特征引擎"
+                  body: "亚秒级指标聚合与异常漂移检测"
+                - id: node_gov
+                  surface: card
+                  icon: "fas:shield-halved"
+                  title: "血缘与质量治理"
+                  body: "全链路数据稽核与零脏数入仓"
+            - id: layer_edge
+              type: row
+              surface: surface
+              title: "端侧感知层 · 工厂 IoT 与 PLC 网关"
+              gap: 12
+              children:
+                - id: node_plc
+                  surface: card
+                  icon: "fas:industry"
+                  title: "产线 PLC 集群"
+                  body: "2000+ 工位高频采控"
+                - id: node_vision
+                  surface: card
+                  icon: "fas:server"
+                  title: "AOI 视觉质检节点"
+                  body: "边缘推理 <15ms 延迟"
+        - id: right_monitor
+          type: col
+          width: 210
+          surface: card
+          accent_bar: left
+          title: "全链路监控与告警中心"
+          gap: 10
+          children:
+            - id: mon_sla
+              surface: surface
+              metric: "99.98%"
+              title: "核心链路可用性"
+              badge: "SLA 达标"
+            - id: mon_alert
+              surface: surface
+              icon: "fas:triangle-exclamation"
+              title: "分钟级根因定位"
+              items:
+                - "异常指标自动下钻"
+                - "工单闭环自动派发"
+            - id: mon_audit
+              surface: surface
+              icon: "fas:circle-check"
+              title: "合规审计留痕"
+              body: "100% 离线内网可追溯"
+    connectors:
+      - from: "node_plc@top"
+        to: "node_lake@bottom"
+        route: orthogonal
+        color: "$primary"
+        label: "高频采集"
+      - from: "node_feat@top"
+        to: "node_dispatch@bottom"
+        route: orthogonal
+        color: "$accent"
+        label: "特征赋能"
+      - from: "layer_mid@right"
+        to: "mon_alert@left"
+        route: orthogonal
+        color: "$accent"
+        style: dash
+        label: "实时遥测"
+      - from: "mon_audit@bottom"
+        to: "node_vision@bottom"
+        route: loop_bottom
+        clearance: 12
+        color: "$primary"
+        style: dash
+        label: "策略回写闭环"
+
+  - slug: composite_exec_dashboard
+    chrome: true
+    section: "02 · 复合经营看板（图表叙事 2.0）"
+    title: "Q4 产线综合良率突破 98% 达标线并实现 +7.4pp 跃升"
+    subtitle: "左原生柱图（目标虚线 + 防撞车顶部增长桥）+ 右侧 KPI 与雷达评估复合排布"
+    so_what: "单页自然融合原生可编辑柱图、目标阈值虚线、顶部增长桥与右侧多维能力雷达，无需拼凑死图。"
+    layout:
+      type: row
+      gap: 20
+      children:
+        - id: chart_yield
+          elementType: chart
+          flex: 1.55
+          title: "2026 各季度综合良率趋势 (%)"
+          legend: false
+          highlight_categories: ["Q4"]
+          highlight_color: "$accent"
+          dim_color: "#CBD5E1"
+          target_line:
+            value: 98.0
+            label: "年度达标线 98%"
+            color: "$danger"
+          growth_bridge:
+            from: "Q1"
+            to: "Q4"
+            label: "+7.4pp 跃升"
+            color: "$accent"
+          data:
+            cols: ["季度", "综合良率"]
+            rows:
+              - ["Q1", 91.2]
+              - ["Q2", 93.8]
+              - ["Q3", 96.1]
+              - ["Q4", 98.6]
+          series:
+            - type: bar
+              name: "综合良率"
+              encode: {x: "季度", y: "综合良率"}
+        - type: col
+          flex: 1.0
+          gap: 12
+          children:
+            - id: kpi_top
+              type: row
+              height: 92
+              gap: 10
+              children:
+                - id: k1
+                  surface: card
+                  accent_bar: top
+                  metric: "98.6%"
+                  title: "Q4 终检良率"
+                - id: k2
+                  surface: card
+                  accent_bar: top
+                  metric: "-41%"
+                  title: "返修单台成本"
+            - id: chart_radar
+              elementType: chart
+              title: "产线五维成熟度评估"
+              legend: true
+              data:
+                cols: ["维度", "本期", "基线"]
+                rows:
+                  - ["自动化", 92, 74]
+                  - ["良率稳定", 96, 82]
+                  - ["能耗效率", 88, 70]
+                  - ["换线柔性", 85, 68]
+                  - ["预测维护", 90, 62]
+              series:
+                - {type: radar, name: "本期", encode: {x: "维度", y: "本期"}, lineColor: "$accent"}
+                - {type: radar, name: "基线", encode: {x: "维度", y: "基线"}, lineColor: "#94A3B8"}
+
+  - macro: table_three_line
+    slug: numeric_aligned_table
+    section: "03 · 编辑级三线表自动对齐"
+    title: "核心基地经营与效能指标对照（数值列自动右对齐）"
+    headers: ["制造基地", "年产能 (万台)", "直通良率", "单台能耗下降", "状态评估"]
+    columnWidths: [0.24, 0.18, 0.16, 0.20, 0.22]
+    rows:
+      - ["华南精密基地", "48.5万", "98.6%", "-18.4%", "标杆示范"]
+      - ["华东智造基地", "36.2万", "97.9%", "-15.2%", "稳步达标"]
+      - ["西北新能源基地", "29.8万", "98.1%", "-16.8%", "超额完成"]
+      - ["西南电池基地", "22.4万", "97.4%", "-12.6%", "持续爬坡"]
+    so_what: "数字、百分比与降幅列由底层自动识别并表头/正文同步右对齐，彻底告别参差不齐的左对齐数字列。"
+""", encoding="utf-8")
+
+    assert run_cli("compile", str(bp), "-o", str(d)).returncode == 0
+    # Verify numeric column auto right-alignment in compiled table page
+    p3_txt = (d / "pages" / "03_numeric_aligned_table.page").read_text(encoding="utf-8")
+    assert "right" in p3_txt, "Numeric columns in table_three_line must auto right-align!"
+
+    chk = json.loads(run_cli("check", str(d), "--json").stdout)
+    assert chk["ok"], f"Route B showcase failed check: {chk['lines']}"
+
+    shots_dir = WORK / "route_b_shots"
+    assert run_cli("screenshot", str(d), "-o", str(shots_dir), "--scale", "2").returncode == 0
+    assert (shots_dir / "contact_sheet.png").exists()
+
+    pptx_out = WORK / "route_b_showcase.pptx"
+    exp_res = json.loads(run_cli("export", str(d), "-o", str(pptx_out)).stdout)
+    assert exp_res["ok"] and pptx_out.exists()
+    assert exp_res["media_count"] == 0, f"Route B showcase should have 0 raster images (all native vector + charts), got {exp_res['media_count']}"
+
+    import zipfile
+    with zipfile.ZipFile(pptx_out, "r") as zf:
+        s1_xml = zf.read("ppt/slides/slide1.xml").decode("utf-8")
+        s2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
+        # Slide 1: orthogonal/loop connectors exported as native <a:custGeom> + database cylinder <a:prstGeom prst="can"> + 0 implicit shadows
+        assert "<a:lnTo>" in s1_xml and 'prst="can"' in s1_xml
+        # Slide 2: native chart + dashed target_line + custGeom growth_bridge bracket
+        assert 'prstDash val="dash"' in s2_xml and "<a:custGeom>" in s2_xml
+        for sx_name, s_xml in (("slide1", s1_xml), ("slide2", s2_xml)):
+            assert 'effectRef idx="2"' not in s_xml and 'effectRef idx="1"' not in s_xml, f"Implicit shadow leaked in {sx_name}!"
+
+    print("  [Route B Phase 2: Chrome+Layout Solver + Semantic Connectors + 40+ Shapes/Radar Preview + TargetLine/GrowthBridge + Table Right-Align]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -1374,6 +1625,7 @@ def main() -> None:
     test_p1a_3d_cutouts_icons_and_media_recommender()
     test_p1b_tonal_fields_so_what_window_frame_and_rhythm()
     test_route_a_phase1_vector_optical_typography_and_checker()
+    test_route_b_phase2_layout_connectors_and_storytelling()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

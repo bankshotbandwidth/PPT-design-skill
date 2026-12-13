@@ -1540,9 +1540,34 @@ def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: i
     row_heights = [round(hdr_ratio, 4)] + [round(body_ratio, 4)] * len(rows_raw)
     row_heights[-1] = round(1.0 - sum(row_heights[:-1]), 4)
 
-    t_rows = [[{"text": str(h)} for h in headers]]
+    # Auto-detect numeric/percentage/currency columns (excluding col 0 label column) for editorial right-alignment
+    _num_cell_re = re.compile(
+        r"^[+\-−~≈<>≤≥¥$€]?\s*\d[\d,]*(?:\.\d+)?\s*(?:%|‰|pp|bps|ms|s|μs|ns|万|亿|千|元|万元|亿元|台|辆|次|人|天|小时|MW|kW|GWh|MWh|kWh|GB|TB|MB|TB/s|QPS|TPS|TPM|倍|×|x)?$",
+        re.IGNORECASE,
+    )
+    numeric_cols: set[int] = set()
+    if rows_raw:
+        for ci in range(1, ncols):
+            vals_c = [str(r[ci]).strip() for r in rows_raw if ci < len(r) and str(r[ci]).strip() not in ("", "-", "—", "N/A")]
+            if vals_c and sum(1 for v in vals_c if _num_cell_re.match(v)) >= max(1, int(len(vals_c) * 0.7)):
+                numeric_cols.add(ci)
+
+    t_rows = []
+    hdr_row = []
+    for ci, h in enumerate(headers):
+        cell_h: dict[str, Any] = {"text": str(h)}
+        if ci in numeric_cols:
+            cell_h["align"] = ["right", "middle"]
+        hdr_row.append(cell_h)
+    t_rows.append(hdr_row)
     for r in rows_raw:
-        t_rows.append([{"text": str(c)} for c in r])
+        b_row = []
+        for ci, c in enumerate(r):
+            cell_b: dict[str, Any] = {"text": str(c)}
+            if ci in numeric_cols:
+                cell_b["align"] = ["right", "middle"]
+            b_row.append(cell_b)
+        t_rows.append(b_row)
 
     synth_els = _make_synthesis_strip(spec, deck_meta)
     has_bottom_note = bool(synth_els or spec.get("note"))
@@ -3159,23 +3184,59 @@ def compile_blueprint_to_pptd(
         macro = spec_copy.get("macro")
         if macro and macro in MACRO_REGISTRY:
             page_obj = MACRO_REGISTRY[macro](spec_copy, idx, total, deck_meta)
-        elif "elements" in spec_copy:
-            bg_raw = dict(spec_copy.get("background") or {"type": "solid", "color": "$bg"})
+        elif "elements" in spec_copy or "layout" in spec_copy:
+            from .layout_solver import LayoutSolver, solve_connectors
+
+            is_dark_slide = bool(spec_copy.get("dark", False)) or is_dark_theme
+            bg_default = {"type": "solid", "color": "$darkBg" if is_dark_slide else "$bg"}
+            bg_raw = dict(spec_copy.get("background") or bg_default)
             if bg_raw.get("type") == "image" and bg_raw.get("src"):
                 bg_raw["src"] = _localize_image_ref(bg_raw["src"])
-            els_localized = []
-            for raw_el in spec_copy["elements"]:
-                el_c = dict(raw_el)
-                if el_c.get("elementType") == "image" and el_c.get("src"):
-                    el_c["src"] = _localize_image_ref(el_c["src"])
-                els_localized.append(el_c)
+
+            els_out: list[dict[str, Any]] = []
+            use_chrome = spec_copy.get("chrome")
+            if use_chrome is None and "layout" in spec_copy and (spec_copy.get("title") or spec_copy.get("section")):
+                use_chrome = True
+            has_so_what = bool(str(spec_copy.get("so_what") or spec_copy.get("synthesis") or "").strip())
+            if use_chrome:
+                els_out.extend(_header_and_footer(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
+                if has_so_what:
+                    els_out.extend(_make_synthesis_strip(spec_copy, deck_meta))
+                top_y = 128.0 if str(spec_copy.get("subtitle") or "").strip() else (106.0 if str(spec_copy.get("title") or "").strip() else 48.0)
+                bot_y = 444.0 if has_so_what else 490.0
+                body_bounds = [48.0, top_y, 864.0, max(60.0, bot_y - top_y)]
+            else:
+                body_bounds = [48.0, 48.0, 864.0, 444.0]
+
+            solver = LayoutSolver(is_dark=is_dark_slide, localize_image=_localize_image_ref)
+            if isinstance(spec_copy.get("layout"), dict):
+                ly_spec = spec_copy["layout"]
+                ly_bounds = list(ly_spec.get("bounds") or body_bounds)
+                solver.solve_node(ly_spec, ly_bounds)
+                els_out.extend(solver.elements)
+
+            raw_els = spec_copy.get("elements")
+            if isinstance(raw_els, list):
+                els_localized = []
+                for raw_el in raw_els:
+                    el_c = dict(raw_el)
+                    if el_c.get("elementType") == "image" and el_c.get("src"):
+                        el_c["src"] = _localize_image_ref(el_c["src"])
+                    els_localized.append(el_c)
+                solver.register_raw_elements(els_localized)
+                els_out.extend(els_localized)
+
+            conns = spec_copy.get("connectors") or spec_copy.get("connect")
+            if isinstance(conns, list) and conns:
+                els_out.extend(solve_connectors(conns, solver.anchors, is_dark=is_dark_slide, existing_elements=els_out))
+
             page_obj = {
                 "pageType": spec_copy.get("pageType", "content"),
                 "background": bg_raw,
-                "elements": els_localized,
+                "elements": els_out,
             }
         else:
-            raise ValueError(f"Slide {idx} must specify a valid 'macro' or raw 'elements'")
+            raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
 
         # Legacy watermark field silently ignored by default for clean, distraction-free enterprise layouts
 

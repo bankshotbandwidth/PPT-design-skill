@@ -33,7 +33,8 @@
 | `ISS-018` | 2026-12-13 | 2026-12-13 12:00 | 封面右上角 Logo 按 SVG 真实比例右对齐贴边 | 新增 `get_logo_right_bounds(...)` 根据 SVG `viewBox` 真实宽高比计算宽度并右对齐至 `x=912`（标准 `48px` 右边距），彻底解决方标在宽槽居中导致的偏左问题 | 已修复（已推送） | `a83ee90` |
 | `ISS-019` | 2026-12-13 | 2026-12-13 13:08 | 视觉走查 5 项物理底座与文档修复（去荧光横杠/去底纹水印/封面状态条防寡字/深色封面对比度/别名修复） | 禁用 `quote_highlight` 黄色荧光横杠与默认大字出血底纹水印（旧字段静默兼容）；放宽 `cover_editorial`/`cover_split_image` 的 `status_text` 宽度并扩展 `checker.py` 短摘要寡字检测；修复浅色主题 `cover_editorial` 开启 `dark: true` 对比度失效；修正 `warm_paper_pine` 别名指向 `editorial_ink_green` 并同步 `E5/prompt.md` 第 2 轮标准脚本 | 已修复（已推送） | `f4fd9ee` |
 | `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
-| `ISS-021` | 2026-12-13 | 2026-12-13 17:38 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变 + 3D 素材画风分层防串味（保持纯净无圆盘悬浮）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-021` | 2026-12-13 | 2026-12-13 17:49 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变（`<p:cSld><p:bg>` 合规排序） + 3D 素材画风分层防串味（纯净悬浮无圆盘）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | `5a1a4d5` + `4661728` + `da4ea24` |
+| `ISS-022` | 2026-12-13 | 2026-12-13 18:10 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B） | 新增极简编译期 `layout_solver.py`（`chrome: true` 自动继承页眉页脚/结论条 + `row/col/grid/box` 弹性求解 + `connectors` 语义磁吸正交/闭环连线与标签避让）；`renderer_html.py` 补齐 40+ 工程/信息图 OOXML 预设形状 SVG 预览与雷达/散点/气泡/水平条/堆叠柱图真实渲染；`chart_builder.py` 新增原生 `target_line` 达标虚线与顶部防撞车 `growth_bridge` 增长桥；`table_three_line` 数值/百分比列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -598,3 +599,33 @@
 - `test_unit_and_edge_cases.py`（含新增 `test_route_a_phase1_vector_optical_typography_and_checker`）：100% PASS；
 - `test_core_pipeline.py`（6 步双向流水线）与 `run_e2e_7scenarios_benchmark.py`（7 大场景 39 页）：全部 `err=0, warn=0` 100% PASS；
 - `eval_ooxml_audit.py` 审计 `route_a_showcase.pptx` 与 7 大场景 `.pptx`：全部 `PASS`（`shadows(idx>0)=0`，图标页 `pics=0` 纯矢量，字体白名单 100% 合规）；`package_skillhub.py` 安全特征扫描 0 命中。
+
+---
+
+### `ISS-022`：V3 Phase 2（路线 B）自由画布弹性布局、预览所见即所得与数据叙事 2.0
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 18:10
+- **问题分类**：自由画布底座 / 预览渲染补盲 / 原生数据叙事（`feat/v3-visual-and-canvas` 分支，遵循 `Less Structure, More Intelligence`）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+1. **自由 `.page` 画布门槛过高**：非宏页面无法继承统一页眉/页脚/底部结论条，绘制复杂三层泳道+侧边栏架构或复合经营看板时需手算几十个浮点坐标与连线拐点，极易撞车，倒逼模型缩回固定宏模板；
+2. **HTML 预览与 WPS 导出存在视觉盲区**：`renderer_html.py` 仅支持 7 种基础 CSS 形状，且将 `radar / scatter / bubble` 渲染为虚线占位框、忽略水平条形图与堆叠柱图，导致自检与 VLM 无法感知真实版式；
+3. **原生图表缺少结论辅助标注，三线表数值列左对齐参差不齐**：缺少达标阈值线与防撞车增长桥，且 `table_three_line` 未对数字/百分比列自动右对齐。
+
+#### 2. 修复方案
+1. **新增 `scripts/core/layout_solver.py` 并接入 `skeleton_expander.py`**：
+   - 支持自由页 `chrome: true` 自动注入统一页眉、页脚与 `so_what` 结论条，自动把安全正文区交给 `layout`；
+   - 提供极简编译期 `row / col / grid / box` 弹性求解（支持 `flex / width / height / gap / padding / surface / accent_bar` 及原生 `chart / table / image` 直通），以及 `connectors` 语义磁吸连线（`from: "A@right", to: "B@left"`，自动规划正交 Z/L 折线、平滑曲线与 U 形闭环回线，标签自动避让已有文字），100% 编译落回标准 `.page` 原子元素；
+2. **`scripts/core/renderer_html.py`**：
+   - 新增 `_preset_shape_svg_markup` 覆盖 40+ 常用工程/信息图 OOXML 预设形状（`can / cube / hexagon / parallelogram / trapezoid / donut / blockArc / bracket / brace / flowChart* / arrows` 等）且保留真实描边；
+   - `_render_chart_svg` 补齐雷达图、散点/气泡图、水平条形图、堆叠/百分比堆叠柱图及 `target_line / growth_bridge` 的真实 SVG 预览；
+3. **`scripts/core/chart_builder.py` + `scripts/core/skeleton_expander.py` + `references/pptd-spec.md`**：
+   - `chart_builder.py` 新增 100% 原生可编辑 `target_line`（同步锁定 `value_axis` 刻度保证 WPS 对齐）与顶部安全走廊 `growth_bridge`（原生 `<a:custGeom>` 括号箭头 + 胶囊标注，`shadows(idx>0)=0`）；
+   - `table_three_line` 自动识别数值/百分比/降幅列并同步右对齐表头与单元格；
+   - 增量补充 `references/pptd-spec.md` 第四章自由画布速查，保持 `SKILL.md` 零膨胀。
+
+#### 3. 验证结果
+- `test_route_b_phase2_layout_connectors_and_storytelling()`（复杂三层泳道+侧边栏闭环架构、复合经营看板、数值右对齐三线表）：`check` `0 error / 0 warning`、`export` `0` 位图全原生矢量、`eval_ooxml_audit.py` 100% PASS（`shadows(idx>0)=0`）；
+- `test_core_pipeline.py` 6/6 PASS；`package_skillhub.py` 安全扫描 0 命中。

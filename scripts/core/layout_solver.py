@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Compile-Time Declarative Auto-Layout & Semantic Connector Solver for byd-ppt-maker.
+
+Compiles minimal `row` / `col` / `grid` layout trees and semantic `connectors`
+(`from: "nodeA@right", to: "nodeB@left"`) down to 100% standard `.page` atomic
+elements (`[x, y, w, h]` bounds + native `line` polylines/curves).
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Callable
+
+
+def _parse_padding(pad: Any) -> tuple[float, float, float, float]:
+    """Return (top, right, bottom, left) padding in pt."""
+    if pad is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    if isinstance(pad, (int, float)):
+        v = float(pad)
+        return (v, v, v, v)
+    if isinstance(pad, list):
+        if len(pad) == 1:
+            v = float(pad[0])
+            return (v, v, v, v)
+        if len(pad) == 2:
+            v, h = float(pad[0]), float(pad[1])
+            return (v, h, v, h)
+        if len(pad) == 4:
+            return (float(pad[0]), float(pad[1]), float(pad[2]), float(pad[3]))
+    return (0.0, 0.0, 0.0, 0.0)
+
+
+def _est_text_w(text: str, font_size: float) -> float:
+    w = 0.0
+    for ch in str(text or ""):
+        if ord(ch) > 127:
+            w += font_size * 1.02
+        elif ch.isupper():
+            w += font_size * 0.66
+        elif ch == " ":
+            w += font_size * 0.32
+        else:
+            w += font_size * 0.56
+    return w
+
+
+def _r1(v: float) -> float:
+    return round(float(v), 1)
+
+
+def _surface_fill(surface: Any, is_dark: bool) -> dict[str, Any] | None:
+    if surface is None or surface is False or surface == "none":
+        return None
+    if isinstance(surface, dict):
+        return dict(surface)
+    s = str(surface).strip().lower()
+    if s in ("card", "elevated", "white"):
+        return {"type": "solid", "color": "$surface" if is_dark else "#FFFFFF"}
+    if s in ("surface", "tonal", "muted", "zone"):
+        return {"type": "solid", "color": "$surface"}
+    if s in ("primary", "accent", "dark"):
+        return {"type": "solid", "color": "$darkBg" if s == "dark" else f"${s}"}
+    if s.startswith("#") or s.startswith("$"):
+        return {"type": "solid", "color": str(surface).strip()}
+    return {"type": "solid", "color": "$surface"}
+
+
+def _surface_border(node: dict[str, Any], is_dark: bool) -> dict[str, Any] | None:
+    b = node.get("border")
+    if b is False or b == "none":
+        return None
+    if isinstance(b, dict):
+        return dict(b)
+    if isinstance(b, str) and (b.startswith("#") or b.startswith("$")):
+        return {"style": "solid", "width": 0.75, "color": b}
+    surf = node.get("surface")
+    if surf in ("card", "elevated", "white", True) or node.get("outline"):
+        return {"style": "solid", "width": 0.65, "color": "$line"}
+    return None
+
+
+def _distribute_sizes(
+    total: float,
+    children: list[dict[str, Any]],
+    gap: float,
+    fixed_key: str,
+) -> list[float]:
+    n = len(children)
+    if n == 0:
+        return []
+    avail = max(0.0, total - gap * max(0, n - 1))
+    fixed_total = 0.0
+    flex_sum = 0.0
+    specs: list[tuple[str, float]] = []
+    for ch in children:
+        fv = ch.get(fixed_key)
+        if fv is not None and isinstance(fv, (int, float)) and float(fv) > 0:
+            v = float(fv)
+            specs.append(("fixed", v))
+            fixed_total += v
+        else:
+            fl = float(ch.get("flex", 1.0) or 1.0)
+            specs.append(("flex", max(0.05, fl)))
+            flex_sum += max(0.05, fl)
+    rem = max(0.0, avail - fixed_total)
+    out: list[float] = []
+    if fixed_total > avail and fixed_total > 0:
+        scale = avail / fixed_total
+        for kind, val in specs:
+            out.append(val * scale if kind == "fixed" else 0.0)
+    else:
+        for kind, val in specs:
+            if kind == "fixed":
+                out.append(val)
+            else:
+                out.append(rem * (val / flex_sum) if flex_sum > 0 else 0.0)
+    return out
+
+
+class LayoutSolver:
+    """Recursively solves row/col/grid layout trees into standard atomic elements."""
+
+    def __init__(
+        self,
+        is_dark: bool = False,
+        localize_image: Callable[[Any], str] | None = None,
+    ) -> None:
+        self.is_dark = is_dark
+        self.localize_image = localize_image or (lambda s: str(s or ""))
+        self.elements: list[dict[str, Any]] = []
+        self.anchors: dict[str, list[float]] = {}
+        self._seq = 0
+
+    def _next_id(self, prefix: str = "ly") -> str:
+        self._seq += 1
+        return f"{prefix}_{self._seq}"
+
+    def register_raw_elements(self, raw_els: list[dict[str, Any]]) -> None:
+        for el in raw_els:
+            eid = str(el.get("elementId") or "").strip()
+            b = el.get("bounds")
+            if eid and isinstance(b, list) and len(b) == 4:
+                self.anchors[eid] = [float(v) for v in b]
+
+    def solve_node(self, node: dict[str, Any], bounds: list[float]) -> None:
+        bx, by, bw, bh = [float(v) for v in bounds]
+        if bw <= 0 or bh <= 0:
+            return
+
+        nid = str(node.get("id") or node.get("elementId") or "").strip()
+        if nid:
+            self.anchors[nid] = [_r1(bx), _r1(by), _r1(bw), _r1(bh)]
+
+        # 1. Direct passthrough of any standard atomic .page element
+        if "elementType" in node:
+            el = dict(node)
+            inset = float(el.pop("inset", 0) or 0)
+            el.pop("flex", None)
+            el.pop("width", None)
+            el.pop("height", None)
+            if "id" in el and "elementId" not in el:
+                el["elementId"] = el.pop("id")
+            elif not el.get("elementId"):
+                el["elementId"] = self._next_id(str(el.get("elementType", "el")))
+            el["bounds"] = [
+                _r1(bx + inset),
+                _r1(by + inset),
+                _r1(max(4.0, bw - inset * 2)),
+                _r1(max(4.0, bh - inset * 2)),
+            ]
+            if el.get("elementType") == "image" and el.get("src"):
+                el["src"] = self.localize_image(el["src"])
+            self.anchors[str(el["elementId"])] = list(el["bounds"])
+            self.elements.append(el)
+            return
+
+        ntype = str(node.get("type") or "").strip().lower()
+        if not ntype:
+            ntype = "col" if isinstance(node.get("children"), list) else "box"
+
+        # 2. Container nodes: row / col / grid
+        if ntype in ("row", "col", "grid"):
+            prefix = nid or self._next_id(ntype)
+            # Optional container backdrop frame (swimlane / tonal zone / panel)
+            fill_cfg = node.get("fill") or _surface_fill(node.get("surface"), self.is_dark)
+            border_cfg = _surface_border(node, self.is_dark)
+            if fill_cfg or border_cfg:
+                sname = str(node.get("shapeName") or "rect")
+                frame_el: dict[str, Any] = {
+                    "elementId": f"{prefix}_bg",
+                    "elementType": "shape",
+                    "bounds": [_r1(bx), _r1(by), _r1(bw), _r1(bh)],
+                    "shapeName": sname,
+                }
+                if sname == "roundRect":
+                    frame_el["adjustments"] = list(node.get("adjustments") or [4000])
+                if fill_cfg:
+                    frame_el["fill"] = fill_cfg
+                if border_cfg:
+                    frame_el["border"] = border_cfg
+                self.elements.append(frame_el)
+
+            # Optional container accent bar (top or left 3pt strip)
+            accent_bar = node.get("accent_bar")
+            if accent_bar:
+                bar_col = str(node.get("accent_color") or ("$darkAccent" if self.is_dark else "$primary"))
+                if accent_bar == "left":
+                    bar_b = [_r1(bx), _r1(by), 3.0, _r1(bh)]
+                else:
+                    bar_b = [_r1(bx), _r1(by), _r1(bw), 3.0]
+                self.elements.append({
+                    "elementId": f"{prefix}_bar",
+                    "elementType": "shape",
+                    "bounds": bar_b,
+                    "shapeName": "rect",
+                    "fill": {"type": "solid", "color": bar_col},
+                })
+
+            pt, pr, pb, pl = _parse_padding(node.get("padding"))
+            if (fill_cfg or border_cfg) and node.get("padding") is None:
+                pt, pr, pb, pl = (10.0, 12.0, 10.0, 12.0)
+
+            ix, iy = bx + pl, by + pt
+            iw, ih = max(4.0, bw - pl - pr), max(4.0, bh - pt - pb)
+
+            # Optional container header title (e.g. swimlane / layer label)
+            ctitle = str(node.get("title") or "").strip()
+            if ctitle:
+                t_col = str(node.get("title_color") or ("$darkAccent" if self.is_dark else "$primary"))
+                t_fs = float(node.get("title_size") or 11.5)
+                t_h = max(18.0, t_fs + 7.0)
+                self.elements.append({
+                    "elementId": f"{prefix}_title",
+                    "elementType": "text",
+                    "bounds": [_r1(ix), _r1(iy), _r1(iw), _r1(t_h)],
+                    "content": {
+                        "style": "$kicker",
+                        "fontSize": t_fs,
+                        "bold": True,
+                        "color": t_col,
+                        "text": ctitle,
+                        "align": ["left", "middle"],
+                        "wrap": False,
+                    },
+                })
+                iy += t_h + 6.0
+                ih = max(4.0, ih - t_h - 6.0)
+
+            children = [c for c in (node.get("children") or []) if isinstance(c, dict)]
+            if not children:
+                return
+
+            if ntype == "row":
+                gap = float(node.get("gap", 14.0))
+                widths = _distribute_sizes(iw, children, gap, "width")
+                cx = ix
+                for ch, cw in zip(children, widths):
+                    self.solve_node(ch, [cx, iy, cw, ih])
+                    cx += cw + gap
+            elif ntype == "col":
+                gap = float(node.get("gap", 12.0))
+                heights = _distribute_sizes(ih, children, gap, "height")
+                cy = iy
+                for ch, ch_h in zip(children, heights):
+                    self.solve_node(ch, [ix, cy, iw, ch_h])
+                    cy += ch_h + gap
+            else:  # grid
+                cols = max(1, int(node.get("cols", 2)))
+                gap = float(node.get("gap", 14.0))
+                rgap = float(node.get("row_gap", gap))
+                nrows = max(1, math.ceil(len(children) / cols))
+                cw = max(4.0, (iw - gap * (cols - 1)) / cols)
+                ch_h = max(4.0, (ih - rgap * (nrows - 1)) / nrows)
+                for idx, ch in enumerate(children):
+                    r = idx // cols
+                    c = idx % cols
+                    self.solve_node(ch, [ix + c * (cw + gap), iy + r * (ch_h + rgap), cw, ch_h])
+            return
+
+        # 3. Leaf box node (structured tonal card / diagram node / KPI tile)
+        self._emit_box_node(node, [bx, by, bw, bh], nid or self._next_id("box"))
+
+    def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str) -> None:
+        bx, by, bw, bh = bounds
+        fill_cfg = node.get("fill") or _surface_fill(node.get("surface", "card"), self.is_dark)
+        border_cfg = _surface_border(
+            {**node, "surface": node.get("surface", "card")},
+            self.is_dark,
+        )
+        sname = str(node.get("shapeName") or "rect")
+        shape_el: dict[str, Any] = {
+            "elementId": f"{prefix}_bg",
+            "elementType": "shape",
+            "bounds": [_r1(bx), _r1(by), _r1(bw), _r1(bh)],
+            "shapeName": sname,
+        }
+        if sname == "roundRect":
+            shape_el["adjustments"] = list(node.get("adjustments") or [5000])
+        if fill_cfg:
+            shape_el["fill"] = fill_cfg
+        if border_cfg:
+            shape_el["border"] = border_cfg
+        self.elements.append(shape_el)
+
+        # Determine text color polarity from fill
+        fill_col_str = str((fill_cfg or {}).get("color") or "").lower()
+        dark_fill = self.is_dark or fill_col_str in ("$primary", "$darkbg", "$accent")
+        txt_col = str(node.get("text_color") or ("#FFFFFF" if dark_fill else "$text"))
+        muted_col = str(node.get("muted_color") or ("#CBD5E1" if dark_fill else "$muted"))
+        accent_col = str(node.get("accent_color") or ("$darkAccent" if dark_fill else "$primary"))
+
+        accent_bar = node.get("accent_bar")
+        if accent_bar:
+            bar_b = [_r1(bx), _r1(by), 3.0, _r1(bh)] if accent_bar == "left" else [_r1(bx), _r1(by), _r1(bw), 3.0]
+            self.elements.append({
+                "elementId": f"{prefix}_bar",
+                "elementType": "shape",
+                "bounds": bar_b,
+                "shapeName": "rect",
+                "fill": {"type": "solid", "color": accent_col},
+            })
+
+        pt, pr, pb, pl = _parse_padding(node.get("padding") if node.get("padding") is not None else [10, 12, 10, 12])
+        if accent_bar == "left":
+            pl = max(pl, 14.0)
+        ix, iy = bx + pl, by + pt
+        iw, ih = max(8.0, bw - pl - pr), max(8.0, bh - pt - pb)
+
+        # Optional vector icon
+        icon_name = str(node.get("icon") or "").strip()
+        title_txt = str(node.get("title") or "").strip()
+        body_txt = str(node.get("body") or "").strip()
+        items = node.get("items") if isinstance(node.get("items"), list) else []
+        metric_val = str(node.get("metric") or "").strip()
+        badge_txt = str(node.get("badge") or "").strip()
+
+        cur_y = iy
+        # Optional metric hero mode
+        if metric_val:
+            m_fs = float(node.get("metric_size") or (26.0 if bh >= 86 else 20.0))
+            m_h = max(24.0, m_fs * 1.25)
+            self.elements.append({
+                "elementId": f"{prefix}_metric",
+                "elementType": "text",
+                "bounds": [_r1(ix), _r1(cur_y), _r1(iw), _r1(m_h)],
+                "content": {
+                    "style": "$bigNum",
+                    "fontSize": m_fs,
+                    "bold": True,
+                    "color": accent_col if not dark_fill else "#FFFFFF",
+                    "text": metric_val,
+                    "align": [str(node.get("align") or "left"), "middle"],
+                    "wrap": False,
+                },
+            })
+            cur_y += m_h + 2.0
+
+        # Title row (optionally preceded by native vector icon)
+        if title_txt or icon_name:
+            t_fs = float(node.get("title_size") or (13.0 if bh >= 74 else 11.5))
+            tx = ix
+            tw = iw
+            if icon_name:
+                ic_sz = min(18.0, max(13.0, t_fs + 3.0))
+                self.elements.append({
+                    "elementId": f"{prefix}_icon",
+                    "elementType": "icon",
+                    "bounds": [_r1(ix), _r1(cur_y + 1.5), _r1(ic_sz), _r1(ic_sz)],
+                    "iconName": icon_name,
+                    "fill": {"type": "solid", "color": accent_col if not dark_fill else "#FFFFFF"},
+                })
+                tx = ix + ic_sz + 7.0
+                tw = max(12.0, iw - ic_sz - 7.0)
+            if badge_txt:
+                bw_pill = min(tw * 0.42, max(40.0, _est_text_w(badge_txt, 9.5) + 14.0))
+                self.elements.append({
+                    "elementId": f"{prefix}_badge_bg",
+                    "elementType": "shape",
+                    "bounds": [_r1(ix + iw - bw_pill), _r1(cur_y + 1.0), _r1(bw_pill), 18.0],
+                    "shapeName": "roundRect",
+                    "adjustments": [50000],
+                    "fill": {"type": "solid", "color": accent_col, "alpha": 0.14},
+                })
+                self.elements.append({
+                    "elementId": f"{prefix}_badge_txt",
+                    "elementType": "text",
+                    "bounds": [_r1(ix + iw - bw_pill + 4), _r1(cur_y + 1.0), _r1(bw_pill - 8), 18.0],
+                    "content": {
+                        "style": "$caption",
+                        "fontSize": 9.5,
+                        "bold": True,
+                        "color": accent_col if not dark_fill else "#FFFFFF",
+                        "text": badge_txt,
+                        "align": ["center", "middle"],
+                        "wrap": False,
+                    },
+                })
+                tw = max(16.0, tw - bw_pill - 6.0)
+            if title_txt:
+                has_body = bool(body_txt or items)
+                t_h = max(18.0, t_fs * 1.45) if has_body else max(18.0, by + bh - pb - cur_y)
+                v_al = "top" if has_body else "middle"
+                h_al = str(node.get("align") or ("center" if (not has_body and not icon_name) else "left"))
+                self.elements.append({
+                    "elementId": f"{prefix}_title",
+                    "elementType": "text",
+                    "bounds": [_r1(tx), _r1(cur_y), _r1(tw), _r1(t_h)],
+                    "content": {
+                        "style": "$heading",
+                        "fontSize": t_fs,
+                        "bold": True,
+                        "color": txt_col,
+                        "text": title_txt,
+                        "align": [h_al, v_al],
+                    },
+                })
+                cur_y += t_h + 4.0
+
+        # Body or concise list lines
+        rem_h = max(12.0, by + bh - pb - cur_y)
+        if items:
+            body_txt = "\n".join(f"▪ {str(it).strip()}" for it in items if str(it).strip())
+        if body_txt:
+            b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5))
+            self.elements.append({
+                "elementId": f"{prefix}_body",
+                "elementType": "text",
+                "bounds": [_r1(ix), _r1(cur_y), _r1(iw), _r1(rem_h)],
+                "content": {
+                    "style": "$body",
+                    "fontSize": b_fs,
+                    "color": muted_col if title_txt else txt_col,
+                    "lineHeight": 1.35,
+                    "text": body_txt,
+                    "align": [str(node.get("align") or "left"), "top"],
+                },
+            })
+
+
+def _parse_endpoint(ref: str) -> tuple[str, str | None]:
+    s = str(ref or "").strip()
+    if "@" in s:
+        nid, side = s.rsplit("@", 1)
+        return nid.strip(), side.strip().lower()
+    return s, None
+
+
+def _anchor_point(bounds: list[float], side: str) -> tuple[float, float]:
+    x, y, w, h = bounds
+    if side == "left":
+        return (x, y + h / 2.0)
+    if side == "right":
+        return (x + w, y + h / 2.0)
+    if side == "top":
+        return (x + w / 2.0, y)
+    if side == "bottom":
+        return (x + w / 2.0, y + h)
+    if side in ("top-left", "tl"):
+        return (x, y)
+    if side in ("top-right", "tr"):
+        return (x + w, y)
+    if side in ("bottom-left", "bl"):
+        return (x, y + h)
+    if side in ("bottom-right", "br"):
+        return (x + w, y + h)
+    return (x + w / 2.0, y + h / 2.0)
+
+
+def _auto_sides(b1: list[float], b2: list[float]) -> tuple[str, str]:
+    c1x, c1y = b1[0] + b1[2] / 2.0, b1[1] + b1[3] / 2.0
+    c2x, c2y = b2[0] + b2[2] / 2.0, b2[1] + b2[3] / 2.0
+    dx, dy = c2x - c1x, c2y - c1y
+    if abs(dx) >= abs(dy):
+        return ("right", "left") if dx >= 0 else ("left", "right")
+    return ("bottom", "top") if dy >= 0 else ("top", "bottom")
+
+
+def _compute_route_points(
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    s1: str,
+    s2: str,
+    route: str,
+    clearance: float = 18.0,
+) -> list[tuple[float, float]]:
+    x1, y1 = p1
+    x2, y2 = p2
+    if route == "straight":
+        return [p1, p2]
+    if route == "loop_bottom" or (s1 == "bottom" and s2 == "bottom"):
+        ly = max(y1, y2) + clearance
+        return [(x1, y1), (x1, ly), (x2, ly), (x2, y2)]
+    if route == "loop_top" or (s1 == "top" and s2 == "top"):
+        ly = min(y1, y2) - clearance
+        return [(x1, y1), (x1, ly), (x2, ly), (x2, y2)]
+    if route == "loop_right" or (s1 == "right" and s2 == "right"):
+        lx = max(x1, x2) + clearance
+        return [(x1, y1), (lx, y1), (lx, y2), (x2, y2)]
+    if route == "loop_left" or (s1 == "left" and s2 == "left"):
+        lx = min(x1, x2) - clearance
+        return [(x1, y1), (lx, y1), (lx, y2), (x2, y2)]
+
+    # Smooth cubic curve: 3 points (start, elbow/mid, end)
+    if route == "smooth":
+        if s1 in ("left", "right"):
+            return [(x1, y1), ((x1 + x2) / 2.0, y1), ((x1 + x2) / 2.0, y2), (x2, y2)]
+        return [(x1, y1), (x1, (y1 + y2) / 2.0), (x2, (y1 + y2) / 2.0), (x2, y2)]
+
+    # Orthogonal routing
+    if s1 in ("left", "right") and s2 in ("left", "right"):
+        if abs(y1 - y2) <= 2.0:
+            return [(x1, y1), (x2, y2)]
+        mx = (x1 + x2) / 2.0
+        return [(x1, y1), (mx, y1), (mx, y2), (x2, y2)]
+    if s1 in ("top", "bottom") and s2 in ("top", "bottom"):
+        if abs(x1 - x2) <= 2.0:
+            return [(x1, y1), (x2, y2)]
+        my = (y1 + y2) / 2.0
+        return [(x1, y1), (x1, my), (x2, my), (x2, y2)]
+    # Perpendicular L-elbow
+    if s1 in ("left", "right") and s2 in ("top", "bottom"):
+        return [(x1, y1), (x2, y1), (x2, y2)]
+    if s1 in ("top", "bottom") and s2 in ("left", "right"):
+        return [(x1, y1), (x1, y2), (x2, y2)]
+    return [(x1, y1), (x2, y2)]
+
+
+def solve_connectors(
+    connectors: list[dict[str, Any]],
+    anchors: dict[str, list[float]],
+    is_dark: bool = False,
+    existing_elements: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Compile semantic `from`/`to` connectors into standard atomic `line` (+ optional label pill) elements."""
+    out: list[dict[str, Any]] = []
+    text_boxes: list[list[float]] = []
+    for eel in (existing_elements or []):
+        if eel.get("elementType") == "text" and isinstance(eel.get("bounds"), list) and len(eel["bounds"]) == 4:
+            text_boxes.append([float(v) for v in eel["bounds"]])
+
+    def _overlaps_any(rx: float, ry: float, rw: float, rh: float) -> bool:
+        for tx, ty, tw, th in text_boxes:
+            if rx < tx + tw + 2 and rx + rw + 2 > tx and ry < ty + th + 2 and ry + rh + 2 > ty:
+                return True
+        return False
+    for idx, conn in enumerate(connectors, start=1):
+        if not isinstance(conn, dict):
+            continue
+        id1, s1 = _parse_endpoint(conn.get("from", ""))
+        id2, s2 = _parse_endpoint(conn.get("to", ""))
+        if id1 not in anchors or id2 not in anchors:
+            continue
+        b1, b2 = anchors[id1], anchors[id2]
+        auto_s1, auto_s2 = _auto_sides(b1, b2)
+        side1 = s1 or auto_s1
+        side2 = s2 or auto_s2
+
+        p1 = _anchor_point(b1, side1)
+        p2 = _anchor_point(b2, side2)
+        route = str(conn.get("route") or "orthogonal").strip().lower()
+        clearance = float(conn.get("clearance") or 18.0)
+        pts = _compute_route_points(p1, p2, side1, side2, route, clearance=clearance)
+
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        bw = max(2.0, max_x - min_x)
+        bh = max(2.0, max_y - min_y)
+        rel_pts = " ".join(f"{_r1(px - min_x)},{_r1(py - min_y)}" for px, py in pts)
+
+        cid = str(conn.get("id") or f"conn_{idx}_{id1}_to_{id2}")
+        col = str(conn.get("color") or ("$darkAccent" if is_dark else "$primary"))
+        lstyle = str(conn.get("style") or "solid")
+        width = float(conn.get("width") or 1.4)
+        arrow = conn.get("arrow") if isinstance(conn.get("arrow"), list) else [None, "stealth"]
+
+        line_el: dict[str, Any] = {
+            "elementId": cid,
+            "elementType": "line",
+            "bounds": [_r1(min_x), _r1(min_y), _r1(bw), _r1(bh)],
+            "viewBox": [_r1(bw), _r1(bh)],
+            "points": rel_pts,
+            "border": {"style": lstyle, "width": width, "color": col},
+            "arrow": arrow,
+        }
+        if route == "smooth":
+            line_el["curve"] = "smooth"
+        out.append(line_el)
+
+        # Optional connector midpoint label (crisp pill on longest segment)
+        label = str(conn.get("label") or "").strip()
+        if label:
+            best_len = -1.0
+            mid_x, mid_y = (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0
+            for a, b in zip(pts[:-1], pts[1:]):
+                seg_l = math.hypot(b[0] - a[0], b[1] - a[1])
+                if seg_l > best_len:
+                    best_len = seg_l
+                    mid_x, mid_y = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+            lw = max(42.0, min(140.0, _est_text_w(label, 9.5) + 14.0))
+            lh = 18.0
+            lx = max(12.0, min(948.0 - lw, mid_x - lw / 2.0))
+            ly = max(12.0, min(528.0 - lh, mid_y - lh / 2.0))
+            if _overlaps_any(lx, ly, lw, lh):
+                for dy_try in (-14.0, 14.0, -24.0, 24.0):
+                    ny = max(12.0, min(528.0 - lh, ly + dy_try))
+                    if not _overlaps_any(lx, ny, lw, lh):
+                        ly = ny
+                        break
+            text_boxes.append([lx, ly, lw, lh])
+            out.append({
+                "elementId": f"{cid}_lbl_bg",
+                "elementType": "shape",
+                "bounds": [_r1(lx), _r1(ly), _r1(lw), lh],
+                "shapeName": "roundRect",
+                "adjustments": [50000],
+                "fill": {"type": "solid", "color": "$darkBg" if is_dark else "#FFFFFF"},
+                "border": {"style": "solid", "width": 0.65, "color": col},
+            })
+            out.append({
+                "elementId": f"{cid}_lbl_txt",
+                "elementType": "text",
+                "bounds": [_r1(lx + 4.0), _r1(ly), _r1(lw - 8.0), lh],
+                "content": {
+                    "style": "$caption",
+                    "fontSize": 9.5,
+                    "bold": True,
+                    "color": col,
+                    "text": label,
+                    "align": ["center", "middle"],
+                    "wrap": False,
+                },
+            })
+    return out

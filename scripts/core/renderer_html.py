@@ -172,6 +172,145 @@ def _render_text_el(el: dict[str, Any], theme: dict[str, Any]) -> str:
     )
 
 
+def _preset_shape_svg_markup(
+    sname: str,
+    bw: float,
+    bh: float,
+    fill_val: str,
+    stroke_col: str,
+    stroke_w: float,
+    dash_attr: str,
+    adjustments: list[Any] | None = None,
+) -> str | None:
+    """Return crisp SVG inner markup for 40+ common engineering/infographic OOXML preset shapes."""
+    w, h = max(2.0, bw), max(2.0, bh)
+    sw = max(0.0, stroke_w)
+    pad = sw / 2.0
+    x0, y0, x1, y1 = pad, pad, w - pad, h - pad
+    iw, ih = max(1.0, x1 - x0), max(1.0, y1 - y0)
+    cx, cy = w / 2.0, h / 2.0
+    st = f'fill="{fill_val}" stroke="{stroke_col}" stroke-width="{sw}"{dash_attr} stroke-linejoin="round"'
+    st_open = f'fill="none" stroke="{stroke_col if stroke_col != "none" else fill_val}" stroke-width="{max(1.4, sw)}"{dash_attr} stroke-linecap="round" stroke-linejoin="round"'
+
+    def _poly(pts: list[tuple[float, float]]) -> str:
+        pstr = " ".join(f"{x0 + px * iw:.1f},{y0 + py * ih:.1f}" for px, py in pts)
+        return f'<polygon points="{pstr}" {st}/>'
+
+    if sname == "triangle":
+        return _poly([(0.5, 0), (1, 1), (0, 1)])
+    if sname in ("diamond", "flowChartDecision"):
+        return _poly([(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)])
+    if sname in ("parallelogram", "flowChartInputOutput"):
+        return _poly([(0.16, 0), (1, 0), (0.84, 1), (0, 1)])
+    if sname in ("trapezoid", "funnel"):
+        return _poly([(0.15, 0), (0.85, 0), (1, 1), (0, 1)])
+    if sname == "pentagon":
+        return _poly([(0.5, 0), (1, 0.38), (0.81, 1), (0.19, 1), (0, 0.38)])
+    if sname in ("hexagon", "flowChartPreparation"):
+        return _poly([(0.2, 0), (0.8, 0), (1, 0.5), (0.8, 1), (0.2, 1), (0, 0.5)])
+    if sname == "octagon":
+        return _poly([(0.29, 0), (0.71, 0), (1, 0.29), (1, 0.71), (0.71, 1), (0.29, 1), (0, 0.71), (0, 0.29)])
+    if sname == "chevron":
+        return _poly([(0, 0), (0.82, 0), (1, 0.5), (0.82, 1), (0, 1), (0.18, 0.5)])
+    if sname == "homePlate":
+        return _poly([(0, 0), (0.82, 0), (1, 0.5), (0.82, 1), (0, 1)])
+    if sname in ("rightArrow", "notchedRightArrow", "stripedRightArrow"):
+        return _poly([(0, 0.25), (0.65, 0.25), (0.65, 0), (1, 0.5), (0.65, 1), (0.65, 0.75), (0, 0.75)])
+    if sname == "leftArrow":
+        return _poly([(1, 0.25), (0.35, 0.25), (0.35, 0), (0, 0.5), (0.35, 1), (0.35, 0.75), (1, 0.75)])
+    if sname == "upArrow":
+        return _poly([(0.25, 1), (0.25, 0.35), (0, 0.35), (0.5, 0), (1, 0.35), (0.75, 0.35), (0.75, 1)])
+    if sname == "downArrow":
+        return _poly([(0.25, 0), (0.25, 0.65), (0, 0.65), (0.5, 1), (1, 0.65), (0.75, 0.65), (0.75, 0)])
+    if sname == "leftRightArrow":
+        return _poly([(0, 0.5), (0.24, 0), (0.24, 0.26), (0.76, 0.26), (0.76, 0), (1, 0.5), (0.76, 1), (0.76, 0.74), (0.24, 0.74), (0.24, 1)])
+    if sname == "upDownArrow":
+        return _poly([(0.5, 0), (1, 0.24), (0.74, 0.24), (0.74, 0.76), (1, 0.76), (0.5, 1), (0, 0.76), (0.26, 0.76), (0.26, 0.24), (0, 0.24)])
+    if sname == "plus":
+        return _poly([(0.32, 0), (0.68, 0), (0.68, 0.32), (1, 0.32), (1, 0.68), (0.68, 0.68), (0.68, 1), (0.32, 1), (0.32, 0.68), (0, 0.68), (0, 0.32), (0.32, 0.32)])
+    if sname in ("snip1Rect",):
+        c = min(0.22, min(iw, ih) * 0.22 / max(1.0, iw))
+        cy_f = min(0.22, min(iw, ih) * 0.22 / max(1.0, ih))
+        return _poly([(0, 0), (1 - c, 0), (1, cy_f), (1, 1), (0, 1)])
+    if sname in ("snip2SameRect",):
+        c = min(0.18, min(iw, ih) * 0.18 / max(1.0, iw))
+        cy_f = min(0.22, min(iw, ih) * 0.22 / max(1.0, ih))
+        return _poly([(c, 0), (1 - c, 0), (1, cy_f), (1, 1), (0, 1), (0, cy_f)])
+    if sname in ("snip2DiagRect",):
+        c = min(0.18, min(iw, ih) * 0.18 / max(1.0, iw))
+        cy_f = min(0.22, min(iw, ih) * 0.22 / max(1.0, ih))
+        return _poly([(c, 0), (1, 0), (1, 1 - cy_f), (1 - c, 1), (0, 1), (0, cy_f)])
+    if sname in ("can", "flowChartMagneticDisk"):
+        ry = max(4.0, min(ih * 0.18, 16.0))
+        rx = iw / 2.0
+        body_d = f"M {x0:.1f},{y0+ry:.1f} A {rx:.1f},{ry:.1f} 0 0 1 {x1:.1f},{y0+ry:.1f} L {x1:.1f},{y1-ry:.1f} A {rx:.1f},{ry:.1f} 0 0 1 {x0:.1f},{y1-ry:.1f} Z"
+        rim_d = f"M {x0:.1f},{y0+ry:.1f} A {rx:.1f},{ry:.1f} 0 0 0 {x1:.1f},{y0+ry:.1f}"
+        rim_col = stroke_col if stroke_col != "none" else "rgba(255,255,255,0.45)"
+        return f'<path d="{body_d}" {st}/><path d="{rim_d}" fill="none" stroke="{rim_col}" stroke-width="{max(0.9, sw)}"/>'
+    if sname == "cube":
+        dx, dy = min(iw * 0.18, 18.0), min(ih * 0.18, 18.0)
+        front = f'<rect x="{x0:.1f}" y="{y0+dy:.1f}" width="{iw-dx:.1f}" height="{ih-dy:.1f}" {st}/>'
+        top = f'<polygon points="{x0:.1f},{y0+dy:.1f} {x0+dx:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x1-dx:.1f},{y0+dy:.1f}" {st} fill-opacity="0.88"/>'
+        side = f'<polygon points="{x1-dx:.1f},{y0+dy:.1f} {x1:.1f},{y0:.1f} {x1:.1f},{y1-dy:.1f} {x1-dx:.1f},{y1:.1f}" {st} fill-opacity="0.72"/>'
+        return front + top + side
+    if sname == "donut":
+        r_out = min(iw, ih) / 2.0
+        thick = (float(adjustments[0]) / 100000.0) if adjustments else 0.25
+        r_in = max(1.0, r_out * (1.0 - max(0.05, min(0.9, thick * 2.0))))
+        d = (
+            f"M {cx+r_out:.1f},{cy:.1f} A {r_out:.1f},{r_out:.1f} 0 1 0 {cx-r_out:.1f},{cy:.1f} "
+            f"A {r_out:.1f},{r_out:.1f} 0 1 0 {cx+r_out:.1f},{cy:.1f} Z "
+            f"M {cx+r_in:.1f},{cy:.1f} A {r_in:.1f},{r_in:.1f} 0 1 1 {cx-r_in:.1f},{cy:.1f} "
+            f"A {r_in:.1f},{r_in:.1f} 0 1 1 {cx+r_in:.1f},{cy:.1f} Z"
+        )
+        return f'<path d="{d}" fill-rule="evenodd" {st}/>'
+    if sname == "blockArc":
+        r_out = min(iw, ih) / 2.0
+        r_in = r_out * 0.62
+        d = (
+            f"M {cx-r_out:.1f},{cy:.1f} A {r_out:.1f},{r_out:.1f} 0 0 1 {cx+r_out:.1f},{cy:.1f} "
+            f"L {cx+r_in:.1f},{cy:.1f} A {r_in:.1f},{r_in:.1f} 0 0 0 {cx-r_in:.1f},{cy:.1f} Z"
+        )
+        return f'<path d="{d}" {st}/>'
+    if sname == "flowChartTerminator":
+        r = min(iw, ih) / 2.0
+        return f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{iw:.1f}" height="{ih:.1f}" rx="{r:.1f}" ry="{r:.1f}" {st}/>'
+    if sname == "flowChartPredefinedProcess":
+        ins = max(4.0, iw * 0.12)
+        return (
+            f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{iw:.1f}" height="{ih:.1f}" {st}/>'
+            f'<line x1="{x0+ins:.1f}" y1="{y0:.1f}" x2="{x0+ins:.1f}" y2="{y1:.1f}" stroke="{stroke_col if stroke_col != "none" else "rgba(255,255,255,0.45)"}" stroke-width="{max(0.9, sw)}"/>'
+            f'<line x1="{x1-ins:.1f}" y1="{y0:.1f}" x2="{x1-ins:.1f}" y2="{y1:.1f}" stroke="{stroke_col if stroke_col != "none" else "rgba(255,255,255,0.45)"}" stroke-width="{max(0.9, sw)}"/>'
+        )
+    if sname == "flowChartDocument":
+        wave = min(ih * 0.18, 14.0)
+        d = f"M {x0:.1f},{y0:.1f} L {x1:.1f},{y0:.1f} L {x1:.1f},{y1-wave:.1f} Q {x0+iw*0.75:.1f},{y1-wave*2:.1f} {cx:.1f},{y1-wave:.1f} Q {x0+iw*0.25:.1f},{y1+wave*0.2:.1f} {x0:.1f},{y1-wave*0.6:.1f} Z"
+        return f'<path d="{d}" {st}/>'
+    if sname == "leftBracket":
+        d = f"M {x1:.1f},{y0:.1f} Q {x0:.1f},{y0:.1f} {x0:.1f},{y0+min(14.0, ih*0.2):.1f} L {x0:.1f},{y1-min(14.0, ih*0.2):.1f} Q {x0:.1f},{y1:.1f} {x1:.1f},{y1:.1f}"
+        return f'<path d="{d}" {st_open}/>'
+    if sname == "rightBracket":
+        d = f"M {x0:.1f},{y0:.1f} Q {x1:.1f},{y0:.1f} {x1:.1f},{y0+min(14.0, ih*0.2):.1f} L {x1:.1f},{y1-min(14.0, ih*0.2):.1f} Q {x1:.1f},{y1:.1f} {x0:.1f},{y1:.1f}"
+        return f'<path d="{d}" {st_open}/>'
+    if sname == "leftBrace":
+        d = f"M {x1:.1f},{y0:.1f} Q {cx:.1f},{y0:.1f} {cx:.1f},{y0+ih*0.2:.1f} L {cx:.1f},{cy-ih*0.08:.1f} Q {cx:.1f},{cy:.1f} {x0:.1f},{cy:.1f} Q {cx:.1f},{cy:.1f} {cx:.1f},{cy+ih*0.08:.1f} L {cx:.1f},{y1-ih*0.2:.1f} Q {cx:.1f},{y1:.1f} {x1:.1f},{y1:.1f}"
+        return f'<path d="{d}" {st_open}/>'
+    if sname == "rightBrace":
+        d = f"M {x0:.1f},{y0:.1f} Q {cx:.1f},{y0:.1f} {cx:.1f},{y0+ih*0.2:.1f} L {cx:.1f},{cy-ih*0.08:.1f} Q {cx:.1f},{cy:.1f} {x1:.1f},{cy:.1f} Q {cx:.1f},{cy:.1f} {cx:.1f},{cy+ih*0.08:.1f} L {cx:.1f},{y1-ih*0.2:.1f} Q {cx:.1f},{y1:.1f} {x0:.1f},{y1:.1f}"
+        return f'<path d="{d}" {st_open}/>'
+    if sname in ("star5", "star4"):
+        n_pts = 5 if sname == "star5" else 4
+        r_out = min(iw, ih) / 2.0
+        r_in = r_out * 0.42
+        pts = []
+        for k in range(n_pts * 2):
+            ang = -math.pi / 2.0 + k * math.pi / n_pts
+            rr = r_out if k % 2 == 0 else r_in
+            pts.append(((cx + rr * math.cos(ang) - x0) / iw, (cy + rr * math.sin(ang) - y0) / ih))
+        return _poly(pts)
+    return None
+
+
 def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path) -> str:
     bx, by, bw, bh = el["bounds"]
     el_id = html_lib.escape(str(el.get("elementId", "")))
@@ -202,30 +341,47 @@ def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
             f'</svg></div>'
         )
 
+    # Render engineering/infographic OOXML preset shapes as crisp SVG (preserving true stroke borders)
+    b_cfg = el.get("border") if isinstance(el.get("border"), dict) else None
+    b_col = _hex_to_css(b_cfg.get("color", "#000000"), tc) if b_cfg else "none"
+    b_w = float(b_cfg.get("width", 1.0)) if b_cfg else 0.0
+    b_style = str((b_cfg or {}).get("style", "solid"))
+    dash_attr = ' stroke-dasharray="5,3"' if b_style == "dash" else (' stroke-dasharray="2,2"' if b_style == "dot" else "")
+    svg_fill = fill_css if (fill_css and not fill_css.startswith(("linear-gradient", "radial-gradient", "url("))) else "none"
+    if isinstance(el.get("fill"), dict) and el["fill"].get("type") == "gradient":
+        stops = el["fill"].get("stops") or []
+        if stops:
+            svg_fill = _hex_to_css(stops[0].get("color", "#000000"), tc)
+    preset_svg = _preset_shape_svg_markup(sname, bw, bh, svg_fill, b_col, b_w, dash_attr, el.get("adjustments"))
+    if preset_svg is not None:
+        return (
+            f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
+            f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;opacity:{op};{tf}">'
+            f'<svg width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" style="overflow:visible">{preset_svg}</svg></div>'
+        )
+
     radius_css = ""
-    clip_css = ""
     if sname == "roundRect":
         adj = (el.get("adjustments") or [16667])[0]
         r_px = min(bw, bh) * (float(adj) / 100000.0)
         radius_css = f"border-radius:{r_px:.1f}px;"
+    elif sname == "round2SameRect":
+        r_px = min(bw, bh) * 0.16
+        radius_css = f"border-radius:{r_px:.1f}px {r_px:.1f}px 0 0;"
+    elif sname == "round2DiagRect":
+        r_px = min(bw, bh) * 0.16
+        radius_css = f"border-radius:{r_px:.1f}px 0 {r_px:.1f}px 0;"
+    elif sname == "round1Rect":
+        r_px = min(bw, bh) * 0.16
+        radius_css = f"border-radius:0 {r_px:.1f}px 0 0;"
     elif sname == "ellipse":
         radius_css = "border-radius:50%;"
-    elif sname == "triangle":
-        clip_css = "clip-path:polygon(50% 0%, 100% 100%, 0% 100%);"
-    elif sname == "diamond":
-        clip_css = "clip-path:polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);"
-    elif sname == "chevron":
-        clip_css = "clip-path:polygon(0% 0%, 82% 0%, 100% 50%, 82% 100%, 0% 100%, 18% 50%);"
-    elif sname == "homePlate":
-        clip_css = "clip-path:polygon(0% 0%, 82% 0%, 100% 50%, 82% 100%, 0% 100%);"
-    elif sname == "rightArrow":
-        clip_css = "clip-path:polygon(0% 25%, 65% 25%, 65% 0%, 100% 50%, 65% 100%, 65% 75%, 0% 75%);"
 
     return (
         f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
         f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;'
         f'background:{fill_css};border:{border_css};box-shadow:{shadow_css};'
-        f'opacity:{op};{radius_css}{clip_css}{tf}"></div>'
+        f'opacity:{op};{radius_css}{tf}"></div>'
     )
 
 
@@ -507,11 +663,164 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         parts.append(f'<text x="4" y="18" font-size="13" font-weight="700" fill="{text_col}">{html_lib.escape(title_txt)}</text>')
 
     first_type = series[0].get("type", "bar")
+    is_horiz_bar = (first_type == "bar") and ((el.get("yAxis") or {}).get("type") == "category")
+    stack_mode = str(el.get("stack") or next((s.get("stack") for s in series if s.get("stack")), "") or "").strip().lower()
+    has_growth_bridge = isinstance(el.get("growth_bridge"), dict)
+    if has_growth_bridge:
+        top_pad += 26
+        plot_h = max(48, bh - top_pad - bot_pad)
 
-    if first_type in ("sankey", "heatmap", "treemap", "sunburst", "radar", "scatter", "bubble"):
+    if first_type in ("sankey", "heatmap", "treemap", "sunburst"):
         # Clean defensive schematic preview box for specialized non-Cartesian charts
         parts.append(f'<rect x="4" y="{top_pad}" width="{bw-8}" height="{plot_h}" fill="none" stroke="{grid_col}" stroke-width="1" stroke-dasharray="4,3"/>')
         parts.append(f'<text x="{bw/2:.1f}" y="{top_pad + plot_h/2:.1f}" font-size="12" text-anchor="middle" fill="{muted_col}">[{first_type.upper()} CHART · {len(rows)} rows]</text>')
+    elif first_type == "radar":
+        enc0 = series[0].get("encode") or {}
+        xi = col_idx.get(enc0.get("x") or enc0.get("category"), 0)
+        cats = [str(r[xi]) for r in rows]
+        ncat = max(3, len(cats))
+        all_v = [0.0]
+        for s in series:
+            yi = col_idx.get((s.get("encode") or {}).get("y") or (s.get("encode") or {}).get("value"), 1)
+            for r in rows:
+                if yi < len(r) and r[yi] is not None:
+                    try:
+                        all_v.append(float(r[yi]))
+                    except (ValueError, TypeError):
+                        pass
+        rmax = max(all_v) or 100.0
+        cx, cy = bw * 0.5, top_pad + plot_h * 0.52
+        rad = min(plot_w * 0.36, plot_h * 0.40)
+        # Concentric rings + radial spokes
+        for ring in range(1, 5):
+            rr = rad * ring / 4.0
+            rpts = " ".join(
+                f"{cx + rr * math.cos(-math.pi/2 + 2*math.pi*k/ncat):.1f},{cy + rr * math.sin(-math.pi/2 + 2*math.pi*k/ncat):.1f}"
+                for k in range(ncat)
+            )
+            parts.append(f'<polygon points="{rpts}" fill="none" stroke="{grid_col}" stroke-width="0.7"/>')
+        for k, cat in enumerate(cats):
+            ang = -math.pi / 2.0 + 2.0 * math.pi * k / ncat
+            ex, ey = cx + rad * math.cos(ang), cy + rad * math.sin(ang)
+            lx, ly = cx + (rad + 14.0) * math.cos(ang), cy + (rad + 14.0) * math.sin(ang)
+            parts.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{ex:.1f}" y2="{ey:.1f}" stroke="{grid_col}" stroke-width="0.7"/>')
+            anc = "middle" if abs(math.cos(ang)) < 0.25 else ("start" if math.cos(ang) > 0 else "end")
+            parts.append(f'<text x="{lx:.1f}" y="{ly + 3.5:.1f}" font-size="10" text-anchor="{anc}" fill="{text_col}">{html_lib.escape(cat)}</text>')
+        for s_idx, s in enumerate(series):
+            yi = col_idx.get((s.get("encode") or {}).get("y") or (s.get("encode") or {}).get("value"), 1)
+            col = _hex_to_css(s.get("lineColor") or s.get("fill") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            pts_r = []
+            for k, r in enumerate(rows):
+                v = float(r[yi] or 0) if yi < len(r) else 0.0
+                ang = -math.pi / 2.0 + 2.0 * math.pi * k / ncat
+                rr = rad * max(0.0, min(1.0, v / rmax))
+                pts_r.append((cx + rr * math.cos(ang), cy + rr * math.sin(ang)))
+            if pts_r:
+                pstr = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts_r)
+                parts.append(f'<polygon points="{pstr}" fill="{col}" fill-opacity="0.16" stroke="{col}" stroke-width="2.0"/>')
+                for x, y in pts_r:
+                    parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.2" fill="#FFFFFF" stroke="{col}" stroke-width="1.8"/>')
+        if show_legend and len(series) >= 1:
+            lx, ly = left_pad, bh - 8
+            for s_idx, s in enumerate(series):
+                col = _hex_to_css(s.get("lineColor") or s.get("fill") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+                name = str(s.get("name") or f"S{s_idx+1}")
+                parts.append(f'<rect x="{lx}" y="{ly - 8}" width="10" height="8" rx="1.5" fill="{col}"/>')
+                parts.append(f'<text x="{lx + 14}" y="{ly}" font-size="10.5" fill="{muted_col}">{html_lib.escape(name)}</text>')
+                lx += 26 + len(name) * 9
+    elif first_type in ("scatter", "bubble"):
+        xs_all, ys_all, ss_all = [], [], []
+        for s in series:
+            enc = s.get("encode") or {}
+            xi = col_idx.get(enc.get("x"), 0)
+            yi = col_idx.get(enc.get("y"), 1)
+            si = col_idx.get(enc.get("size"), 2) if first_type == "bubble" else None
+            for r in rows:
+                try:
+                    xs_all.append(float(r[xi]))
+                    ys_all.append(float(r[yi]))
+                    if si is not None and si < len(r):
+                        ss_all.append(float(r[si] or 1))
+                except (ValueError, TypeError, IndexError):
+                    pass
+        xmin, xmax = (min(xs_all), max(xs_all)) if xs_all else (0.0, 10.0)
+        ymin, ymax = (min(ys_all), max(ys_all)) if ys_all else (0.0, 10.0)
+        if xmax == xmin:
+            xmax = xmin + 10.0
+        if ymax == ymin:
+            ymax = ymin + 10.0
+        xpad = (xmax - xmin) * 0.1
+        ypad = (ymax - ymin) * 0.14
+        xmin, xmax = xmin - xpad, xmax + xpad
+        ymin, ymax = min(0.0, ymin - ypad), ymax + ypad
+        smax = max(ss_all) if ss_all else 1.0
+        for ti in range(5):
+            yv = ymin + (ymax - ymin) * ti / 4.0
+            ty = top_pad + plot_h - ((yv - ymin) / (ymax - ymin)) * plot_h
+            parts.append(f'<line x1="{left_pad}" y1="{ty:.1f}" x2="{left_pad + plot_w}" y2="{ty:.1f}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
+            parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="end" fill="{muted_col}">{yv:.0f}</text>')
+            xv = xmin + (xmax - xmin) * ti / 4.0
+            tx = left_pad + ((xv - xmin) / (xmax - xmin)) * plot_w
+            parts.append(f'<text x="{tx:.1f}" y="{top_pad + plot_h + 15:.1f}" font-size="10" text-anchor="middle" fill="{muted_col}">{xv:.0f}</text>')
+        parts.append(f'<line x1="{left_pad}" y1="{top_pad + plot_h:.1f}" x2="{left_pad + plot_w}" y2="{top_pad + plot_h:.1f}" stroke="{muted_col}" stroke-width="0.9"/>')
+        parts.append(f'<line x1="{left_pad}" y1="{top_pad:.1f}" x2="{left_pad}" y2="{top_pad + plot_h:.1f}" stroke="{muted_col}" stroke-width="0.9"/>')
+        for s_idx, s in enumerate(series):
+            enc = s.get("encode") or {}
+            xi = col_idx.get(enc.get("x"), 0)
+            yi = col_idx.get(enc.get("y"), 1)
+            si = col_idx.get(enc.get("size"), 2) if first_type == "bubble" else None
+            col = _hex_to_css(s.get("fill") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            for r in rows:
+                try:
+                    xv, yv = float(r[xi]), float(r[yi])
+                    px = left_pad + ((xv - xmin) / (xmax - xmin)) * plot_w
+                    py = top_pad + plot_h - ((yv - ymin) / (ymax - ymin)) * plot_h
+                    rad_pt = 4.8 if si is None else max(5.0, min(20.0, 4.0 + 15.0 * math.sqrt(max(0.0, float(r[si] or 1)) / max(1e-6, smax))))
+                    parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{rad_pt:.1f}" fill="{col}" fill-opacity="0.72" stroke="#FFFFFF" stroke-width="1.2"/>')
+                except (ValueError, TypeError, IndexError):
+                    pass
+    elif is_horiz_bar:
+        # Horizontal bar chart (yAxis.type == "category")
+        enc0 = series[0].get("encode") or {}
+        ci_idx = col_idx.get(enc0.get("y") or enc0.get("x"), 0)
+        cats = [str(r[ci_idx]) for r in rows]
+        ncat = max(1, len(cats))
+        lbl_pad = min(130.0, max(58.0, max((len(c) * 10.5 for c in cats), default=58.0)))
+        h_plot_w = max(60.0, bw - lbl_pad - 36.0)
+        vals_h = [0.0]
+        for s in series:
+            vi = col_idx.get((s.get("encode") or {}).get("x") or (s.get("encode") or {}).get("y"), 1)
+            for r in rows:
+                if vi < len(r) and r[vi] is not None:
+                    vals_h.append(float(r[vi]))
+        vmax_h = max(vals_h) * 1.15 if max(vals_h) > 0 else 10.0
+        slot_h = plot_h / ncat
+        dim_css = _hex_to_css(dim_color_ref, tc, "#CBD5E1")
+        for ti in range(5):
+            tv = vmax_h * ti / 4.0
+            tx = lbl_pad + (tv / vmax_h) * h_plot_w
+            parts.append(f'<line x1="{tx:.1f}" y1="{top_pad}" x2="{tx:.1f}" y2="{top_pad + plot_h}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
+            parts.append(f'<text x="{tx:.1f}" y="{top_pad + plot_h + 14:.1f}" font-size="9.5" text-anchor="middle" fill="{muted_col}">{tv:.0f}</text>')
+        parts.append(f'<line x1="{lbl_pad:.1f}" y1="{top_pad}" x2="{lbl_pad:.1f}" y2="{top_pad + plot_h}" stroke="{muted_col}" stroke-width="0.9"/>')
+        nb = max(1, len(series))
+        for ci, cat in enumerate(cats):
+            cy_mid = top_pad + (ci + 0.5) * slot_h
+            is_hl_cat = bool(hl_cats) and cat in hl_cats
+            parts.append(f'<text x="{lbl_pad - 8:.1f}" y="{cy_mid + 3.5:.1f}" font-size="10.5"{" font-weight=\"700\"" if is_hl_cat else ""} text-anchor="end" fill="{text_col if is_hl_cat else muted_col}">{html_lib.escape(cat)}</text>')
+        for s_idx, s in enumerate(series):
+            vi = col_idx.get((s.get("encode") or {}).get("x") or (s.get("encode") or {}).get("y"), 1)
+            col = _hex_to_css(s.get("fill") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            hl_css = _hex_to_css(hl_color_ref, tc, col) if hl_color_ref else col
+            gh = slot_h * 0.64
+            bh_i = gh / nb
+            for ci, r in enumerate(rows):
+                val = float(r[vi] or 0)
+                cat_name = cats[ci] if ci < len(cats) else ""
+                y0 = top_pad + ci * slot_h + (slot_h - gh) / 2.0 + s_idx * bh_i
+                bar_w = max(2.0, (max(0.0, val) / vmax_h) * h_plot_w)
+                bar_fill = (hl_css if cat_name in hl_cats else dim_css) if hl_cats else col
+                parts.append(f'<rect x="{lbl_pad:.1f}" y="{y0:.1f}" width="{bar_w:.1f}" height="{max(4.0, bh_i - 2):.1f}" rx="3" fill="{bar_fill}"/>')
+                parts.append(f'<text x="{lbl_pad + bar_w + 5:.1f}" y="{y0 + bh_i/2 + 2.5:.1f}" font-size="9.5" font-weight="600" fill="{text_col}">{val:g}</text>')
     elif first_type == "pie":
         s = series[0]
         enc = s.get("encode") or {}
@@ -558,20 +867,42 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
 
         pri_vals = [0.0]
         sec_vals: list[float] = []
-        for s in series:
-            yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
-            target_list = sec_vals if _is_sec(s) else pri_vals
-            for r in rows:
-                if yi < len(r) and r[yi] is not None:
-                    try:
-                        target_list.append(float(r[yi]))
-                    except (ValueError, TypeError):
-                        pass
+        is_stacked_bar = stack_mode in ("value", "percent", "true", "1") and all(s.get("type", "bar") == "bar" for s in series if not _is_sec(s))
+        stack_totals: list[float] = [0.0] * len(rows)
+        if is_stacked_bar:
+            for ci, r in enumerate(rows):
+                tot = 0.0
+                for s in series:
+                    if not _is_sec(s):
+                        yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
+                        if yi < len(r) and r[yi] is not None:
+                            try:
+                                tot += max(0.0, float(r[yi]))
+                            except (ValueError, TypeError):
+                                pass
+                stack_totals[ci] = tot
+            pri_vals = [0.0, 100.0] if stack_mode == "percent" else ([0.0] + stack_totals)
+        else:
+            for s in series:
+                yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
+                target_list = sec_vals if _is_sec(s) else pri_vals
+                for r in rows:
+                    if yi < len(r) and r[yi] is not None:
+                        try:
+                            target_list.append(float(r[yi]))
+                        except (ValueError, TypeError):
+                            pass
+        if isinstance(el.get("target_line"), dict) and el["target_line"].get("value") is not None:
+            try:
+                pri_vals.append(float(el["target_line"]["value"]))
+            except (ValueError, TypeError):
+                pass
         vmin = min(pri_vals)
         vmax = max(pri_vals)
         if vmax == vmin:
             vmax = vmin + 10.0
-        vmax *= 1.14
+        if stack_mode != "percent":
+            vmax *= 1.14
 
         if sec_vals:
             svmin = min(0.0, min(sec_vals))
@@ -618,12 +949,30 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         # Draw bar series
         bar_idx = 0
         dim_css = _hex_to_css(dim_color_ref, tc, "#CBD5E1")
+        stack_cum: list[float] = [0.0] * len(rows)
         for s_idx, s in enumerate(series):
             stype = s.get("type", "bar")
             yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
             col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
             hl_css = _hex_to_css(hl_color_ref, tc, col) if hl_color_ref else col
-            if stype == "bar":
+            if stype == "bar" and is_stacked_bar:
+                group_w = slot_w * 0.58
+                for ci, r in enumerate(rows):
+                    raw_v = max(0.0, float(r[yi] or 0))
+                    val = (raw_v / max(1e-6, stack_totals[ci]) * 100.0) if stack_mode == "percent" else raw_v
+                    lo_v = stack_cum[ci]
+                    hi_v = lo_v + val
+                    stack_cum[ci] = hi_v
+                    x0 = left_pad + ci * slot_w + (slot_w - group_w) / 2.0
+                    y_top = _y_pos(hi_v)
+                    y_bot = _y_pos(lo_v)
+                    bar_h = max(2.0, y_bot - y_top)
+                    parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{group_w:.1f}" height="{bar_h:.1f}" rx="2" fill="{col}"/>')
+                    if bar_h >= 16:
+                        lbl_s = f"{val:.0f}%" if stack_mode == "percent" else f"{raw_v:g}"
+                        parts.append(f'<text x="{x0 + group_w/2:.1f}" y="{y_top + bar_h/2 + 3.5:.1f}" font-size="9" font-weight="700" text-anchor="middle" fill="#FFFFFF">{lbl_s}</text>')
+                bar_idx += 1
+            elif stype == "bar":
                 group_w = slot_w * 0.64
                 bw_i = group_w / nbars
                 for ci, r in enumerate(rows):
@@ -715,6 +1064,52 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     for x, y, val in pts:
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
                         parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
+
+        # Optional target_line threshold overlay (dashed horizontal benchmark + right label)
+        tl_cfg = el.get("target_line")
+        if isinstance(tl_cfg, dict) and tl_cfg.get("value") is not None:
+            try:
+                tv = float(tl_cfg["value"])
+                ty_tl = _y_pos(tv)
+                tl_col = _hex_to_css(tl_cfg.get("color") or "$danger", tc, "#DC2626")
+                tl_lbl = str(tl_cfg.get("label") or f"目标 {tv:g}").strip()
+                parts.append(f'<line x1="{left_pad}" y1="{ty_tl:.1f}" x2="{left_pad + plot_w}" y2="{ty_tl:.1f}" stroke="{tl_col}" stroke-width="1.3" stroke-dasharray="5,3"/>')
+                lw = max(44.0, min(140.0, len(tl_lbl) * 9.0 + 12.0))
+                lx = left_pad + plot_w - lw - 2.0
+                ly = max(top_pad + 2.0, ty_tl - 18.0)
+                parts.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{lw:.1f}" height="15" rx="7.5" fill="{tl_col}"/>')
+                parts.append(f'<text x="{lx + lw/2:.1f}" y="{ly + 10.5:.1f}" font-size="8.5" font-weight="700" text-anchor="middle" fill="#FFFFFF">{html_lib.escape(tl_lbl)}</text>')
+            except (ValueError, TypeError):
+                pass
+
+        # Optional collision-free top-corridor growth_bridge bracket
+        gb_cfg = el.get("growth_bridge")
+        if isinstance(gb_cfg, dict) and len(cats) >= 2:
+            f_cat = str(gb_cfg.get("from", cats[0]))
+            t_cat = str(gb_cfg.get("to", cats[-1]))
+            if f_cat in cats and t_cat in cats:
+                i1, i2 = cats.index(f_cat), cats.index(t_cat)
+                x1_b = left_pad + (i1 + 0.5) * slot_w
+                x2_b = left_pad + (i2 + 0.5) * slot_w
+                gb_col = _hex_to_css(gb_cfg.get("color") or "$accent", tc, palette[0])
+                gb_lbl = str(gb_cfg.get("label") or "").strip()
+                if not gb_lbl:
+                    yi0 = col_idx.get((series[0].get("encode") or {}).get("y"), 1)
+                    try:
+                        v1, v2 = float(rows[i1][yi0]), float(rows[i2][yi0])
+                        if v1 != 0:
+                            pct = (v2 - v1) / abs(v1) * 100.0
+                            gb_lbl = f"{pct:+.1f}%"
+                    except (ValueError, TypeError, IndexError):
+                        gb_lbl = "增长"
+                by_top = max(24.0 if title_txt else 6.0, top_pad - 18.0)
+                by_leg = top_pad - 4.0
+                parts.append(f'<path d="M {x1_b:.1f},{by_leg:.1f} L {x1_b:.1f},{by_top:.1f} L {x2_b:.1f},{by_top:.1f} L {x2_b:.1f},{by_leg:.1f}" fill="none" stroke="{gb_col}" stroke-width="1.3"/>')
+                parts.append(f'<polygon points="{x2_b-3:.1f},{by_leg-3:.1f} {x2_b+3:.1f},{by_leg-3:.1f} {x2_b:.1f},{by_leg+2:.1f}" fill="{gb_col}"/>')
+                gw = max(48.0, min(140.0, len(gb_lbl) * 8.5 + 16.0))
+                gx = (x1_b + x2_b) / 2.0 - gw / 2.0
+                parts.append(f'<rect x="{gx:.1f}" y="{by_top - 8.5:.1f}" width="{gw:.1f}" height="17" rx="8.5" fill="{gb_col}"/>')
+                parts.append(f'<text x="{gx + gw/2:.1f}" y="{by_top + 3.0:.1f}" font-size="9" font-weight="700" text-anchor="middle" fill="#FFFFFF">{html_lib.escape(gb_lbl)}</text>')
 
         # Bottom horizontal legend
         if show_legend and len(series) >= 1:

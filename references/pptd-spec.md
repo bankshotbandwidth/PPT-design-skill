@@ -16,7 +16,8 @@
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
    - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`；
-   - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表。
+   - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表；
+   - **达标阈值线与顶部增长桥**：`target_line: {value: 98, label: "目标线 98%", color: "$danger"}`、`growth_bridge: {from: "Q1", to: "Q4", label: "+75% (1.75×)", color: "$accent"}`（自动预留顶部安全走廊防撞字）。
 
 ## 三、 20 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
 ### 顶层全局开关（`blueprint.yaml`）
@@ -54,3 +55,15 @@
 - `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（`items: [{label, note, percent, value, status, highlight}]` 或 `{before, after}` 哑铃模式）
 - `pictogram_stats`：象形图标阵 / Waffle 图（`icon / total / active / value / headline / body / active_label / inactive_label`）
 - `matrix_2x2`：四象限气泡决策矩阵（`quadrants / x_label / y_label / items: [{name, x, y, size, color}]`，`x, y` 范围 `0~100`，`size` 范围 `1~5`）
+
+## 四、 自由画布弹性布局与语义连线（复杂架构 / 泳道 / 复合看板推荐）
+当 20 套宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：
+- **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（含 `layout` 且提供 `title/section` 时默认开启，写 `chrome: false` 可关闭）。
+- **`layout` 容器原语**（仅 3 种容器 + 1 种内容块，支持任意嵌套）：
+  - `type: row | col | grid`：支持 `gap`、`padding`、`cols`（grid 专用）、子项权重 `flex` 或固定尺寸 `width` / `height`（pt）；容器也可带 `id / title / surface: card|surface|dark / accent_bar: top|left` 直接充当泳道或分层域；
+  - `type: box`（缺省默认）：带 `id / shapeName / surface / accent_bar / icon / badge / metric / title / body / items` 的原生可编辑色块节点；
+  - **任意原子元素直通**：在 `children[]` 中直接写 `elementType: chart | table | image | shape | text`，自动接管求解后的 `[x, y, w, h]` 坐标并注册 `elementId` 供连线引用。
+- **`connectors[]` 语义磁吸连线**：
+  - `from: "nodeA@right"`、`to: "nodeB@left"`（省略 `@方位` 时自动选最近边；支持 `top / bottom / left / right`）；
+  - `route: orthogonal`（默认自动避让 Z/L 折线）`| straight | smooth | loop_bottom | loop_top | loop_right | loop_left`；
+  - 可选 `color / style: solid|dash|dot / width / arrow: [null, stealth] / label: "流转说明"`（自动在线段中点生成白底胶囊标注，导出为 100% 原生 OOXML `<a:custGeom>` 矢量折线）。

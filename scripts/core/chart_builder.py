@@ -129,6 +129,127 @@ def _add_chart_callout_badge(
         apply_border_ooxml(conn._element.spPr, {"style": "solid", "width": 1.0, "color": color_ref}, tc, arrow=[None, "stealth"])
 
 
+def _add_chart_target_line(
+    slide,
+    bx: float,
+    by: float,
+    bw: float,
+    bh: float,
+    target_val: float,
+    y_min: float,
+    y_max: float,
+    label: str,
+    color_ref: str,
+    tc: dict[str, str],
+    has_title: bool,
+    has_legend: bool,
+) -> None:
+    """Add a 100% native editable dashed horizontal threshold line + right pill label."""
+    left_p = 44.0
+    right_p = 16.0
+    top_p = 32.0 if has_title else 14.0
+    bot_p = 46.0 if has_legend else 30.0
+    plot_w = max(40.0, bw - left_p - right_p)
+    plot_h = max(40.0, bh - top_p - bot_p)
+    frac = max(0.0, min(1.0, (target_val - y_min) / max(1e-6, y_max - y_min)))
+    ty = by + top_p + plot_h * (1.0 - frac)
+
+    conn = slide.shapes.add_connector(
+        MSO_CONNECTOR.STRAIGHT,
+        Pt(bx + left_p),
+        Pt(ty),
+        Pt(bx + left_p + plot_w),
+        Pt(ty),
+    )
+    clear_default_effects_ooxml(conn._element)
+    apply_border_ooxml(conn._element.spPr, {"style": "dash", "width": 1.3, "color": color_ref}, tc)
+
+    if label:
+        lw = max(46.0, min(144.0, len(label) * 9.0 + 16.0))
+        lh = 16.0
+        lx = bx + left_p + plot_w - lw - 2.0
+        ly = max(by + top_p, ty - lh - 3.0)
+        shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(lx), Pt(ly), Pt(lw), Pt(lh))
+        clear_default_effects_ooxml(shp._element)
+        set_preset_geometry(shp._element.spPr, "roundRect", [50000])
+        apply_fill_ooxml(shp._element.spPr, {"type": "solid", "color": color_ref}, tc)
+        apply_border_ooxml(shp._element.spPr, None, tc)
+        tb = slide.shapes.add_textbox(Pt(lx + 4), Pt(ly), Pt(lw - 8), Pt(lh))
+        tf = tb.text_frame
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p = tf.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER
+        run = p.add_run()
+        run.text = label
+        run.font.size = Pt(8.5)
+        run.font.bold = True
+        run.font.color.rgb = RGBColor(255, 255, 255)
+
+
+def _add_chart_growth_bridge(
+    slide,
+    bx: float,
+    by: float,
+    bw: float,
+    i1: int,
+    i2: int,
+    total_cats: int,
+    label: str,
+    color_ref: str,
+    tc: dict[str, str],
+) -> None:
+    """Add a collision-free top-corridor native OOXML growth bracket + pill badge above the chart."""
+    from .shape_ooxml import set_custom_svg_geometry
+
+    left_p = 44.0
+    right_p = 16.0
+    plot_w = max(40.0, bw - left_p - right_p)
+    x1 = bx + left_p + (i1 + 0.5) * (plot_w / max(1, total_cats))
+    x2 = bx + left_p + (i2 + 0.5) * (plot_w / max(1, total_cats))
+    lx_min, lx_max = min(x1, x2), max(x1, x2)
+    span_w = max(4.0, lx_max - lx_min)
+    top_y = by + 9.0
+    leg_y = by + 23.0
+    span_h = max(4.0, leg_y - top_y)
+
+    # Native open <a:custGeom> bracket from (x1, leg_y) -> (x1, top_y) -> (x2, top_y) -> (x2, leg_y)
+    shp_br = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(lx_min), Pt(top_y), Pt(span_w), Pt(span_h))
+    clear_default_effects_ooxml(shp_br._element)
+    p1x, p2x = x1 - lx_min, x2 - lx_min
+    d_path = f"M {p1x:.2f} {span_h:.2f} L {p1x:.2f} 0 L {p2x:.2f} 0 L {p2x:.2f} {span_h:.2f}"
+    set_custom_svg_geometry(shp_br._element.spPr, [span_w, span_h], d_path)
+    apply_fill_ooxml(shp_br._element.spPr, None, tc)
+    apply_border_ooxml(
+        shp_br._element.spPr,
+        {"style": "solid", "width": 1.3, "color": color_ref, "cap": "rnd", "join": "round"},
+        tc,
+        arrow=[None, "stealth"],
+    )
+
+    if label:
+        gw = max(50.0, min(144.0, len(label) * 8.5 + 18.0))
+        gh = 17.0
+        gx = (x1 + x2) / 2.0 - gw / 2.0
+        gy = max(by + 0.5, top_y - gh / 2.0)
+        shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(gx), Pt(gy), Pt(gw), Pt(gh))
+        clear_default_effects_ooxml(shp._element)
+        set_preset_geometry(shp._element.spPr, "roundRect", [50000])
+        apply_fill_ooxml(shp._element.spPr, {"type": "solid", "color": color_ref}, tc)
+        apply_border_ooxml(shp._element.spPr, None, tc)
+        tb = slide.shapes.add_textbox(Pt(gx + 4), Pt(gy), Pt(gw - 8), Pt(gh))
+        tf = tb.text_frame
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p = tf.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER
+        run = p.add_run()
+        run.text = label
+        run.font.size = Pt(9)
+        run.font.bold = True
+        run.font.color.rgb = RGBColor(255, 255, 255)
+
+
 def _is_secondary_series(s: dict[str, Any], has_bar_and_line: bool) -> bool:
     if s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary"):
         return True
@@ -449,7 +570,10 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             for r in rows:
                 s_obj.add_data_point(float(r[xi] or 0), float(r[yi] or 0))
             ctype = XL_CHART_TYPE.XY_SCATTER
-        graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(by), Pt(bw), Pt(bh), cdata)
+        gb_cfg = el.get("growth_bridge") if isinstance(el.get("growth_bridge"), dict) else None
+        chart_by = by + 24.0 if gb_cfg else by
+        chart_bh = max(80.0, bh - 24.0) if gb_cfg else bh
+        graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(chart_by), Pt(bw), Pt(chart_bh), cdata)
         chart = graphic_frame.chart
     else:
         cdata = CategoryChartData()
@@ -489,7 +613,10 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 else:
                     ctype = XL_CHART_TYPE.COLUMN_CLUSTERED
 
-        graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(by), Pt(bw), Pt(bh), cdata)
+        gb_cfg = el.get("growth_bridge") if isinstance(el.get("growth_bridge"), dict) else None
+        chart_by = by + 24.0 if gb_cfg else by
+        chart_bh = max(80.0, bh - 24.0) if gb_cfg else bh
+        graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(chart_by), Pt(bw), Pt(chart_bh), cdata)
         chart = graphic_frame.chart
 
     # Kimi De-Default Chart Styling (clean, restrained, zero Office 2007 clutter)
@@ -581,5 +708,65 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         series_types = {str(s.get("type", "bar")) for s in series}
         if "bar" in series_types and "line" in series_types:
             _upgrade_to_dual_axis_combo_ooxml(chart, series, palette, tc)
+
+        # Optional native target_line dashed benchmark + growth_bridge top-corridor bracket
+        is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
+        if first_type in ("bar", "line", "area") and not is_horiz_c:
+            tl_cfg = el.get("target_line")
+            if isinstance(tl_cfg, dict) and tl_cfg.get("value") is not None:
+                try:
+                    t_val = float(tl_cfg["value"])
+                    yi0 = cidx.get((series[0].get("encode") or {}).get("y"), 1)
+                    vals_p = [float(r[yi0]) for r in rows if yi0 < len(r) and r[yi0] is not None]
+                    y_min = min(0.0, min(vals_p) if vals_p else 0.0)
+                    y_max = max(max(vals_p) if vals_p else 10.0, t_val) * 1.15
+                    if hasattr(chart, "value_axis"):
+                        chart.value_axis.minimum_scale = y_min
+                        chart.value_axis.maximum_scale = y_max
+                    _add_chart_target_line(
+                        slide,
+                        bx,
+                        by + (24.0 if isinstance(el.get("growth_bridge"), dict) else 0.0),
+                        bw,
+                        max(80.0, bh - (24.0 if isinstance(el.get("growth_bridge"), dict) else 0.0)),
+                        t_val,
+                        y_min,
+                        y_max,
+                        str(tl_cfg.get("label") or f"目标 {t_val:g}"),
+                        str(tl_cfg.get("color") or "$danger"),
+                        tc,
+                        has_title=bool(title_txt),
+                        has_legend=bool(show_leg),
+                    )
+                except (ValueError, TypeError):
+                    pass
+
+            gb_cfg2 = el.get("growth_bridge")
+            if isinstance(gb_cfg2, dict) and len(cat_labels) >= 2:
+                f_cat = str(gb_cfg2.get("from", cat_labels[0]))
+                t_cat = str(gb_cfg2.get("to", cat_labels[-1]))
+                if f_cat in cat_labels and t_cat in cat_labels:
+                    i1, i2 = cat_labels.index(f_cat), cat_labels.index(t_cat)
+                    gb_lbl = str(gb_cfg2.get("label") or "").strip()
+                    if not gb_lbl:
+                        yi0 = cidx.get((series[0].get("encode") or {}).get("y"), 1)
+                        try:
+                            v1, v2 = float(rows[i1][yi0]), float(rows[i2][yi0])
+                            if v1 != 0:
+                                gb_lbl = f"{(v2 - v1) / abs(v1) * 100.0:+.1f}%"
+                        except (ValueError, TypeError, IndexError):
+                            gb_lbl = "增长"
+                    _add_chart_growth_bridge(
+                        slide,
+                        bx,
+                        by,
+                        bw,
+                        i1,
+                        i2,
+                        len(cat_labels),
+                        gb_lbl,
+                        str(gb_cfg2.get("color") or "$accent"),
+                        tc,
+                    )
     except Exception:
         pass
