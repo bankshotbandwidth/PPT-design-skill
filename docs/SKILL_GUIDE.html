@@ -509,9 +509,9 @@ const STEPS = [
     title: "第 1 步：意图路由与 16 套主题速览墙门禁",
     analogy: "现实类比：项目经理先听清需求——缺材料就一次性问清，有旧稿就直接局部改，绝不盲目开工。",
     bullets: [
-      "需求极模糊（如一句话）：一次性追问主题、核心结论、汇报对象与页数，绝不脑补假数据。",
-      "未指定风格：0 秒展示 16 套真实成品主题速览墙（themes_picker.png）供回复编号 1~16。",
-      "已有 deck.pptd 局部微调直接跳第 6 步 patch；上传旧 .pptx 先走 convert 逆向拆解。"
+      "信息不齐全（需求极模糊）：先一次性追问主题、核心材料、受众与页数，补齐后再走风格路由。",
+      "信息齐全但未提风格：必须先展示 16 套真实成品主题速览墙（themes_picker.png）并附推荐编号，等用户看图选 1~16。",
+      "信息齐全且已提风格词（如“蓝色科技风”“腾势风”）：直接从 16 套主题匹配最相似的一套开做，不打断用户。"
     ],
     files: ["SKILL.md", "assets/themes/", "scripts/core/converter_pptx.py"],
     caption: "ROUTER · 3-Branch Entry Gate",
@@ -526,8 +526,8 @@ const STEPS = [
       <text x="200" y="36" fill="#FCD34D" font-size="11" font-weight="bold">分支 A · 模糊需求 → 一次性追问门禁</text>
       <text x="200" y="53" fill="#CBD5E1" font-size="9.5">绝不胡编数据，问清要点后发 16 套主题墙</text>
       <rect x="186" y="90" width="256" height="50" rx="8" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.6"/>
-      <text x="200" y="111" fill="#E0F2FE" font-size="11.5" font-weight="bold">分支 B · 新建 PPT → 16 套主题速览墙</text>
-      <text x="200" y="128" fill="#BAE6FD" font-size="9.5">挑选编号 1~16 或指定 7 大品牌 Opt-In VI</text>
+      <text x="200" y="111" fill="#E0F2FE" font-size="11.5" font-weight="bold">分支 B · 新建 PPT（按是否提风格分流）</text>
+      <text x="200" y="128" fill="#BAE6FD" font-size="9.5">未提风格必发 16 套墙；说了“蓝色科技风”直接匹配出稿</text>
       <rect x="186" y="166" width="256" height="48" rx="8" fill="#1E293B" stroke="#22C55E" stroke-width="1.2"/>
       <text x="200" y="186" fill="#86EFAC" font-size="11" font-weight="bold">分支 C · 改旧稿 → convert / patch 直达</text>
       <text x="200" y="203" fill="#CBD5E1" font-size="9.5">已有 .pptd 走秒级 patch；旧 .pptx 逆向转图纸</text>

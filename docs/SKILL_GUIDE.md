@@ -30,12 +30,14 @@
 flowchart TD
     U["用户需求\n(一句话 / 长文档 / 截图 / Excel / 旧PPT)"] --> S1["第 1 步：意图路由与门禁\n(SKILL.md)"]
 
-    S1 -->|"需求极度模糊"| ASK["一次性追问核心缺失项\n+ 0秒发 16 套主题速览墙选编号"]
+    S1 -->|"需求太模糊（缺主题/材料）"| ASK["一次性追问核心缺失项\n补齐后再走风格路由"]
+    S1 -->|"信息齐全·未提风格偏好"| WALL["展示 16 套成品主题速览墙\n附推荐编号供用户选 1~16"]
+    S1 -->|"信息齐全·已提风格词(如蓝色科技风)"| S2["第 2 步：自动匹配最相似主题\n+ 探测素材与编排图纸\nprobe-media / media --recommend-deck"]
     S1 -->|"上传既有 .pptx"| CONV["convert (converter_pptx.py)\n逆向拆解为 .pptd + media/"]
     S1 -->|"局部修改已有稿"| PATCH["patch (patch_deck.py)\n锁死未改页，<1.5s 秒改/换主题/加VI"]
-    S1 -->|"材料齐全，新建"| S2["第 2 步：探测素材 + 编排图纸\nprobe-media / media --recommend-deck"]
 
-    ASK --> S2
+    ASK --> WALL
+    WALL --> S2
     CONV --> S2
 
     S2 --> COMP["compile (skeleton_expander.py + layout_solver.py)\n常规页用 20 套宏 | 复杂拓扑用 chrome+layout+connectors"]
