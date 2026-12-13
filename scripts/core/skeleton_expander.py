@@ -416,74 +416,6 @@ def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _make_cutout_grounding_els(
-    el_prefix: str,
-    bounds: list[float],
-    dark: bool,
-    deck_meta: dict[str, Any],
-) -> list[dict[str, Any]]:
-    """Native OOXML radial-gradient ambient glow & grounding contact shadow so 3D cutouts never float like stickers."""
-    cx, cy, cw, ch = [float(v) for v in bounds]
-    t_cols = deck_meta.get("theme_colors") or {}
-    if dark:
-        acc_raw = str(t_cols.get("darkAccent") or t_cols.get("accent") or "#38BDF8")
-        r, g, b, _ = parse_hex_rgba(acc_raw)
-        hex6 = f"#{r:02X}{g:02X}{b:02X}"
-        return [
-            {
-                "elementId": f"{el_prefix}_glow",
-                "elementType": "shape",
-                "bounds": [round(cx + cw * 0.06, 1), round(cy + ch * 0.08, 1), round(cw * 0.88, 1), round(ch * 0.84, 1)],
-                "shapeName": "ellipse",
-                "fill": {
-                    "type": "gradient",
-                    "gradientType": "radial",
-                    "stops": [
-                        {"position": 0.0, "color": f"{hex6}2E"},
-                        {"position": 0.58, "color": f"{hex6}10"},
-                        {"position": 1.0, "color": f"{hex6}00"},
-                    ],
-                },
-            }
-        ]
-    prim_raw = str(t_cols.get("primary") or "#163560")
-    pr, pg, pb, _ = parse_hex_rgba(prim_raw)
-    phex6 = f"#{pr:02X}{pg:02X}{pb:02X}"
-    ped_h = max(16.0, min(28.0, ch * 0.075))
-    return [
-        {
-            "elementId": f"{el_prefix}_halo",
-            "elementType": "shape",
-            "bounds": [round(cx + cw * 0.10, 1), round(cy + ch * 0.08, 1), round(cw * 0.80, 1), round(ch * 0.78, 1)],
-            "shapeName": "ellipse",
-            "fill": {
-                "type": "gradient",
-                "gradientType": "radial",
-                "stops": [
-                    {"position": 0.0, "color": f"{phex6}16"},
-                    {"position": 0.65, "color": f"{phex6}08"},
-                    {"position": 1.0, "color": f"{phex6}00"},
-                ],
-            },
-        },
-        {
-            "elementId": f"{el_prefix}_pedestal",
-            "elementType": "shape",
-            "bounds": [round(cx + cw * 0.16, 1), round(cy + ch - ped_h * 0.75, 1), round(cw * 0.68, 1), round(ped_h, 1)],
-            "shapeName": "ellipse",
-            "fill": {
-                "type": "gradient",
-                "gradientType": "radial",
-                "stops": [
-                    {"position": 0.0, "color": "#0F172A21"},
-                    {"position": 0.58, "color": "#0F172A0C"},
-                    {"position": 1.0, "color": "#0F172A00"},
-                ],
-            },
-        },
-    ]
-
-
 def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> list[dict[str, Any]]:
     """Universal bottom one-line So-What conclusion strip anchored above the footer hairline (y=456..494)."""
     so_what = str(spec.get("so_what") or spec.get("synthesis") or "").strip()
@@ -694,13 +626,11 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
         # Delegate 16:9 cover photography directly to full-bleed cover layout (no awkward 42% right-slice crop)
         return _expand_cover_split_image(spec, deck_meta)
     elif cutout:
-        # Clean floating 3D transparent hero cutout on right with subtle optical grounding
-        cut_bounds = [568.0, 76.0, 344.0, 388.0]
-        els.extend(_make_cutout_grounding_els("cover_cutout", cut_bounds, dark or bool(deck_meta.get("is_dark_theme")), deck_meta))
+        # Clean floating 3D transparent hero cutout on right (zero redundant background circles or detached ovals)
         els.append({
             "elementId": "cover_cutout",
             "elementType": "image",
-            "bounds": cut_bounds,
+            "bounds": [568, 76, 344, 388],
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -1030,12 +960,10 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
             },
         })
     if cutout:
-        ch_cut_bounds = [602.0, 118.0, 300.0, 308.0]
-        els.extend(_make_cutout_grounding_els("chapter_cutout", ch_cut_bounds, True, deck_meta))
         els.append({
             "elementId": "chapter_cutout",
             "elementType": "image",
-            "bounds": ch_cut_bounds,
+            "bounds": [602, 118, 300, 308],
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -1189,12 +1117,10 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     if cutout:
         cut_y = max(top_y + 184, (thesis_y + 146) if spec.get("left_body") else (thesis_y + 78))
         cut_h = max(92, bot_y - cut_y - 10)
-        lcut_bounds = [70.0, float(cut_y), 220.0, float(cut_h)]
-        els.extend(_make_cutout_grounding_els("left_cutout", lcut_bounds, bool(deck_meta.get("is_dark_theme")), deck_meta))
         els.append({
             "elementId": "left_cutout",
             "elementType": "image",
-            "bounds": lcut_bounds,
+            "bounds": [70, cut_y, 220, cut_h],
             "src": cutout,
             "fit": {"mode": "contain"},
         })

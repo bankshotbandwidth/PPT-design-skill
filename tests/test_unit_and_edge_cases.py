@@ -1089,7 +1089,7 @@ slides:
 
 def test_route_a_phase1_vector_optical_typography_and_checker() -> None:
     """Verify Route A (Phase 1): multi-segment/curve OOXML lines, native vector icons (0 PNG), 135-deg dark gradient bg,
-    0.6pt projector-safe hairlines, 3D cutout style tiers & radial grounding, dual-scale KPI units, balanced titles,
+    0.6pt projector-safe hairlines, 3D cutout style tiers (pure floating, zero halo discs), dual-scale KPI units, balanced titles,
     and checker ShapePiercingText + TableOverflow + 2-char display widow."""
     import zipfile
     from xml.etree import ElementTree as ET
@@ -1156,7 +1156,7 @@ slides:
     slug: chapter_dark_gradient
     number: "02"
     title: "端到端世界模型智驾架构跃迁"
-    subtitle: "135° 原生微光舞台渐变背景 + 3D 悬浮主体径向环境背光接地"
+    subtitle: "135° 原生微光舞台渐变背景 + 3D 悬浮主体纯净无圆圈干扰"
     cutout: "cutouts_png/cut_32_neural_net.png"
   - slug: orthogonal_connectors_canvas
     pageType: content
@@ -1273,9 +1273,10 @@ slides:
 """, encoding="utf-8")
 
     assert run_cli("compile", str(bp), "-o", str(d)).returncode == 0
-    # Verify display title semantic balance on slide 1 & slide 3
+    # Verify display title semantic balance & zero redundant cutout halo/pedestal circles on slide 1 & slide 3
     p1_txt = (d / "pages" / "01_cover_light_grounded.page").read_text(encoding="utf-8")
     assert "2026年制造基地" in p1_txt and "经营效能复盘" in p1_txt
+    assert "cover_cutout_halo" not in p1_txt and "cover_cutout_pedestal" not in p1_txt
 
     chk = json.loads(run_cli("check", str(d), "--json").stdout)
     assert chk["ok"] and chk["warning_count"] == 0, f"Route A showcase check issues: {chk['lines']}"

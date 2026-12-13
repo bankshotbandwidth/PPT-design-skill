@@ -33,7 +33,7 @@
 | `ISS-018` | 2026-12-13 | 2026-12-13 12:00 | 封面右上角 Logo 按 SVG 真实比例右对齐贴边 | 新增 `get_logo_right_bounds(...)` 根据 SVG `viewBox` 真实宽高比计算宽度并右对齐至 `x=912`（标准 `48px` 右边距），彻底解决方标在宽槽居中导致的偏左问题 | 已修复（已推送） | `a83ee90` |
 | `ISS-019` | 2026-12-13 | 2026-12-13 13:08 | 视觉走查 5 项物理底座与文档修复（去荧光横杠/去底纹水印/封面状态条防寡字/深色封面对比度/别名修复） | 禁用 `quote_highlight` 黄色荧光横杠与默认大字出血底纹水印（旧字段静默兼容）；放宽 `cover_editorial`/`cover_split_image` 的 `status_text` 宽度并扩展 `checker.py` 短摘要寡字检测；修复浅色主题 `cover_editorial` 开启 `dark: true` 对比度失效；修正 `warm_paper_pine` 别名指向 `editorial_ink_green` 并同步 `E5/prompt.md` 第 2 轮标准脚本 | 已修复（已推送） | `f4fd9ee` |
 | `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
-| `ISS-021` | 2026-12-13 | 2026-12-13 17:25 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变 + 3D 素材画风分层防串味与径向接地光晕；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-021` | 2026-12-13 | 2026-12-13 17:38 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变 + 3D 素材画风分层防串味（保持纯净无圆盘悬浮）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -588,7 +588,7 @@
    - 新增 `get_icon_vector_path` 将全部 66 款离线矢量图标编译为纯原生 OOXML `<a:custGeom>` 矢量描边形状（`0` 位图、免浏览器截图、WPS 内可直接改轮廓色）；
    - `exporter_pptx.py` 对 `>=3` 点正交折线与平滑贝塞尔曲线导出原生开放 `<a:custGeom>` 路径并保留 `<a:headEnd>/<a:tailEnd>` 箭头与零隐式阴影；补齐幻灯片级 `<p:bgPr><a:gradFill>` 原生渐变背景与 `image.border` 导出。
 2. **`scripts/core/skeleton_expander.py` + `scripts/shared/media_tools.py` + `scripts/core/renderer_html.py` + `scripts/core/schema.py`**：
-   - 为浅色提升承载面补齐 `0.6pt` `$line` 抗投影吞没微描边；为深色封面/章节/金句/封底升级 `135°` 原生三色点微光舞台渐变；为 3D 悬浮主体补齐原生径向渐变环境光晕/接触微影底座，并在 `renderer_html.py` 对齐椭圆比例径向渐变；
+   - 为浅色提升承载面补齐 `0.6pt` `$line` 抗投影吞没微描边；为深色封面/章节/金句/封底升级 `135°` 原生三色点微光舞台渐变；3D 悬浮主体保持纯净悬浮（WPS 实测验证去除背后径向圆盘与底部椭圆，避免 OOXML 径向渐变外接方角半径截断产生硬圆印与扁宽素材底影悬空）；
    - `media_tools.py` 新增 `precision / editorial / friendly` 三档 3D 素材画风分层评分，硬核研发/高管汇报优先匹配晶透芯片/电机/神经网络等工业精密主体；
    - 新增 `_format_metric_unit_html`（KPI 数字与尾部单位自动主次双字阶，100% 保持拼接纯文本不变）与 `_balance_display_title`（封面/章节大标题语义均衡断行与核心复合词防劈裂）。
 3. **`scripts/core/checker.py`**：
