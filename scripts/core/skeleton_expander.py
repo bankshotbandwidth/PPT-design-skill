@@ -373,11 +373,10 @@ def _header_and_footer(
             },
         })
 
-    # Optional top-right pastel pill tags (positioned left of brand_logo if logo is active)
+    # Optional top-right pastel pill tags (brand logos only appear on cover & closing slides)
     raw_tags = spec.get("tags") or ([spec["badge"]] if spec.get("badge") else [])
     if isinstance(raw_tags, list) and raw_tags:
-        has_logo = bool(deck_meta.get("brand_logo_dark" if is_dark else "brand_logo_light"))
-        cursor_right = 804.0 if has_logo else 912.0
+        cursor_right = 912.0
         pill_items = list(raw_tags)[:3]
         for ti, tg in enumerate(reversed(pill_items)):
             t_txt = tg.get("text", "") if isinstance(tg, dict) else str(tg)
@@ -473,17 +472,6 @@ def _header_and_footer(
         },
     })
 
-    # Optional Opt-In brand logo in top-right corner
-    logo_rel = deck_meta.get("brand_logo_dark" if is_dark else "brand_logo_light")
-    if logo_rel:
-        els.append({
-            "elementId": "brand_logo",
-            "elementType": "image",
-            "bounds": [816, 20, 96, 26],
-            "src": logo_rel,
-            "fit": {"mode": "contain"},
-        })
-
     return els
 
 
@@ -528,7 +516,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [56, 42, 120, 28],
+            "bounds": [56, 36, 120, 32],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -656,7 +644,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [56, 42, 120, 28],
+            "bounds": [56, 36, 120, 32],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -1840,7 +1828,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
         els.append({
             "elementId": "close_logo",
             "elementType": "image",
-            "bounds": [784, 466, 112, 28],
+            "bounds": [784, 466, 112, 30],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
