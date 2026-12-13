@@ -34,7 +34,7 @@
 | `ISS-019` | 2026-12-13 | 2026-12-13 13:08 | 视觉走查 5 项物理底座与文档修复（去荧光横杠/去底纹水印/封面状态条防寡字/深色封面对比度/别名修复） | 禁用 `quote_highlight` 黄色荧光横杠与默认大字出血底纹水印（旧字段静默兼容）；放宽 `cover_editorial`/`cover_split_image` 的 `status_text` 宽度并扩展 `checker.py` 短摘要寡字检测；修复浅色主题 `cover_editorial` 开启 `dark: true` 对比度失效；修正 `warm_paper_pine` 别名指向 `editorial_ink_green` 并同步 `E5/prompt.md` 第 2 轮标准脚本 | 已修复（已推送） | `f4fd9ee` |
 | `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
 | `ISS-021` | 2026-12-13 | 2026-12-13 17:49 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变（`<p:cSld><p:bg>` 合规排序） + 3D 素材画风分层防串味（纯净悬浮无圆盘）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | `5a1a4d5` + `4661728` + `da4ea24` |
-| `ISS-022` | 2026-12-13 | 2026-12-13 18:10 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B） | 新增极简编译期 `layout_solver.py`（`chrome: true` 自动继承页眉页脚/结论条 + `row/col/grid/box` 弹性求解 + `connectors` 语义磁吸正交/闭环连线与标签避让）；`renderer_html.py` 补齐 40+ 工程/信息图 OOXML 预设形状 SVG 预览与雷达/散点/气泡/水平条/堆叠柱图真实渲染；`chart_builder.py` 新增原生 `target_line` 达标虚线与顶部防撞车 `growth_bridge` 增长桥；`table_three_line` 数值/百分比列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-022` | 2026-12-13 | 2026-12-13 18:28 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B + Flash 加固） | 新增编译期 `layout_solver.py`（`chrome: true` + `row/col/grid/box` + `connectors` 语义磁吸连线、标签避让与 Flash 别名/报错指路）；`renderer_html.py` 补齐 40+ 形状与雷达/散点/水平条/堆叠图预览；`chart_builder.py` 新增原生 `target_line`（标题同排零遮挡胶囊）+ `growth_bridge` 并修复 WPS 雷达图改用纯线框 `RADAR_MARKERS` 防实色盖图与字叠；`table_three_line` 数值列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 并行灰度） | `27dcc39` + `739d160` |
 
 ---
 
@@ -618,14 +618,15 @@
 1. **新增 `scripts/core/layout_solver.py` 并接入 `skeleton_expander.py`**：
    - 支持自由页 `chrome: true` 自动注入统一页眉、页脚与 `so_what` 结论条，自动把安全正文区交给 `layout`；
    - 提供极简编译期 `row / col / grid / box` 弹性求解（支持 `flex / width / height / gap / padding / surface / accent_bar` 及原生 `chart / table / image` 直通），以及 `connectors` 语义磁吸连线（`from: "A@right", to: "B@left"`，自动规划正交 Z/L 折线、平滑曲线与 U 形闭环回线，标签自动避让已有文字），100% 编译落回标准 `.page` 原子元素；
+   - **轻量模型（Flash）友好加固**：兼容 `children / nodes`、`layout.connectors`、`targetLine / growthBridge` 常见别名；当连线引用未知节点 `id` 时在 `compile` JSON 回执输出 `connector_warnings` 并列出可用 `id`，便于 1 轮自愈；
 2. **`scripts/core/renderer_html.py`**：
    - 新增 `_preset_shape_svg_markup` 覆盖 40+ 常用工程/信息图 OOXML 预设形状（`can / cube / hexagon / parallelogram / trapezoid / donut / blockArc / bracket / brace / flowChart* / arrows` 等）且保留真实描边；
    - `_render_chart_svg` 补齐雷达图、散点/气泡图、水平条形图、堆叠/百分比堆叠柱图及 `target_line / growth_bridge` 的真实 SVG 预览；
-3. **`scripts/core/chart_builder.py` + `scripts/core/skeleton_expander.py` + `references/pptd-spec.md`**：
-   - `chart_builder.py` 新增 100% 原生可编辑 `target_line`（同步锁定 `value_axis` 刻度保证 WPS 对齐）与顶部安全走廊 `growth_bridge`（原生 `<a:custGeom>` 括号箭头 + 胶囊标注，`shadows(idx>0)=0`）；
+3. **`scripts/core/chart_builder.py` + `scripts/core/skeleton_expander.py` + `SKILL.md` + `references/pptd-spec.md`**：
+   - `chart_builder.py` 新增 100% 原生可编辑 `target_line`（同步锁定 `value_axis` 刻度并将标签胶囊置于图表右上角标题同排零遮挡）与顶部安全走廊 `growth_bridge`（原生 `<a:custGeom>` 括号箭头 + 胶囊标注，`shadows(idx>0)=0`）；WPS 雷达图改用纯线框圆点 `RADAR_MARKERS`（显式清空默认实色填充并关闭顶点数字标签，消除 WPS 默认大红实色遮挡与轴字重叠）；
    - `table_three_line` 自动识别数值/百分比/降幅列并同步右对齐表头与单元格；
-   - 增量补充 `references/pptd-spec.md` 第四章自由画布速查，保持 `SKILL.md` 零膨胀。
+   - `SKILL.md` 仅增 1 行双轨边界路标（常规页优先 20 套宏，复杂拓扑用 `layout + connectors` 且嵌套 ≤ 3 层），并在 `references/pptd-spec.md` 第四章补充 15 行最小可照抄范例。
 
 #### 3. 验证结果
 - `test_route_b_phase2_layout_connectors_and_storytelling()`（复杂三层泳道+侧边栏闭环架构、复合经营看板、数值右对齐三线表）：`check` `0 error / 0 warning`、`export` `0` 位图全原生矢量、`eval_ooxml_audit.py` 100% PASS（`shadows(idx>0)=0`）；
-- `test_core_pipeline.py` 6/6 PASS；`package_skillhub.py` 安全扫描 0 命中。
+- `test_core_pipeline.py` 6/6 PASS；`package_skillhub.py --name byd-ppt-maker-v3` 安全扫描 0 命中，已生成并行灰度包 `dist/byd-ppt-maker-v3.zip`（50.90 MB）并随 `feat/v3-visual-and-canvas` 推送（`main` / `v2.0-stable` 基线保持不变）。
