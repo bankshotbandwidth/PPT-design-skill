@@ -144,5 +144,88 @@ def get_icon_svg(icon_name: str, color: str = "#111827", size: int = 24, stroke_
     )
 
 
+def _ellipse_path_d(cx: float, cy: float, rx: float, ry: float) -> str:
+    k = 0.55228475
+    kx, ky = rx * k, ry * k
+    return (
+        f"M {cx:.3f},{cy - ry:.3f} "
+        f"C {cx + kx:.3f},{cy - ry:.3f} {cx + rx:.3f},{cy - ky:.3f} {cx + rx:.3f},{cy:.3f} "
+        f"C {cx + rx:.3f},{cy + ky:.3f} {cx + kx:.3f},{cy + ry:.3f} {cx:.3f},{cy + ry:.3f} "
+        f"C {cx - kx:.3f},{cy + ry:.3f} {cx - rx:.3f},{cy + ky:.3f} {cx - rx:.3f},{cy:.3f} "
+        f"C {cx - rx:.3f},{cy - ky:.3f} {cx - kx:.3f},{cy - ry:.3f} {cx:.3f},{cy - ry:.3f} Z"
+    )
+
+
+def get_icon_vector_path(icon_name: str) -> str:
+    """Compile any 24x24 icon SVG fragment into a single unified SVG path string for 100% native OOXML <a:custGeom>."""
+    key = resolve_icon_key(icon_name)
+    inner = ICON_PATHS[key]
+    d_parts: list[str] = []
+
+    for m in re.finditer(r"<([a-zA-Z]+)\s+([^>]+?)/?>", inner):
+        tag = m.group(1).lower()
+        attrs = {k.lower(): v for k, v in re.findall(r'([a-zA-Z0-9_-]+)\s*=\s*["\']([^"\']*)["\']', m.group(2))}
+        if tag == "path" and attrs.get("d"):
+            # Expand zero/micro-length dot strokes (e.g. M8 6h.01) into tiny crisp circles for universal WPS parity
+            raw_d = re.sub(
+                r"M\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*h\s*\.01\b",
+                lambda dm: _ellipse_path_d(float(dm.group(1)), float(dm.group(2)), 0.32, 0.32),
+                attrs["d"],
+            )
+            d_parts.append(raw_d)
+        elif tag == "circle":
+            cx = float(attrs.get("cx", 0))
+            cy = float(attrs.get("cy", 0))
+            r = float(attrs.get("r", 0))
+            if r > 0:
+                d_parts.append(_ellipse_path_d(cx, cy, r, r))
+        elif tag == "ellipse":
+            cx = float(attrs.get("cx", 0))
+            cy = float(attrs.get("cy", 0))
+            rx = float(attrs.get("rx", 0))
+            ry = float(attrs.get("ry", 0))
+            if rx > 0 and ry > 0:
+                d_parts.append(_ellipse_path_d(cx, cy, rx, ry))
+        elif tag == "rect":
+            x = float(attrs.get("x", 0))
+            y = float(attrs.get("y", 0))
+            w = float(attrs.get("width", 0))
+            h = float(attrs.get("height", 0))
+            rx = min(float(attrs.get("rx", attrs.get("ry", 0))), w / 2.0, h / 2.0)
+            ry = min(float(attrs.get("ry", rx)), w / 2.0, h / 2.0)
+            if rx > 0.05 and ry > 0.05:
+                k = 0.55228475
+                kx, ky = rx * k, ry * k
+                d_parts.append(
+                    f"M {x + rx:.3f},{y:.3f} L {x + w - rx:.3f},{y:.3f} "
+                    f"C {x + w - rx + kx:.3f},{y:.3f} {x + w:.3f},{y + ry - ky:.3f} {x + w:.3f},{y + ry:.3f} "
+                    f"L {x + w:.3f},{y + h - ry:.3f} "
+                    f"C {x + w:.3f},{y + h - ry + ky:.3f} {x + w - rx + kx:.3f},{y + h:.3f} {x + w - rx:.3f},{y + h:.3f} "
+                    f"L {x + rx:.3f},{y + h:.3f} "
+                    f"C {x + rx - kx:.3f},{y + h:.3f} {x:.3f},{y + h - ry + ky:.3f} {x:.3f},{y + h - ry:.3f} "
+                    f"L {x:.3f},{y + ry:.3f} "
+                    f"C {x:.3f},{y + ry - ky:.3f} {x + rx - kx:.3f},{y:.3f} {x + rx:.3f},{y:.3f} Z"
+                )
+            else:
+                d_parts.append(f"M {x:.3f},{y:.3f} L {x + w:.3f},{y:.3f} L {x + w:.3f},{y + h:.3f} L {x:.3f},{y + h:.3f} Z")
+        elif tag == "line":
+            x1, y1 = float(attrs.get("x1", 0)), float(attrs.get("y1", 0))
+            x2, y2 = float(attrs.get("x2", 0)), float(attrs.get("y2", 0))
+            if ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 < 0.15:
+                d_parts.append(_ellipse_path_d(x1, y1, 0.35, 0.35))
+            else:
+                d_parts.append(f"M {x1:.3f},{y1:.3f} L {x2:.3f},{y2:.3f}")
+        elif tag in ("polyline", "polygon"):
+            nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", attrs.get("points", ""))]
+            pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+            if len(pts) >= 2:
+                seg = f"M {pts[0][0]:.3f},{pts[0][1]:.3f} " + " ".join(f"L {px:.3f},{py:.3f}" for px, py in pts[1:])
+                if tag == "polygon":
+                    seg += " Z"
+                d_parts.append(seg)
+
+    return " ".join(d_parts)
+
+
 def list_icons() -> list[str]:
     return sorted(ICON_PATHS.keys())

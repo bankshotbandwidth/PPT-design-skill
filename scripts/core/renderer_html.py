@@ -76,7 +76,7 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
         if not stop_parts:
             return "transparent"
         if gtype == "radial":
-            return f"radial-gradient(circle, {', '.join(stop_parts)})"
+            return f"radial-gradient(50% 50% at 50% 50%, {', '.join(stop_parts)})"
         # PPTD angle: 0 = left->right, 90 = top->bottom => CSS linear-gradient: 90deg = left->right, 180deg = top->bottom
         angle = (float(fill.get("angle", 0)) + 90.0) % 360.0
         return f"linear-gradient({angle:.1f}deg, {', '.join(stop_parts)})"

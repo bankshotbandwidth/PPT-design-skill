@@ -94,8 +94,17 @@ SLIDE_DOM_INSPECTOR_JS = """
   });
 
   const canvasCs = window.getComputedStyle(canvas);
-  const canvasHasBgImg = canvasCs.backgroundImage && canvasCs.backgroundImage !== 'none';
-  const canvasRgbaRaw = parseRgba(canvasCs.backgroundColor);
+  const canvasBgImgStr = canvasCs.backgroundImage || '';
+  const canvasHasBgImg = canvasBgImgStr.includes('url(');
+  let canvasRgbaRaw = parseRgba(canvasCs.backgroundColor);
+  if (canvasRgbaRaw[3] <= 0.02 && canvasBgImgStr.includes('gradient')) {
+    const gMatches = canvasBgImgStr.match(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*[\d.]+)?\s*\)/gi);
+    if (gMatches && gMatches.length > 0) {
+      const c0 = parseRgba(gMatches[0]);
+      const c1 = parseRgba(gMatches[gMatches.length - 1]);
+      canvasRgbaRaw = [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, (c0[2] + c1[2]) * 0.5, 1.0];
+    }
+  }
   const baseCanvasRgb = canvasRgbaRaw[3] > 0.02 ? [canvasRgbaRaw[0], canvasRgbaRaw[1], canvasRgbaRaw[2], 1.0] : [255, 255, 255, 1.0];
 
   // 2. Real-font TextOverflow, ChineseOrphanWrap & Composited LowContrast
@@ -168,15 +177,16 @@ SLIDE_DOM_INSPECTOR_JS = """
           lo.chars += raw[i];
         }
         if (lines.length >= 2) {
+          const firstClean = lines[0].chars.replace(/[。，、！？：；,.!?;:）】」》]/g, '');
           const lastClean = lines[lines.length - 1].chars.replace(/[。，、！？：；,.!?;:）】」》]/g, '');
-          const isTitleOrphan = (fs >= 18 && lastClean.length === 1);
+          const isTitleOrphan = (fs >= 18 && lastClean.length === 1) || (fs >= 28 && firstClean.length >= 8 && lastClean.length > 0 && lastClean.length <= 2);
           const isSummaryOrphan = (isShortSummaryEl && lines.length === 2 && lastClean.length === 1 && /[\\u4e00-\\u9fff]/.test(lastClean));
           if (isTitleOrphan || isSummaryOrphan) {
             issues.push({
               severity: 'Warning',
               type: 'ChineseOrphanWrap',
               elementId: elId,
-              detail: `${fs >= 18 ? 'Title' : 'Summary'} wrapped with single orphan char "${lines[lines.length - 1].chars}" on last line ${ctxTag}`
+              detail: `${fs >= 18 ? 'Title' : 'Summary'} wrapped with short orphan tail "${lines[lines.length - 1].chars}" on last line ${ctxTag}`
             });
           }
         }
@@ -311,6 +321,87 @@ SLIDE_DOM_INSPECTOR_JS = """
       }
     }
   }
+
+  // 6. ShapePiercingText: detect thin horizontal bars or lines slicing through rendered text glyphs (bidirectional z-order)
+  const thinBars = [];
+  allEls.forEach((el) => {
+    const eid = el.getAttribute('data-id') || '';
+    if (eid.startsWith('watermark_') || eid === 'title_highlighter' || eid.startsWith('mx_axis_')) return;
+    const et = el.getAttribute('data-type') || '';
+    if (et === 'shape') {
+      const cs = window.getComputedStyle(el);
+      const bgA = parseRgba(cs.backgroundColor)[3];
+      const hasSvg = !!el.querySelector('svg path');
+      const bwBorder = parseFloat(cs.borderTopWidth || '0') + parseFloat(cs.borderBottomWidth || '0');
+      if (bgA <= 0.03 && !hasSvg && bwBorder <= 0.2) return;
+      const r = el.getBoundingClientRect();
+      if (r.height >= 1.5 && r.height <= 14 && r.width >= 20) {
+        thinBars.push({ id: eid, rect: r });
+      }
+    } else if (et === 'line') {
+      const pNode = el.querySelector('svg path');
+      if (!pNode) return;
+      const r = pNode.getBoundingClientRect();
+      if (r.height <= 6 && r.width >= 24) {
+        thinBars.push({ id: eid, rect: r });
+      }
+    }
+  });
+
+  if (thinBars.length > 0) {
+    textEls.forEach((tEl) => {
+      const tid = tEl.getAttribute('data-id') || '';
+      if (tid.startsWith('watermark_') || tid.startsWith('mx_blbl_')) return;
+      const inner = tEl.querySelector('.ppt-text-inner');
+      if (!inner || !(inner.textContent || '').trim()) return;
+      const range = document.createRange();
+      range.selectNodeContents(inner);
+      const lineRects = Array.from(range.getClientRects()).filter(r => r.width >= 8 && r.height >= 10);
+      for (const bar of thinBars) {
+        const br = bar.rect;
+        const barMidY = (br.top + br.bottom) * 0.5;
+        let pierced = false;
+        for (const lr of lineRects) {
+          const hOverlap = Math.min(br.right, lr.right) - Math.max(br.left, lr.left);
+          if (hOverlap >= 14 && barMidY > lr.top + lr.height * 0.16 && barMidY < lr.bottom - lr.height * 0.14) {
+            pierced = true;
+            break;
+          }
+        }
+        if (pierced) {
+          issues.push({
+            severity: 'Error',
+            type: 'ShapePiercingText',
+            elementId: tid,
+            detail: `Thin bar/line "${bar.id}" [y=${Math.round(br.top)}..${Math.round(br.bottom)}] slices through text "${tid}"`
+          });
+          break;
+        }
+      }
+    });
+  }
+
+  // 7. TableOverflow: detect native tables whose rendered content height expands past declared bounds or hits footer
+  document.querySelectorAll('.ppt-table').forEach((tWrap) => {
+    const tid = tWrap.getAttribute('data-id') || 'table';
+    const tbl = tWrap.querySelector('table');
+    if (!tbl) return;
+    const boxH = tWrap.clientHeight;
+    const boxW = tWrap.clientWidth;
+    const boxX = Math.round(tWrap.offsetLeft);
+    const boxY = Math.round(tWrap.offsetTop);
+    const actualH = tbl.offsetHeight;
+    if (actualH > boxH + 6) {
+      const overPx = Math.round(actualH - boxH);
+      const hitsFooter = (boxY + actualH) > 498;
+      issues.push({
+        severity: (overPx > 18 || hitsFooter) ? 'Error' : 'Warning',
+        type: 'TableOverflow',
+        elementId: tid,
+        detail: `Table overflows vertically by ${overPx}px (rendered ${Math.round(actualH)}px > bounds.h ${Math.round(boxH)}px) [bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}]]`
+      });
+    }
+  });
 
   return issues;
 }

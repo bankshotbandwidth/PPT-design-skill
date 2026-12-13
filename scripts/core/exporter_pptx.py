@@ -26,7 +26,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args
-from ..shared.icons import get_icon_svg
+from ..shared.icons import get_icon_vector_path
 from .chart_builder import export_chart_to_slide
 from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
 from .shape_ooxml import (
@@ -519,6 +519,14 @@ def export_pptd_to_pptx(
             fill = slide.background.fill
             fill.solid()
             fill.fore_color.rgb = _rgb(bg.get("color", "#FFFFFF"), tc, "#FFFFFF")
+        elif bg_type == "gradient":
+            bg_el = slide.background._element
+            for tag_rm in ("p:bgPr", "p:bgRef"):
+                for old_ch in bg_el.findall(qn(tag_rm)):
+                    bg_el.remove(old_ch)
+            bg_pr = etree.SubElement(bg_el, qn("p:bgPr"))
+            apply_fill_ooxml(bg_pr, bg, tc)
+            etree.SubElement(bg_pr, qn("a:effectLst"))
         elif bg_type == "image" and bg.get("src"):
             img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
             if img_p is not None:
@@ -596,13 +604,42 @@ def export_pptd_to_pptx(
                     coords = [(0.0, 0.0), (float(vw), float(vh))]
                 sx = (bw / vw) if vw else 1.0
                 sy = (bh / vh) if vh else 1.0
-                x1, y1 = bx + coords[0][0] * sx, by + coords[0][1] * sy
-                x2, y2 = bx + coords[-1][0] * sx, by + coords[-1][1] * sy
-                conn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
-                clear_default_effects_ooxml(conn._element)
-                _apply_morph_anchor_name(conn, el)
-                apply_border_ooxml(conn._element.spPr, el.get("border") or {"width": 1, "color": "$line"}, tc, arrow=el.get("arrow"))
-                apply_shadow_ooxml(conn._element.spPr, None, tc)
+                pts_pt = [(bx + x * sx, by + y * sy) for x, y in coords]
+                curve_mode = str(el.get("curve") or "sharp").strip().lower()
+                if len(pts_pt) == 2 and curve_mode != "smooth":
+                    x1, y1 = pts_pt[0]
+                    x2, y2 = pts_pt[1]
+                    conn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2))
+                    clear_default_effects_ooxml(conn._element)
+                    _apply_morph_anchor_name(conn, el)
+                    apply_border_ooxml(conn._element.spPr, el.get("border") or {"width": 1, "color": "$line"}, tc, arrow=el.get("arrow"))
+                    apply_shadow_ooxml(conn._element.spPr, None, tc)
+                else:
+                    # Multi-segment orthogonal polyline or cubic Bezier smooth curve -> 100% native OOXML open <a:custGeom>
+                    min_px = min(p[0] for p in pts_pt)
+                    min_py = min(p[1] for p in pts_pt)
+                    span_w = max(1.0, max(p[0] for p in pts_pt) - min_px)
+                    span_h = max(1.0, max(p[1] for p in pts_pt) - min_py)
+                    loc = [(p[0] - min_px, p[1] - min_py) for p in pts_pt]
+                    if curve_mode == "smooth" and len(loc) == 4:
+                        line_d = (
+                            f"M {loc[0][0]:.2f},{loc[0][1]:.2f} "
+                            f"C {loc[1][0]:.2f},{loc[1][1]:.2f} {loc[2][0]:.2f},{loc[2][1]:.2f} {loc[3][0]:.2f},{loc[3][1]:.2f}"
+                        )
+                    else:
+                        line_d = "M " + " L ".join(f"{x:.2f},{y:.2f}" for x, y in loc)
+                    shp_ln = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(min_px), Pt(min_py), Pt(span_w), Pt(span_h))
+                    clear_default_effects_ooxml(shp_ln._element)
+                    _apply_morph_anchor_name(shp_ln, el)
+                    sp_ln = shp_ln._element.spPr
+                    set_custom_svg_geometry(sp_ln, [span_w, span_h], line_d)
+                    apply_fill_ooxml(sp_ln, None, tc)
+                    b_cfg = dict(el.get("border") or {"width": 1, "color": "$line"})
+                    if curve_mode in ("round", "smooth"):
+                        b_cfg.setdefault("join", "round")
+                        b_cfg.setdefault("cap", "rnd")
+                    apply_border_ooxml(sp_ln, b_cfg, tc, arrow=el.get("arrow"))
+                    apply_shadow_ooxml(sp_ln, None, tc)
 
             elif et == "image":
                 src = str(el.get("src") or "")
@@ -614,6 +651,9 @@ def export_pptd_to_pptx(
                     )
                     pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
                     _apply_morph_anchor_name(pic, el)
+                    if isinstance(el.get("border"), dict):
+                        clear_default_effects_ooxml(pic._element)
+                        apply_border_ooxml(pic._element.spPr, el["border"], tc)
                     if el.get("rotation"):
                         pic.rotation = float(el["rotation"])
                     media_count += 1
@@ -622,10 +662,25 @@ def export_pptd_to_pptx(
 
             elif et == "icon":
                 fill_col = resolve_color((el.get("fill") or {}).get("color", "$primary"), tc, "#111827")
-                sz_px = max(24, int(round(min(bw, bh) * 3)))
-                svg_s = get_icon_svg(str(el.get("iconName", "fas:circle-check")), color=fill_col, size=sz_px)
-                stream = svg_pool.rasterize_str(svg_s, sz_px, sz_px)
-                slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                icon_d = get_icon_vector_path(str(el.get("iconName", "fas:circle-check")))
+                sz_ref = max(8.0, min(bw, bh))
+                stroke_pt = round(max(0.95, sz_ref * (1.9 / 24.0)), 2)
+                ix = bx + (bw - sz_ref) / 2.0
+                iy = by + (bh - sz_ref) / 2.0
+                shp_ic = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(ix), Pt(iy), Pt(sz_ref), Pt(sz_ref))
+                clear_default_effects_ooxml(shp_ic._element)
+                _apply_morph_anchor_name(shp_ic, el)
+                sp_ic = shp_ic._element.spPr
+                set_custom_svg_geometry(sp_ic, [24.0, 24.0], icon_d)
+                apply_fill_ooxml(sp_ic, None, tc)
+                apply_border_ooxml(
+                    sp_ic,
+                    {"style": "solid", "width": stroke_pt, "color": fill_col, "cap": "rnd", "join": "round"},
+                    tc,
+                )
+                apply_shadow_ooxml(sp_ic, None, tc)
+                if el.get("rotation"):
+                    shp_ic.rotation = float(el["rotation"])
 
             elif et == "table":
                 rows_data = list(el.get("rows") or [])

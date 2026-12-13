@@ -64,6 +64,29 @@ COOL_LIGHT_COVERS = {
     "cov_illus_01", "cov_illus_08", "cov_illus_10",
 }
 
+# 3D Cutout visual style tiers: prevent playful/cartoon mascots from clashing with executive & hardcore R&D decks
+PRECISION_INDUSTRIAL_CUTOUTS = {
+    "cut_01_ev_suv", "cut_02_battery", "cut_03_ai_chip", "cut_05_robot_arm", "cut_06_cloud_server",
+    "cut_08_shield_ok", "cut_09_ev_charger", "cut_11_prism", "cut_12_gears", "cut_13_growth_bars",
+    "cut_19_cargo_ship", "cut_20_analytics_lens", "cut_25_smart_cockpit", "cut_26_lidar_sensor",
+    "cut_27_adas_highway", "cut_28_e_motor", "cut_29_offroad_suv", "cut_32_neural_net",
+    "cut_33_dashboard", "cut_34_database", "cut_35_multi_device", "cut_36_workflow",
+    "cut_41_quality_beacon", "cut_42_logistics", "cut_45_esg_leaf",
+}
+FRIENDLY_CLAY_CUTOUTS = {
+    "cut_04_rocket", "cut_10_target", "cut_23_paper_plane", "cut_24_puzzle",
+    "cut_31_ai_agent", "cut_39_okr_calendar", "cut_40_milestone_steps", "cut_46_speech_bubbles",
+}
+PLAYFUL_QUERY_CUES = ("卡通", "吉祥物", "小机器人", "培训", "新人", "课程", "活动", "大赛", "比赛", "趣味", "火箭", "拼图", "纸飞机")
+
+
+def _cutout_style_tier(item_id: str) -> str:
+    if item_id in PRECISION_INDUSTRIAL_CUTOUTS:
+        return "precision"
+    if item_id in FRIENDLY_CLAY_CUTOUTS:
+        return "friendly"
+    return "editorial"
+
 SCENARIO_DEFAULT_ICONS: dict[str, list[str]] = {
     "01-management-report": ["fas:chart-line", "fas:bullseye", "fas:arrow-trend-up", "fas:trophy", "fas:calendar", "fas:users", "fas:clipboard-check", "fas:flag"],
     "02-tech-engineering": ["fas:microchip", "fas:server", "fas:database", "fas:layer-group", "fas:cloud", "fas:code", "fas:bolt", "fas:shield-halved"],
@@ -159,14 +182,17 @@ def probe_local_media(target: Path) -> list[dict[str, Any]]:
 
 
 def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[str, Any]:
+    item_id = str(it.get("id", ""))
     compact: dict[str, Any] = {
         "category": cat,
-        "id": it.get("id", ""),
+        "id": item_id,
         "file": it.get("file", ""),
         "scenario": it.get("scenario", ""),
         "tag": it.get("tag", it.get("name", "")),
         "tone": it.get("tone", ""),
     }
+    if cat == "cutouts_png":
+        compact["style_tier"] = _cutout_style_tier(item_id)
     if it.get("accent"):
         compact["accent"] = it["accent"]
     if fallback:
@@ -223,7 +249,15 @@ def query_curated_media(
 
             cool_bonus = 0.6 if (cat == "covers_16x9" and tone_q != "dark" and it.get("id") in COOL_LIGHT_COVERS) else 0.0
             scen_bonus = 1.2 if (scen_q and scen_match) else 0.0
-            fallback_pool.append((-(scen_bonus + cool_bonus), order_idx, _compact_item(cat, it, fallback=True)))
+            style_adj = 0.0
+            if cat == "cutouts_png":
+                tier = _cutout_style_tier(str(it.get("id") or ""))
+                wants_playful = (scen_q == "06-education-training") or any(cue in (query or "").lower() for cue in PLAYFUL_QUERY_CUES)
+                if wants_playful:
+                    style_adj = 0.9 if tier == "friendly" else (0.4 if tier == "editorial" else 0.0)
+                else:
+                    style_adj = 1.8 if tier == "precision" else (0.5 if tier == "editorial" else -3.2)
+            fallback_pool.append((-(scen_bonus + cool_bonus + style_adj), order_idx, _compact_item(cat, it, fallback=True)))
 
             score = 0.0
             for tk in direct_tokens:
@@ -239,7 +273,7 @@ def query_curated_media(
 
             if raw_tokens and score <= 0.0:
                 continue
-            total_score = score + scen_bonus + cool_bonus
+            total_score = score + scen_bonus + cool_bonus + style_adj
             scored.append((-total_score, order_idx, _compact_item(cat, it)))
 
     limit = max(1, min(20, int(top)))

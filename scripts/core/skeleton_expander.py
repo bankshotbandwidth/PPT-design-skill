@@ -140,6 +140,116 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     }
 
 
+_METRIC_UNIT_RE = re.compile(
+    r"^([~≈±+\-¥$€]?\s*\d[\d,.\s/~–—-]*?(?:[kKmMbBtT](?=\s+[a-zA-Z])|[×xX+]+(?=\s+[\u4e00-\u9fff]))?)"
+    r"(\s*(?:[%‰×xX+]+|/[a-zA-Z\u4e00-\u9fff]+|[a-zA-Z]+(?:[\s/][a-zA-Z]+)?[\+]*|[\u4e00-\u9fff]{1,4}[\+$%‰+]*))$"
+)
+
+_PROTECTED_CJK_COMPOUNDS = {
+    "底座", "规划", "方案", "复盘", "大赛", "边界", "跃迁", "演进", "升级", "架构",
+    "平台", "报告", "体系", "战略", "创新", "闭环", "攻坚", "治理", "协同", "生态",
+    "实践", "指南", "洞察", "决策", "转型", "落地", "效能", "智驾", "座舱", "算力",
+    "中台", "模型", "引擎", "矩阵", "看板", "总结", "汇报", "分析", "评估", "建设",
+    "基地", "中心", "工程", "研发", "管理", "系统", "产线", "工厂", "质量", "品质",
+    "技术", "产品", "数据", "智能", "安全", "能源", "汽车", "电动", "制造", "经营",
+}
+
+
+def _format_metric_unit_html(raw_val: Any, base_fs: float) -> str:
+    """Split hero KPI numerals and trailing units into dual-scale inline typography while preserving exact plain text."""
+    s = str(raw_val if raw_val is not None else "").strip()
+    if not s or "<" in s or ">" in s:
+        return s
+    m = _METRIC_UNIT_RE.match(s)
+    if not m:
+        return s
+    num_part, unit_part = m.group(1), m.group(2)
+    unit_stripped = unit_part.strip()
+    if not unit_stripped or any(ch.isdigit() for ch in unit_stripped):
+        return s
+    # Keep single compact symbols (%, ×, +) slightly larger (0.56x) and word/CJK units crisp (0.48x)
+    ratio = 0.56 if all(ch in "%‰×xX+" for ch in unit_stripped) else 0.48
+    unit_fs = round(max(12.5, float(base_fs) * ratio), 1)
+    import html as _html
+    return f'<p>{_html.escape(num_part)}<span style="font-size:{unit_fs:g}px;">{_html.escape(unit_part)}</span></p>'
+
+
+def _balance_display_title(raw_title: Any, font_size: float, box_w: float) -> str:
+    """Insert a single semantically balanced line break into 2-line display titles to prevent 1~3 char widows & split compounds."""
+    s = str(raw_title or "").strip()
+    if not s or "\n" in s or "<" in s or float(font_size) < 30 or float(box_w) <= 120:
+        return s
+    fs = float(font_size)
+    bw = float(box_w)
+    total_w = _estimate_text_width_pt(s, fs)
+    # Single-line fit or 3+ line long paragraph -> leave untouched
+    if total_w <= bw * 0.95 or total_w > bw * 1.88:
+        return s
+
+    # Simulate where greedy wrapping breaks and check if line 2 is an unbalanced short tail or tears a compound
+    acc_w = 0.0
+    greedy_k = len(s)
+    for idx_c, ch in enumerate(s):
+        cw = _estimate_text_width_pt(ch, fs)
+        if acc_w + cw > bw * 0.98 and idx_c > 0:
+            greedy_k = idx_c
+            break
+        acc_w += cw
+    rem_str = s[greedy_k:].lstrip()
+    rem_w = _estimate_text_width_pt(rem_str, fs)
+    tears_compound = (0 < greedy_k < len(s)) and (s[greedy_k - 1 : greedy_k + 1] in _PROTECTED_CJK_COMPOUNDS)
+    starts_awkward = bool(rem_str) and (rem_str[0] in "的了着过：:，,。、；;！？!?)）】」》")
+    has_mid_delimiter = any(d in s[2:-2] for d in ("：", ":", "｜", "—"))
+    if rem_w >= bw * 0.44 and not tears_compound and not starts_awkward and not has_mid_delimiter:
+        return s
+
+    best_k: int | None = None
+    best_cost = 1e9
+    no_start = set("：:，,。、；;！？!?)）】」》·—")
+    no_end = set("(（【「《“\"")
+    major_punct = set("：:｜|—·，、")
+    lead_conj = ("与", "及", "和", "向", "从", "以", "赋能", "驱动", "面向", "构建", "助力", "打通")
+
+    for k in range(2, len(s) - 1):
+        left = s[:k].rstrip()
+        right = s[k:].lstrip()
+        if not left or not right:
+            continue
+        if right[0] in no_start or left[-1] in no_end:
+            continue
+        # Never split inside an ASCII word or number
+        if left[-1].isascii() and right[0].isascii() and (left[-1].isalnum() or left[-1] in "._-") and (right[0].isalnum() or right[0] in "._-"):
+            continue
+        w1 = _estimate_text_width_pt(left, fs)
+        w2 = _estimate_text_width_pt(right, fs)
+        if w1 > bw * 0.94 or w2 > bw * 0.94 or w2 < fs * 2.8:
+            continue
+
+        cost = abs(w1 - w2) / max(1.0, total_w)
+        if w1 >= w2 * 0.86:
+            cost -= 0.03
+        if left[-1] in major_punct:
+            cost -= 0.36
+        elif left[-1] == "的":
+            cost -= 0.14
+        if any(right.startswith(cj) for cj in lead_conj):
+            cost -= 0.16
+        elif s[k - 1] == " " or s[k] == " ":
+            cost -= 0.10
+        if right[0] == "的":
+            cost += 0.24
+        if s[k - 1 : k + 1] in _PROTECTED_CJK_COMPOUNDS:
+            cost += 0.34
+
+        if cost < best_cost:
+            best_cost = cost
+            best_k = k
+
+    if best_k is not None:
+        return f"{s[:best_k].rstrip()}\n{s[best_k:].lstrip()}"
+    return s
+
+
 def _estimate_text_width_pt(text: str, font_size: float) -> float:
     """Estimate rendered width in pt for CJK + ASCII text (used for pills & highlighters)."""
     w = 0.0
@@ -264,7 +374,7 @@ def _make_bleed_watermark(text: str, dark: bool = False) -> dict[str, Any]:
 
 
 def _surface_field_fill(deck_meta: dict[str, Any], elevated: bool = True) -> dict[str, Any]:
-    """Borderless Apple/WorkBuddy tonal surface fill (3-5% luminance lift without heavy borders or shadows)."""
+    """Cleanroom tonal surface fill (3-5% luminance lift without heavy shadows)."""
     is_dark = bool(deck_meta.get("is_dark_theme", False))
     if is_dark:
         return {"type": "solid", "color": "$primary", "alpha": 0.16 if elevated else 0.09}
@@ -274,6 +384,104 @@ def _surface_field_fill(deck_meta: dict[str, Any], elevated: bool = True) -> dic
     if lum < 0.965:
         return {"type": "solid", "color": "#FFFFFF"} if elevated else {"type": "solid", "color": "$surface"}
     return {"type": "solid", "color": "$surface"} if elevated else {"type": "solid", "color": "$surface", "alpha": 0.65}
+
+
+def _surface_field_border(deck_meta: dict[str, Any], elevated: bool = True) -> dict[str, Any]:
+    """Crisp 0.6pt optical hairline border preventing white fields from washing out on conference room projectors."""
+    return {"style": "solid", "width": 0.6 if elevated else 0.5, "color": "$line"}
+
+
+def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """135-degree Apple Keynote micro-luminance native OOXML gradient background for dark cover/chapter/closing slides."""
+    t_cols = deck_meta.get("theme_colors") or {}
+    base_hex = str(t_cols.get("darkBg") or "#0F213A")
+    r, g, b, _ = parse_hex_rgba(base_hex)
+    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    top_l = min(0.30, l + 0.055)
+    bot_l = max(0.02, l - 0.025)
+    tr, tg, tb = colorsys.hls_to_rgb(h, top_l, min(1.0, s * 1.06))
+    br, bg_c, bb = colorsys.hls_to_rgb(h, bot_l, s)
+    top_hex = f"#{int(round(tr * 255)):02X}{int(round(tg * 255)):02X}{int(round(tb * 255)):02X}"
+    mid_hex = f"#{r:02X}{g:02X}{b:02X}"
+    bot_hex = f"#{int(round(br * 255)):02X}{int(round(bg_c * 255)):02X}{int(round(bb * 255)):02X}"
+    return {
+        "type": "gradient",
+        "gradientType": "linear",
+        "angle": 45,
+        "stops": [
+            {"position": 0.0, "color": top_hex},
+            {"position": 0.56, "color": mid_hex},
+            {"position": 1.0, "color": bot_hex},
+        ],
+    }
+
+
+def _make_cutout_grounding_els(
+    el_prefix: str,
+    bounds: list[float],
+    dark: bool,
+    deck_meta: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Native OOXML radial-gradient ambient glow & grounding contact shadow so 3D cutouts never float like stickers."""
+    cx, cy, cw, ch = [float(v) for v in bounds]
+    t_cols = deck_meta.get("theme_colors") or {}
+    if dark:
+        acc_raw = str(t_cols.get("darkAccent") or t_cols.get("accent") or "#38BDF8")
+        r, g, b, _ = parse_hex_rgba(acc_raw)
+        hex6 = f"#{r:02X}{g:02X}{b:02X}"
+        return [
+            {
+                "elementId": f"{el_prefix}_glow",
+                "elementType": "shape",
+                "bounds": [round(cx + cw * 0.06, 1), round(cy + ch * 0.08, 1), round(cw * 0.88, 1), round(ch * 0.84, 1)],
+                "shapeName": "ellipse",
+                "fill": {
+                    "type": "gradient",
+                    "gradientType": "radial",
+                    "stops": [
+                        {"position": 0.0, "color": f"{hex6}2E"},
+                        {"position": 0.58, "color": f"{hex6}10"},
+                        {"position": 1.0, "color": f"{hex6}00"},
+                    ],
+                },
+            }
+        ]
+    prim_raw = str(t_cols.get("primary") or "#163560")
+    pr, pg, pb, _ = parse_hex_rgba(prim_raw)
+    phex6 = f"#{pr:02X}{pg:02X}{pb:02X}"
+    ped_h = max(16.0, min(28.0, ch * 0.075))
+    return [
+        {
+            "elementId": f"{el_prefix}_halo",
+            "elementType": "shape",
+            "bounds": [round(cx + cw * 0.10, 1), round(cy + ch * 0.08, 1), round(cw * 0.80, 1), round(ch * 0.78, 1)],
+            "shapeName": "ellipse",
+            "fill": {
+                "type": "gradient",
+                "gradientType": "radial",
+                "stops": [
+                    {"position": 0.0, "color": f"{phex6}16"},
+                    {"position": 0.65, "color": f"{phex6}08"},
+                    {"position": 1.0, "color": f"{phex6}00"},
+                ],
+            },
+        },
+        {
+            "elementId": f"{el_prefix}_pedestal",
+            "elementType": "shape",
+            "bounds": [round(cx + cw * 0.16, 1), round(cy + ch - ped_h * 0.75, 1), round(cw * 0.68, 1), round(ped_h, 1)],
+            "shapeName": "ellipse",
+            "fill": {
+                "type": "gradient",
+                "gradientType": "radial",
+                "stops": [
+                    {"position": 0.0, "color": "#0F172A21"},
+                    {"position": 0.58, "color": "#0F172A0C"},
+                    {"position": 1.0, "color": "#0F172A00"},
+                ],
+            },
+        },
+    ]
 
 
 def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> list[dict[str, Any]]:
@@ -294,6 +502,7 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
             "shapeName": "roundRect",
             "adjustments": [5500],
             "fill": _surface_field_fill(deck_meta, elevated=True),
+            "border": _surface_field_border(deck_meta, elevated=True),
         },
         {
             "elementId": "so_what_bar",
@@ -485,11 +694,13 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
         # Delegate 16:9 cover photography directly to full-bleed cover layout (no awkward 42% right-slice crop)
         return _expand_cover_split_image(spec, deck_meta)
     elif cutout:
-        # Clean floating 3D transparent hero cutout on right (no redundant background box)
+        # Clean floating 3D transparent hero cutout on right with subtle optical grounding
+        cut_bounds = [568.0, 76.0, 344.0, 388.0]
+        els.extend(_make_cutout_grounding_els("cover_cutout", cut_bounds, dark or bool(deck_meta.get("is_dark_theme")), deck_meta))
         els.append({
             "elementId": "cover_cutout",
             "elementType": "image",
-            "bounds": [568, 76, 344, 388],
+            "bounds": cut_bounds,
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -537,15 +748,16 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             },
         })
 
+    c_title_fs = int(spec.get("title_size", 40))
     els.append({
         "elementId": "cover_title",
         "elementType": "text",
         "bounds": [56, 152, 472, 148],
         "content": {
             "style": "$coverTitle",
-            "fontSize": int(spec.get("title_size", 40)),
+            "fontSize": c_title_fs,
             "color": "$darkText" if dark else "$text",
-            "text": str(spec.get("title") or "演示文稿标题"),
+            "text": _balance_display_title(spec.get("title") or "演示文稿标题", c_title_fs, 472.0),
             "align": ["left", "top"],
         },
     })
@@ -612,7 +824,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
 
     return {
         "pageType": "cover",
-        "background": {"type": "solid", "color": "$darkBg" if dark else "$bg"},
+        "background": _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"},
         "elements": els,
     }
 
@@ -674,15 +886,16 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             },
         })
 
+    cs_title_fs = int(spec.get("title_size", 42))
     els.append({
         "elementId": "cover_title",
         "elementType": "text",
         "bounds": [56, 154, 496, 152],
         "content": {
             "style": "$coverTitle",
-            "fontSize": int(spec.get("title_size", 42)),
+            "fontSize": cs_title_fs,
             "color": "$darkText" if dark else "$text",
-            "text": str(spec.get("title") or "演示文稿标题"),
+            "text": _balance_display_title(spec.get("title") or "演示文稿标题", cs_title_fs, 496.0),
             "align": ["left", "top"],
         },
     })
@@ -751,7 +964,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
     els: list[dict[str, Any]] = []
     img = spec.get("image")
     cutout = spec.get("cutout")
-    bg: dict[str, Any] = {"type": "solid", "color": "$darkBg"}
+    bg: dict[str, Any] = _make_dark_stage_background(deck_meta)
     if img:
         bg = {"type": "image", "src": img, "fit": {"mode": "cover"}}
         els.append({
@@ -788,15 +1001,18 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
         "points": f"0,0 {rule_w},0",
         "border": {"style": "solid", "width": 1.0, "color": "$darkAccent"},
     })
+    ch_title_balanced = _balance_display_title(spec.get("title") or "章节标题", 36.0, float(txt_w))
+    ch_is_multiline = ("\n" in ch_title_balanced) or (_estimate_text_width_pt(ch_title_balanced, 36.0) > txt_w * 0.96)
+    ch_title_h = 92 if ch_is_multiline else 68
     els.append({
         "elementId": "chapter_title",
         "elementType": "text",
-        "bounds": [64, 270, txt_w, 68],
+        "bounds": [64, 270, txt_w, ch_title_h],
         "content": {
             "style": "$coverTitle",
             "fontSize": 36,
             "color": "$darkText",
-            "text": str(spec.get("title") or "章节标题"),
+            "text": ch_title_balanced,
             "align": ["left", "top"],
         },
     })
@@ -804,7 +1020,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
         els.append({
             "elementId": "chapter_sub",
             "elementType": "text",
-            "bounds": [64, 348, sub_w, 54],
+            "bounds": [64, 368 if ch_is_multiline else 348, sub_w, 54],
             "content": {
                 "style": "$coverSub",
                 "fontSize": 15,
@@ -814,10 +1030,12 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
             },
         })
     if cutout:
+        ch_cut_bounds = [602.0, 118.0, 300.0, 308.0]
+        els.extend(_make_cutout_grounding_els("chapter_cutout", ch_cut_bounds, True, deck_meta))
         els.append({
             "elementId": "chapter_cutout",
             "elementType": "image",
-            "bounds": [602, 118, 300, 308],
+            "bounds": ch_cut_bounds,
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -916,13 +1134,14 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     bot_y = 446 if synth_els else 492
     field_h = bot_y - top_y
 
-    # Left 30% borderless tonal surface field (grounds the thesis anchor cleanly)
+    # Left 30% tonal surface field with crisp 0.6pt projector-safe hairline
     els.append({
         "elementId": "left_field_bg",
         "elementType": "shape",
         "bounds": [48, top_y, 264, field_h],
         "shapeName": "rect",
         "fill": _surface_field_fill(deck_meta, elevated=True),
+        "border": _surface_field_border(deck_meta, elevated=True),
     })
     els.append({
         "elementId": "left_field_bar",
@@ -941,7 +1160,7 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
             "elementId": "left_metric",
             "elementType": "text",
             "bounds": [lx, top_y + 14, lw, 58],
-            "content": {"style": "$bigNum", "fontSize": 48, "text": str(spec["left_metric"]), "align": ["left", "top"], "wrap": False},
+            "content": {"style": "$bigNum", "fontSize": 48, "text": _format_metric_unit_html(spec["left_metric"], 48), "align": ["left", "top"], "wrap": False},
         })
     thesis_y = top_y + 78 if spec.get("left_metric") else top_y + 18
     thesis_h = 68 if cutout else 112
@@ -970,10 +1189,12 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     if cutout:
         cut_y = max(top_y + 184, (thesis_y + 146) if spec.get("left_body") else (thesis_y + 78))
         cut_h = max(92, bot_y - cut_y - 10)
+        lcut_bounds = [70.0, float(cut_y), 220.0, float(cut_h)]
+        els.extend(_make_cutout_grounding_els("left_cutout", lcut_bounds, bool(deck_meta.get("is_dark_theme")), deck_meta))
         els.append({
             "elementId": "left_cutout",
             "elementType": "image",
-            "bounds": [70, cut_y, 220, cut_h],
+            "bounds": lcut_bounds,
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -1039,13 +1260,14 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
         inner_x = x + 18.0
         inner_w = col_w - 36.0
 
-        # Borderless tonal surface field per KPI column (clean elevation, flush with top bar)
+        # Tonal surface field per KPI column (clean elevation + projector-safe 0.6pt hairline)
         els.append({
             "elementId": f"kpi_bg_{i+1}",
             "elementType": "shape",
             "bounds": [round(x, 1), top_y, round(col_w, 1), card_h],
             "shapeName": "rect",
             "fill": _surface_field_fill(deck_meta, elevated=True),
+            "border": _surface_field_border(deck_meta, elevated=True),
         })
 
         # Top 3pt structural bar + optional vector icon
@@ -1072,15 +1294,16 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
             "bounds": [round(inner_x, 1), top_y + 16, round(inner_w - (28 if has_icon else 0), 1), 22],
             "content": {"style": "$muted", "fontSize": 12, "bold": True, "text": str(m.get("label", "")), "align": ["left", "top"]},
         })
+        kpi_fs = 42 if n <= 3 else 34
         els.append({
             "elementId": f"kpi_val_{i+1}",
             "elementType": "text",
             "bounds": [round(inner_x, 1), top_y + 46, round(inner_w, 1), 60],
             "content": {
                 "style": "$bigNum",
-                "fontSize": 42 if n <= 3 else 34,
+                "fontSize": kpi_fs,
                 "color": "$primary",
-                "text": str(m.get("value", "")),
+                "text": _format_metric_unit_html(m.get("value", ""), kpi_fs),
                 "align": ["left", "middle"],
                 "wrap": False,
             },
@@ -1129,6 +1352,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
             "shapeName": "roundRect",
             "adjustments": [5000],
             "fill": _surface_field_fill(deck_meta, elevated=True),
+            "border": _surface_field_border(deck_meta, elevated=True),
         })
         els.append({
             "elementId": "takeaway_bar",
@@ -1180,7 +1404,7 @@ def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages
             "elementId": "callout_num",
             "elementType": "text",
             "bounds": [616, top_y + 4, 296, 56],
-            "content": {"style": "$bigNum", "fontSize": 44, "text": str(spec["callout_number"]), "align": ["left", "top"], "wrap": False},
+            "content": {"style": "$bigNum", "fontSize": 44, "text": _format_metric_unit_html(spec["callout_number"], 44), "align": ["left", "top"], "wrap": False},
         })
         if spec.get("callout_label"):
             els.append({
@@ -1255,6 +1479,7 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
             "bounds": [x_start, top_y, w, panel_h],
             "shapeName": "rect",
             "fill": _surface_field_fill(deck_meta, elevated=(col_idx == 1)),
+            "border": _surface_field_border(deck_meta, elevated=(col_idx == 1)),
         })
         els.append({
             "elementId": f"cmp_bar_{col_idx}",
@@ -1759,7 +1984,11 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
         "bounds": [812, 504, 100, 18],
         "content": {"style": "$caption", "color": acc_col, "text": f"{page_num:02d} / {total_pages:02d}", "align": ["right", "middle"], "wrap": False},
     })
-    return {"pageType": "content", "background": {"type": "solid", "color": "$darkBg" if dark else "$bg"}, "elements": els}
+    return {
+        "pageType": "content",
+        "background": _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"},
+        "elements": els,
+    }
 
 
 def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
@@ -1781,7 +2010,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
                 "style": "$coverTitle",
                 "fontSize": float(spec.get("title_size") or 36),
                 "color": "$darkText" if dark else "$text",
-                "text": str(spec.get("title") or "感谢聆听 · 敬请指正"),
+                "text": _balance_display_title(spec.get("title") or "感谢聆听 · 敬请指正", float(spec.get("title_size") or 36), 720.0),
                 "align": ["left", "top"],
             },
         },
@@ -1820,7 +2049,11 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "content": {"style": "$muted", "fontSize": 11, "color": "#94A3B8" if dark else "$muted", "text": "   |   ".join(meta_parts), "align": ["left", "middle"]},
         })
 
-    return {"pageType": "final", "background": {"type": "solid", "color": "$darkBg" if dark else "$bg"}, "elements": els}
+    return {
+        "pageType": "final",
+        "background": _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"},
+        "elements": els,
+    }
 
 
 def _bento_tile_fill(tone: str, default_color: str = "$surface", default_alpha: float | None = None) -> tuple[dict[str, Any], bool]:
@@ -1874,6 +2107,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
         "shapeName": "roundRect",
         "adjustments": [4500],
         "fill": h_fill,
+        "border": {"style": "solid", "width": 0.6, "color": "#FFFFFF1F" if h_dark else "$line"},
     })
     cur_y = hy + 22.0
     if hero.get("tag"):
@@ -1908,7 +2142,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
                 "style": "$bigNum",
                 "fontSize": 52,
                 "color": h_accent,
-                "text": str(hero["value"]),
+                "text": _format_metric_unit_html(hero["value"], 52),
                 "align": ["left", "middle"],
                 "wrap": False,
             },
@@ -1982,6 +2216,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
         "shapeName": "roundRect",
         "adjustments": [9000],
         "fill": t_fill,
+        "border": {"style": "solid", "width": 0.6, "color": "#FFFFFF1F" if t_dark else "$line"},
     })
     if top_r.get("value"):
         if top_r.get("tag"):
@@ -2005,7 +2240,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
                 "style": "$bigNum",
                 "fontSize": 36,
                 "color": t_accent,
-                "text": str(top_r["value"]),
+                "text": _format_metric_unit_html(top_r["value"], 36),
                 "align": ["left", "middle"],
                 "wrap": False,
             },
@@ -2096,6 +2331,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
             "shapeName": "roundRect",
             "adjustments": [7500],
             "fill": s_fill,
+            "border": {"style": "solid", "width": 0.6, "color": "#FFFFFF1F" if s_dark else "$line"},
         })
         sy_c = float(sub_y) + 16.0
         if tile.get("tag"):
@@ -2131,7 +2367,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
                     "style": "$bigNum",
                     "fontSize": 30,
                     "color": s_acc,
-                    "text": str(tile["value"]),
+                    "text": _format_metric_unit_html(tile["value"], 30),
                     "align": ["left", "middle"],
                     "wrap": False,
                 },
@@ -2604,7 +2840,7 @@ def _expand_pictogram_stats(spec: dict[str, Any], page_num: int, total_pages: in
         "elementId": "pic_val",
         "elementType": "text",
         "bounds": [48.0, ly, 316.0, 74.0],
-        "content": {"style": "$bigNum", "fontSize": 56, "color": active_col, "text": val_str, "align": ["left", "middle"], "wrap": False},
+        "content": {"style": "$bigNum", "fontSize": 56, "color": active_col, "text": _format_metric_unit_html(val_str, 56), "align": ["left", "middle"], "wrap": False},
     })
     ly += 82.0
     if spec.get("headline"):

@@ -32,7 +32,8 @@
 | `ISS-017` | 2026-12-13 | 2026-12-13 11:50 | 品牌 Logo 极致精简（仅第 1 页封面右上角） | 按用户审美反馈进一步精简：开启品牌 VI Logo 时仅在第 1 页封面右上角（`[808, 32, 104, 30]`）展示，封底及所有内页/章节页全部移除 | 已修复（已推送） | `1c52f4c` |
 | `ISS-018` | 2026-12-13 | 2026-12-13 12:00 | 封面右上角 Logo 按 SVG 真实比例右对齐贴边 | 新增 `get_logo_right_bounds(...)` 根据 SVG `viewBox` 真实宽高比计算宽度并右对齐至 `x=912`（标准 `48px` 右边距），彻底解决方标在宽槽居中导致的偏左问题 | 已修复（已推送） | `a83ee90` |
 | `ISS-019` | 2026-12-13 | 2026-12-13 13:08 | 视觉走查 5 项物理底座与文档修复（去荧光横杠/去底纹水印/封面状态条防寡字/深色封面对比度/别名修复） | 禁用 `quote_highlight` 黄色荧光横杠与默认大字出血底纹水印（旧字段静默兼容）；放宽 `cover_editorial`/`cover_split_image` 的 `status_text` 宽度并扩展 `checker.py` 短摘要寡字检测；修复浅色主题 `cover_editorial` 开启 `dark: true` 对比度失效；修正 `warm_paper_pine` 别名指向 `editorial_ink_green` 并同步 `E5/prompt.md` 第 2 轮标准脚本 | 已修复（已推送） | `f4fd9ee` |
-| `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（本次推送） | 本次提交 |
+| `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
+| `ISS-021` | 2026-12-13 | 2026-12-13 17:25 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变 + 3D 素材画风分层防串味与径向接地光晕；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -564,3 +565,36 @@
 - `python byd-ppt-maker/tests/test_unit_and_edge_cases.py`：100% PASS；
 - `python byd-ppt-maker/tests/test_core_pipeline.py`：ALL 6 CORE PIPELINE TESTS PASSED 100%；
 - `python byd-ppt-maker/package_skillhub.py` 安全扫描全绿，已刷新 `dist/byd-ppt-maker.zip` 并同步更新本机 `scripts/core/checker.py`。
+
+---
+
+### `ISS-021`：V3 Phase 1（路线 A）物理底座消缺、光学微质感、排印微工艺与 DOM 裁判补盲
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 17:25
+- **问题分类**：原生矢量导出 / 光学质感 / 中西文微排印 / 物理感官（`feat/v3-visual-and-canvas`，`main` 基线已冻结于 `v2.0-stable`）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+1. **多点正交折线与平滑曲线导出退化为斜直线**：`exporter_pptx.py` 处理 `line` 元素时仅取首尾点 `coords[0]` 与 `coords[-1]` 创建 `MSO_CONNECTOR.STRAIGHT`，丢弃中间拐点与 `curve: smooth` 控制点；
+2. **矢量图标被光栅化为死 PNG**：`exporter_pptx.py` 启动无头浏览器将 `24×24` 矢量图标截图存为位图贴图，WPS 内无法一键换色、放大发虚且拖慢导出，同时 `shape_ooxml.py` 的 `set_custom_svg_geometry` 缺少 `A/a/S/s/T/t` 圆弧指令与亚像素精度；
+3. **投影仪白卡吞没、深色页平板感与 3D 素材贴纸串戏**：`#FFFFFF` 在 `#F2F5FA` 上无微描边导致会议室强光投影下边界消失；深色封面/章节/封底为纯色平涂缺乏舞台纵深；`media_tools.py` 未区分工业精密 3D 与 Q 版卡通 3D 导致硬核技术汇报频繁推荐 Q 版机器人 `cut_31_ai_agent`，且 3D 主体缺少柔和接地微影/光晕；
+4. **KPI 量词单位笨重与巨型标题寡尾断词**：`1,450万 / 380ms` 中单位与数字同字号喧宾夺主；封面/章节大标题贪婪折行易出现末行 2 字寡尾或双字词（如「创新」「底座」「基地」）跨行劈裂；
+5. **`checker.py` 漏检横条穿字与表格垂直撑爆**：双向 Z-order 下的细横条穿字（如 `E2 P10`）及超行表格撑出 `bounds.h` 未被 DOM 质检拦截。
+
+#### 2. 修复方案
+1. **`scripts/core/shape_ooxml.py` + `scripts/shared/icons.py` + `scripts/core/exporter_pptx.py`**：
+   - `set_custom_svg_geometry` 升级 `100×` 亚像素坐标系并完整支持 `M/L/H/V/C/S/Q/T/A/Z`（含 W3C F.6.5 椭圆弧转精确三次贝塞尔）及圆头/圆角连接线属性（`cap="rnd"` / `<a:round/>`）；
+   - 新增 `get_icon_vector_path` 将全部 66 款离线矢量图标编译为纯原生 OOXML `<a:custGeom>` 矢量描边形状（`0` 位图、免浏览器截图、WPS 内可直接改轮廓色）；
+   - `exporter_pptx.py` 对 `>=3` 点正交折线与平滑贝塞尔曲线导出原生开放 `<a:custGeom>` 路径并保留 `<a:headEnd>/<a:tailEnd>` 箭头与零隐式阴影；补齐幻灯片级 `<p:bgPr><a:gradFill>` 原生渐变背景与 `image.border` 导出。
+2. **`scripts/core/skeleton_expander.py` + `scripts/shared/media_tools.py` + `scripts/core/renderer_html.py` + `scripts/core/schema.py`**：
+   - 为浅色提升承载面补齐 `0.6pt` `$line` 抗投影吞没微描边；为深色封面/章节/金句/封底升级 `135°` 原生三色点微光舞台渐变；为 3D 悬浮主体补齐原生径向渐变环境光晕/接触微影底座，并在 `renderer_html.py` 对齐椭圆比例径向渐变；
+   - `media_tools.py` 新增 `precision / editorial / friendly` 三档 3D 素材画风分层评分，硬核研发/高管汇报优先匹配晶透芯片/电机/神经网络等工业精密主体；
+   - 新增 `_format_metric_unit_html`（KPI 数字与尾部单位自动主次双字阶，100% 保持拼接纯文本不变）与 `_balance_display_title`（封面/章节大标题语义均衡断行与核心复合词防劈裂）。
+3. **`scripts/core/checker.py`**：
+   - 补齐渐变画布背景对比度合成、双向 `ShapePiercingText` 细条穿字检测、`TableOverflow` 表格垂直撑爆检测与 `>=28pt` 大标题双字寡尾 `ChineseOrphanWrap` 告警。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（含新增 `test_route_a_phase1_vector_optical_typography_and_checker`）：100% PASS；
+- `test_core_pipeline.py`（6 步双向流水线）与 `run_e2e_7scenarios_benchmark.py`（7 大场景 39 页）：全部 `err=0, warn=0` 100% PASS；
+- `eval_ooxml_audit.py` 审计 `route_a_showcase.pptx` 与 7 大场景 `.pptx`：全部 `PASS`（`shadows(idx>0)=0`，图标页 `pics=0` 纯矢量，字体白名单 100% 合规）；`package_skillhub.py` 安全特征扫描 0 命中。

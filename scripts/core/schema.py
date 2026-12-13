@@ -388,6 +388,10 @@ def validate_deck_static(
         if isinstance(bg, dict):
             if bg.get("type") == "solid" and "color" in bg:
                 _check_color_ref(bg["color"], theme_colors, issues, rel, "background", "background.color")
+            elif bg.get("type") == "gradient":
+                for st_i, st_obj in enumerate(bg.get("stops") or []):
+                    if isinstance(st_obj, dict) and "color" in st_obj:
+                        _check_color_ref(st_obj["color"], theme_colors, issues, rel, "background", f"background.stops[{st_i}].color")
             elif bg.get("type") == "image" and "src" in bg:
                 src = str(bg["src"])
                 if not src.startswith(("http://", "https://")) and not (root / src).exists():

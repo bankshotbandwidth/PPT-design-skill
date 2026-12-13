@@ -1087,6 +1087,275 @@ slides:
     print("  [P1-B Tonal Fields + Universal so_what Strip + Window Mockup + RhythmWarning]: PASS")
 
 
+def test_route_a_phase1_vector_optical_typography_and_checker() -> None:
+    """Verify Route A (Phase 1): multi-segment/curve OOXML lines, native vector icons (0 PNG), 135-deg dark gradient bg,
+    0.6pt projector-safe hairlines, 3D cutout style tiers & radial grounding, dual-scale KPI units, balanced titles,
+    and checker ShapePiercingText + TableOverflow + 2-char display widow."""
+    import zipfile
+    from xml.etree import ElementTree as ET
+
+    # 1. Media style-tier test: hardcore 02-tech AI query must prioritize precision hardware over cute chibi mascot
+    rec_tech = json.loads(run_cli("media", "--recommend-deck", "--scenario", "02", "--query", "AI Agent 大模型 架构").stdout)
+    tech_cut_ids = [c["id"] for c in rec_tech["cutouts"]]
+    assert tech_cut_ids[0] != "cut_31_ai_agent", f"Hardcore tech scenario should not rank chibi mascot #1: {tech_cut_ids}"
+    assert "cut_03_ai_chip" in tech_cut_ids, f"Expected precision AI chip in tech cutouts: {tech_cut_ids}"
+    assert all(c.get("style_tier") in ("precision", "editorial", "friendly") for c in rec_tech["cutouts"])
+
+    # Training scenario (06) with AI assistant query welcomes friendly 3D mascot
+    rec_edu = json.loads(run_cli("media", "--recommend-deck", "--scenario", "06", "--query", "AI 智能体 小机器人 培训").stdout)
+    edu_cut_ids = [c["id"] for c in rec_edu["cutouts"]]
+    assert "cut_31_ai_agent" in edu_cut_ids, f"Training scenario should surface friendly AI mascot: {edu_cut_ids}"
+
+    # 2. Positive showcase deck exercising all Route A visual & vector upgrades
+    d = WORK / "route_a_showcase_deck"
+    if d.exists():
+        shutil.rmtree(d)
+    bp = WORK / "route_a_showcase.yaml"
+    bp.write_text("""
+title: "Route A 物理底座消缺与光学微质感验收"
+theme_id: cleanroom_optical_silver
+footer_text: "企业级汇报样例 · Route A 光学微质感与原生矢量底座"
+slides:
+  - macro: cover_editorial
+    slug: cover_light_grounded
+    kicker: "CLEANROOM OPTICAL SILVER · PHASE 1"
+    title: "2026年制造基地经营效能复盘"
+    subtitle: "多段正交矢量连线、零位图原生矢量图标、光学微描边与排印微工艺全面落地"
+    status_line: "核心突破：66 款离线图标 100% 原生 OOXML 矢量可改色 | 导出零隐式阴影"
+    cutout: "cutouts_png/cut_03_ai_chip.png"
+    org: "智能制造工程中心"
+    date: "2026.12"
+  - macro: kpi_editorial_row
+    slug: kpi_dual_scale
+    section: "01 · 排印与光学微描边"
+    title: "核心指标实现数字与量词单位双字阶排印，白卡微描边抗投影吞没"
+    pill_deltas: true
+    metrics:
+      - label: "端到端首字响应"
+        value: "380ms"
+        delta: "-66.1% 提速"
+        note: "数字 34pt 与单位 ms 自动分阶，保留完整可检索纯文本。"
+        icon: "fas:bolt"
+      - label: "年度综合降本"
+        value: "1,450万"
+        delta: "+42.5% 超额"
+        note: "告别巨大汉字单位喧宾夺主，阅读重心一眼锁定核心数值。"
+        icon: "fas:coins"
+      - label: "核心网关可用率"
+        value: "99.98%"
+        delta: "+0.18pp"
+        note: "0.6pt 光学冰灰微描边确保会议室强光投影仪下边界依然分明。"
+        icon: "fas:shield-halved"
+      - label: "日均吞吐峰值"
+        value: "800M TPM"
+        delta: "历史新高"
+        note: "右上角图标均为纯原生 OOXML 矢量路径，WPS 内可直接一键换色。"
+        icon: "fas:chart-pie"
+    takeaway: "双字阶数字排印在缩减 25% 横向拥挤度的同时，100% 保持单一原生文本框可编辑性。"
+  - macro: chapter_divider
+    slug: chapter_dark_gradient
+    number: "02"
+    title: "端到端世界模型智驾架构跃迁"
+    subtitle: "135° 原生微光舞台渐变背景 + 3D 悬浮主体径向环境背光接地"
+    cutout: "cutouts_png/cut_32_neural_net.png"
+  - slug: orthogonal_connectors_canvas
+    pageType: content
+    background: {type: solid, color: "$bg"}
+    elements:
+      - elementId: motif_bar
+        elementType: shape
+        bounds: [48, 28, 3, 12]
+        shapeName: rect
+        fill: {type: solid, color: "$primary"}
+      - elementId: kicker
+        elementType: text
+        bounds: [58, 26, 420, 18]
+        content: {style: "$kicker", color: "$primary", text: "02 · NATIVE ORTHOGONAL & BEZIER VECTORS", align: [left, middle], wrap: false}
+      - elementId: action_title
+        elementType: text
+        bounds: [48, 47, 864, 36]
+        content: {style: "$pageTitle", text: "多段正交折线与平滑贝塞尔回传闭环 100% 原生矢量保真导出", align: [left, top]}
+      - elementId: header_rule
+        elementType: line
+        bounds: [48, 91, 864, 1]
+        viewBox: [864, 1]
+        points: "0,0 864,0"
+        border: {style: solid, width: 0.75, color: "$line"}
+      - elementId: node_a
+        elementType: shape
+        bounds: [64, 168, 210, 96]
+        shapeName: rect
+        fill: {type: solid, color: "#FFFFFF"}
+        border: {style: solid, width: 1.0, color: "$primary"}
+      - elementId: node_a_ic
+        elementType: icon
+        bounds: [82, 198, 28, 28]
+        iconName: "fas:building"
+        fill: {type: solid, color: "$primary"}
+      - elementId: node_a_txt
+        elementType: text
+        bounds: [120, 188, 140, 56]
+        content: {style: "$heading", fontSize: 15, text: "车端多源采集\\n边缘网关", align: [left, middle]}
+      - elementId: node_b
+        elementType: shape
+        bounds: [375, 168, 210, 96]
+        shapeName: rect
+        fill: {type: solid, color: "#FFFFFF"}
+        border: {style: solid, width: 1.2, color: "$accent"}
+      - elementId: node_b_ic
+        elementType: icon
+        bounds: [393, 198, 28, 28]
+        iconName: "fas:server"
+        fill: {type: solid, color: "$accent"}
+      - elementId: node_b_txt
+        elementType: text
+        bounds: [431, 188, 140, 56]
+        content: {style: "$heading", fontSize: 15, color: "$primary", text: "云端特征湖仓\\n实时训练集群", align: [left, middle]}
+      - elementId: node_c
+        elementType: shape
+        bounds: [686, 286, 210, 96]
+        shapeName: rect
+        fill: {type: solid, color: "#FFFFFF"}
+        border: {style: solid, width: 1.0, color: "$primary"}
+      - elementId: node_c_ic
+        elementType: icon
+        bounds: [704, 316, 28, 28]
+        iconName: "fas:microchip"
+        fill: {type: solid, color: "$primary"}
+      - elementId: node_c_txt
+        elementType: text
+        bounds: [742, 306, 140, 56]
+        content: {style: "$heading", fontSize: 15, text: "端侧量化模型\\nOTA 灰度下发", align: [left, middle]}
+      - elementId: link_ab_straight
+        elementType: line
+        bounds: [274, 215, 101, 2]
+        viewBox: [101, 2]
+        points: "0,1 101,1"
+        arrow: [null, stealth]
+        border: {style: solid, width: 1.5, color: "$primary"}
+      - elementId: link_bc_elbow_z
+        elementType: line
+        bounds: [585, 216, 101, 118]
+        viewBox: [101, 118]
+        points: "0,0 50,0 50,118 101,118"
+        curve: round
+        arrow: [null, stealth]
+        border: {style: solid, width: 1.6, color: "$accent"}
+      - elementId: link_ca_feedback_loop
+        elementType: line
+        bounds: [169, 264, 622, 168]
+        viewBox: [622, 168]
+        points: "622,118 622,168 0,168 0,0"
+        arrow: [null, stealth]
+        border: {style: dash, width: 1.4, color: "$primary"}
+      - elementId: link_smooth_arc
+        elementType: line
+        bounds: [169, 120, 311, 48]
+        viewBox: [311, 48]
+        points: "0,48 80,0 230,0 311,48"
+        curve: smooth
+        arrow: [null, arrow]
+        border: {style: solid, width: 1.3, color: "$accent"}
+      - elementId: loop_caption
+        elementType: text
+        bounds: [340, 404, 280, 22]
+        content: {style: "$caption", fontSize: 11, bold: true, color: "$primary", text: "↑ 影子模式 Badcase 自动回传闭环（正交 U 型折线）", align: [center, middle], wrap: false}
+      - elementId: footer_rule
+        elementType: line
+        bounds: [48, 504, 864, 1]
+        viewBox: [864, 1]
+        points: "0,0 864,0"
+        border: {style: solid, width: 0.5, color: "$line"}
+      - elementId: footer_page
+        elementType: text
+        bounds: [812, 510, 100, 18]
+        content: {style: "$caption", bold: true, color: "$primary", text: "04 / 04", align: [right, middle], wrap: false}
+""", encoding="utf-8")
+
+    assert run_cli("compile", str(bp), "-o", str(d)).returncode == 0
+    # Verify display title semantic balance on slide 1 & slide 3
+    p1_txt = (d / "pages" / "01_cover_light_grounded.page").read_text(encoding="utf-8")
+    assert "2026年制造基地" in p1_txt and "经营效能复盘" in p1_txt
+
+    chk = json.loads(run_cli("check", str(d), "--json").stdout)
+    assert chk["ok"] and chk["warning_count"] == 0, f"Route A showcase check issues: {chk['lines']}"
+
+    shots_dir = WORK / "route_a_shots"
+    assert run_cli("screenshot", str(d), "-o", str(shots_dir), "--scale", "2").returncode == 0
+    pptx_out = WORK / "route_a_showcase.pptx"
+    exp_res = json.loads(run_cli("export", str(d), "-o", str(pptx_out)).stdout)
+    assert exp_res["ok"] and pptx_out.exists()
+    # Slide 2 has 4 icons and Slide 4 has 3 icons, ONLY Slide 1 & Slide 3 have 1 PNG cutout each -> media_count MUST be 2 (0 rasterized icons!)
+    assert exp_res["media_count"] == 2, f"Icons must export as pure OOXML vectors, not raster images! Got media_count={exp_res['media_count']}"
+
+    # Inspect raw OOXML inside exported .pptx
+    with zipfile.ZipFile(pptx_out, "r") as zf:
+        s2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
+        s3_xml = zf.read("ppt/slides/slide3.xml").decode("utf-8")
+        s4_xml = zf.read("ppt/slides/slide4.xml").decode("utf-8")
+        # Slide 2: dual-scale KPI text keeps exact concatenated characters + icons are <a:custGeom> + 0 implicit shadows
+        s2_plain = "".join(el.text for el in ET.fromstring(s2_xml).iter() if el.tag.endswith("}t") and el.text)
+        for anchor in ("380ms", "1,450万", "99.98%", "800M TPM"):
+            assert anchor in s2_plain, f"Missing dual-scale KPI plain text {anchor} in {s2_plain}"
+        assert "<a:custGeom>" in s2_xml and "<p:pic>" not in s2_xml, "Slide 2 icons must be 100% vector shapes with 0 <p:pic>!"
+        # Slide 3: native 135-deg linear gradient slide background <p:bg><p:bgPr><a:gradFill>
+        assert "<p:bgPr><a:gradFill>" in s3_xml, "Slide 3 dark chapter must use native OOXML <p:bgPr><a:gradFill>!"
+        # Slide 4: multi-segment elbow & feedback polylines + smooth curve exported as <a:custGeom> with <a:lnTo> & <a:cubicBezTo> + <a:tailEnd>
+        assert "<a:lnTo>" in s4_xml and "<a:cubicBezTo>" in s4_xml and "<a:tailEnd" in s4_xml
+        for sx_name, s_xml in (("slide2", s2_xml), ("slide3", s3_xml), ("slide4", s4_xml)):
+            assert 'effectRef idx="2"' not in s_xml and 'effectRef idx="1"' not in s_xml, f"Implicit shadow leaked in {sx_name}!"
+
+    # 3. Negative perceptual tests: ShapePiercingText (bar BEFORE text), TableOverflow, and 2-char display widow
+    dn = WORK / "route_a_neg_deck"
+    if dn.exists():
+        shutil.rmtree(dn)
+    (dn / "pages").mkdir(parents=True)
+    (dn / "deck.pptd").write_text("""
+version: v2
+title: "Route A Negative Perceptual Checks"
+size: [960, 540]
+theme:
+  colors: {bg: "#F2F5FA", surface: "#E6ECF5", primary: "#163560", accent: "#0066CC", text: "#0F172A", muted: "#5B6B82", line: "#D5DFEC"}
+  textStyles:
+    pageTitle: {fontSize: 24, bold: true, color: "$text"}
+    body: {fontSize: 13, color: "$text"}
+  tableStyles:
+    threeLine:
+      cellStyle: {fontSize: 13, color: "$text"}
+pages:
+  - pages/01_neg.page
+""", encoding="utf-8")
+    over_rows = ",\n      ".join(f'[{{"text": "模块 {k}"}}, {{"text": "这是一段非常长的数据治理与产线质量排查说明文字用于测试表格垂直高度撑爆检测机制"}}]' for k in range(1, 11))
+    (dn / "pages" / "01_neg.page").write_text(f"""
+pageType: content
+background: {{type: solid, color: "$bg"}}
+elements:
+  - elementId: piercing_bar_under_title
+    elementType: shape
+    bounds: [48, 63, 240, 5]
+    shapeName: rect
+    fill: {{type: solid, color: "$accent"}}
+  - elementId: action_title
+    elementType: text
+    bounds: [48, 44, 430, 96]
+    content: {{fontSize: 36, bold: true, color: "$text", text: "2026年度智能制造效能复盘"}}
+  - elementId: overstuffed_table
+    elementType: table
+    bounds: [48, 220, 864, 180]
+    style: "$threeLine"
+    columnWidths: [0.25, 0.75]
+    rowHeights: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+    rows:
+      [{over_rows}]
+""", encoding="utf-8")
+    neg_chk = json.loads(run_cli("check", str(dn), "--json").stdout)
+    neg_types = {i["type"] for i in neg_chk["issues"]}
+    assert "ShapePiercingText" in neg_types, f"Expected ShapePiercingText when bar slices through title, got: {neg_chk['lines']}"
+    assert "TableOverflow" in neg_types, f"Expected TableOverflow on overstuffed table, got: {neg_chk['lines']}"
+    assert "ChineseOrphanWrap" in neg_types, f"Expected ChineseOrphanWrap on 2-char display title widow '复盘', got: {neg_chk['lines']}"
+    print("  [Route A Phase 1: Native Vector Icons/Polylines + 135° Dark Gradient + Style Tiers + Dual-Scale KPI + Piercing/Table Sensors]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -1098,6 +1367,7 @@ def main() -> None:
     test_p0_harness_balance_contrast_and_collision()
     test_p1a_3d_cutouts_icons_and_media_recommender()
     test_p1b_tonal_fields_so_what_window_frame_and_rhythm()
+    test_route_a_phase1_vector_optical_typography_and_checker()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

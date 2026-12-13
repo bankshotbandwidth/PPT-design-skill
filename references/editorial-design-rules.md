@@ -1,6 +1,6 @@
 # BYD PPT Maker · 通用编辑级设计总则与反平庸红线
 
-本规范提炼自顶级设计机构（Pentagram / Monocle / Wallpaper）与 `kimi-slides` 的核心审美纪律，适用于全部 7 大场景。
+本规范提炼自顶级设计机构（Pentagram / Monocle / Wallpaper）的核心审美纪律，适用于全部 7 大场景。
 
 ## 一、 不可违背的四大审美铁律
 1. **严禁默认圆角卡片堆砌（No Default Card Slop）**
