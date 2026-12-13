@@ -21,7 +21,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import parse_hex_rgba, resolve_color
-from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, set_preset_geometry
+from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
 
 DEFAULT_PALETTE = [
     "#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949",
@@ -99,6 +99,7 @@ def _add_chart_callout_badge(
     py = max(by + 20.0, bar_top_y - 38.0)
 
     shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(px), Pt(py), Pt(est_w), Pt(pill_h))
+    clear_default_effects_ooxml(shp._element)
     set_preset_geometry(shp._element.spPr, "roundRect", [50000])
     apply_fill_ooxml(shp._element.spPr, {"type": "solid", "color": color_ref}, tc)
     apply_border_ooxml(shp._element.spPr, None, tc)
@@ -124,6 +125,7 @@ def _add_chart_callout_badge(
             Pt(cx),
             Pt(bar_top_y - 4),
         )
+        clear_default_effects_ooxml(conn._element)
         apply_border_ooxml(conn._element.spPr, {"style": "solid", "width": 1.0, "color": color_ref}, tc, arrow=[None, "stealth"])
 
 
@@ -359,6 +361,7 @@ def _add_native_waterfall(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         yb = _ypos(lo)
         bh_i = max(3.0, yb - yt)
         shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(x0), Pt(yt), Pt(w0), Pt(bh_i))
+        clear_default_effects_ooxml(shp._element)
         apply_fill_ooxml(shp._element.spPr, {"type": "solid", "color": col}, tc)
         apply_border_ooxml(shp._element.spPr, None, tc)
 

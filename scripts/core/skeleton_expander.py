@@ -985,23 +985,25 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
         p_head = pt.get("heading", "") if isinstance(pt, dict) else str(pt)
         p_body = pt.get("body", "") if isinstance(pt, dict) else ""
         p_tag = pt.get("tag", f"{i+1:02d}") if isinstance(pt, dict) else f"{i+1:02d}"
+        tag_str = str(p_tag)
+        tag_fs = 15 if len(tag_str) > 3 else 18
         els.append({
             "elementId": f"pt_num_{i+1}",
             "elementType": "text",
-            "bounds": [342, y + 6, 64, 28],
-            "content": {"style": "$heading", "fontSize": 18, "color": "$accent", "text": str(p_tag), "align": ["left", "top"], "wrap": False},
+            "bounds": [342, y + 6, 76, 28],
+            "content": {"style": "$heading", "fontSize": tag_fs, "color": "$accent", "text": tag_str, "align": ["left", "top"], "wrap": False},
         })
         els.append({
             "elementId": f"pt_head_{i+1}",
             "elementType": "text",
-            "bounds": [414, y + 6, 498, 24],
+            "bounds": [426, y + 6, 486, 24],
             "content": {"style": "$heading", "fontSize": 15, "text": p_head, "align": ["left", "top"]},
         })
         if p_body:
             els.append({
                 "elementId": f"pt_body_{i+1}",
                 "elementType": "text",
-                "bounds": [414, y + 32, 498, max(24, row_h - 40)],
+                "bounds": [426, y + 32, 486, max(24, row_h - 40)],
                 "content": {"style": "$body", "fontSize": 12.5, "color": "$muted", "text": p_body, "align": ["left", "top"]},
             })
         if i < n - 1:
@@ -2923,7 +2925,7 @@ def compile_blueprint_to_pptd(
     elif bp.get("auto_palette_from_cover"):
         cover_ref = bp.get("cover_image")
         if not cover_ref:
-            for sl in (bp.get("slides") or []):
+            for sl in (bp.get("slides") or bp.get("pages") or []):
                 if isinstance(sl, dict) and sl.get("image"):
                     cover_ref = sl["image"]
                     break
@@ -2955,7 +2957,7 @@ def compile_blueprint_to_pptd(
                     shutil.copy2(BRANDS_DIR / rel, dst)
                     deck_meta[dest_key] = f"media/{dst.name}"
 
-    slides_in = list(bp.get("slides") or [])
+    slides_in = list(bp.get("slides") or bp.get("pages") or [])
     total = len(slides_in)
     page_refs: list[str] = []
     copied_media: list[str] = []

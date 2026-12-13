@@ -33,12 +33,12 @@
 - `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，自动动态缩放正文区零重叠）。
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
-> 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge / title_highlight / watermark`；以下列出各宏专属字段（均为 `blueprint.yaml` 的 `pages[]` 项内字段）：
+> 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge / title_highlight / watermark`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
 - `cover_editorial`：左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
 - `cover_split_image`：整版出血 `16:9` 左留白封面图 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
 - `toc_editorial`：左大字目录锚点 + 右细线编号目录；字段：`toc_heading, toc_desc, items: [{title, desc}]`（或字符串列表）
 - `chapter_divider`：深色/纹理底 + 章节巨型数字 + 标题（支持右侧悬浮 3D 主体）；字段：`number, title, subtitle, image, cutout, watermark`
-- `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`
+- `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（`tag` 建议 2~4 字符短编号如 `01` / `10/20`）
 - `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta, note, icon}], pill_deltas, takeaway_label, takeaway`
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories...}, callout_number, callout_label, insights: [str]`
 - `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`

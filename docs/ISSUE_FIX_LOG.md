@@ -22,7 +22,8 @@
 | `ISS-007` | 2026-12-12 | 2026-12-12 19:20 | 零黄气配色重构 / 物理感官增强 / 质检提速（P0） | 实测反馈浅色模板偏黄陈旧、全套九宫格 VLM 终检耗时过长、页面下半屏空洞与低对比度缺少代码拦截及 `.ppt-text-inner` 撞车选择器漏检 | 已修复（已推送） | `c2b4824` |
 | `ISS-008` | 2026-12-12 | 2026-12-12 20:00 | 3D/矢量素材全面唤醒 + 排版均衡与节奏防重（P1-A + P1-B） | 48 款 3D 透明主体与 67 款矢量图标利用率低；部分页面缺少微色差场域托底、底部一句话结论收束、截图样机框及连续页同构告警 | 已修复（已推送） | `cad3749` |
 | `ISS-009` | 2026-12-12 | 2026-12-12 22:06 | 工具名对齐 | 将 Skill 中多模态模型工具名称统一由 `multimodal_understanding` 更名为 `read_image` 并重新打包 | 已修复（已推送） | `8058440` |
-| `ISS-010` | 2026-12-12 | 2026-12-12 23:08 | 全场景 Eval 评测体系扩展 | 补齐 E7~E10 四套高频办公脱敏测试集（参考 PPT 仿写防串稿、丑陋旧稿重构 0 丢字、Excel 转原生图表、18~22 页长文档+极限比例+中文空格路径压测）及 `eval_ooxml_audit.py` 场景专项自动验收脚本 | 已完成（本次推送） | 本次提交 |
+| `ISS-010` | 2026-12-12 | 2026-12-12 23:08 | 全场景 Eval 评测体系扩展 | 补齐 E7~E10 四套高频办公脱敏测试集（参考 PPT 仿写防串稿、丑陋旧稿重构 0 丢字、Excel 转原生图表、18~22 页长文档+极限比例+中文空格路径压测）及 `eval_ooxml_audit.py` 场景专项自动验收脚本 | 已完成（已推送） | `f803ee3` |
+| `ISS-011` | 2026-12-13 | 2026-12-13 10:15 | 10 场景实测缺陷清零（阴影/规范/避让） | 修复双轴图表高亮气泡/引导线与瀑布图柱条漏清 WPS 隐式阴影、`pptd-spec.md` 顶层键 `pages[]` 误写与编译兜底、`asymmetric_3_7` 编号槽过窄及 `patch theme --brand-logo` 撞右上角标签问题 | 已修复（本次推送） | 本次提交 |
 
 ---
 
@@ -314,7 +315,7 @@
 
 - **完成时间**：2026-12-12 23:08
 - **分类**：测试集建设 / 自动化质量门禁（Eval Harness）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`f803ee3`
 
 #### 1. 改动清单
 - **`tests/eval/cases/`**：新增 4 套完全脱敏的企业高频场景用例，使评测集扩展至 10 套（Dev 6 + Holdout 4）：
@@ -324,3 +325,31 @@
   - `E10_long_deck_and_edge_chaos/`（Holdout）：中文空格路径长文档 + 4:1 超宽/9:16 竖屏/深黑终端图 + 特殊符号（考察 18~22 页长 Deck 与边界容错）。
 - **`tests/eval/eval_ooxml_audit.py`**：新增 `--case E1..E10` 专项自动化校验（页数区间、最低图表/表格/图片数、必含事实锚点、防串稿违禁词、平均每页字数密度及批量目录汇总）。
 - **`docs/EVAL_GUIDE.md`**：同步更新 10 套测试集总览与机评命令。
+
+---
+
+### `ISS-011`：10 场景全口语盲测暴露的 4 项物理底座与规范缺陷修复
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 10:15
+- **问题分类**：WPS 隐式阴影清零 / 图纸规范准确性 / 排版避让
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象（E1~E10 10 路并行真实盲测复现）
+1. **双轴图表漏清隐式阴影**：`E3 / E4 / E6 / E9` 经 `eval_ooxml_audit.py` 审计均精准报出每张带高亮标注的图表漏出 2 个 `<a:effectRef idx="1|2">` 隐式阴影；
+2. **`pptd-spec.md` 顶层键名误写**：第 36 行误将 `blueprint.yaml` 顶层列表写作 `pages[]`，而编译器读取 `slides`，导致 8 个出稿子 Agent 首次 `compile` 全部返回 `pages: 0`；
+3. **`asymmetric_3_7` 编号槽过窄**：`pt_num_*` 固定宽 `64px`（18pt），传入 4 字中文短标签时 5 题均触发 `TextOverflow / TextOverlap`；
+4. **`patch theme --brand-logo` 未避让右上角胶囊**：在原本无 Logo 的 Deck 上后期追加 `brand_logo`（`[816, 22, 96, 22]`）时，与已有右上角 `hdr_pill_*` 产生重叠告警。
+
+#### 2. 修复方案与改动文件
+1. **`scripts/core/chart_builder.py`**：为 `_add_chart_callout_badge` 中的高亮胶囊形状、引导箭线连接器及瀑布图柱条全部补齐 `clear_default_effects_ooxml(...)` 调用。
+2. **`references/pptd-spec.md`**：更正顶层键说明为 `slides:` + `macro:`，并补充 `asymmetric_3_7` `tag` 长度建议。
+3. **`scripts/core/skeleton_expander.py`**：
+   - `expand_blueprint` 顶层增加 `bp.get("slides") or bp.get("pages") or []` 容错兜底，消除静默 0 页风险；
+   - `_expand_asymmetric_3_7` 将 `pt_num_*` 槽宽由 `64px` 拓宽至 `76px`（超 3 字符自动采用 `15pt`），右侧标题/正文左缘同步微调至 `x=426, w=486`。
+4. **`scripts/core/patch_deck.py`**：`switch_deck_theme(..., enable_brand_logo=True)` 注入右上角 `brand_logo` 前，自动检测并左移 `x + w > 804` 的 `hdr_pill_*` 元素实现零重叠避让。
+
+#### 3. 验证结果
+- 重新导出 `E4 / E6 / E9` 并运行 `eval_ooxml_audit.py`，全部转为 `PASS`（`shadows(idx>0)=0`），10 套用例机评 10/10 全绿；
+- 回归脚本验证 `pages:` 别名编译、4 字中文标签槽宽与 `patch theme --brand-logo` 胶囊左移（`max_pill_right=804.0`）全部通过；
+- `test_unit_and_edge_cases.py` 与 `test_core_pipeline.py` 全部通过；`package_skillhub.py` 重新生成干净的 `dist/byd-ppt-maker.zip`。
