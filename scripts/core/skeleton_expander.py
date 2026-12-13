@@ -516,7 +516,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [56, 36, 120, 32],
+            "bounds": [808, 32, 104, 30],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -644,7 +644,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [56, 36, 120, 32],
+            "bounds": [808, 32, 104, 30],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -1821,16 +1821,6 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "elementType": "text",
             "bounds": [64, 474, 720, 24],
             "content": {"style": "$muted", "fontSize": 11, "color": "#94A3B8" if dark else "$muted", "text": "   |   ".join(meta_parts), "align": ["left", "middle"]},
-        })
-
-    logo_rel = deck_meta.get("brand_logo_dark" if dark else "brand_logo_light")
-    if logo_rel:
-        els.append({
-            "elementId": "close_logo",
-            "elementType": "image",
-            "bounds": [784, 466, 112, 30],
-            "src": logo_rel,
-            "fit": {"mode": "contain"},
         })
 
     return {"pageType": "final", "background": {"type": "solid", "color": "$darkBg" if dark else "$bg"}, "elements": els}

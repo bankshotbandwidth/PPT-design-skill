@@ -173,8 +173,8 @@ def switch_deck_theme(
                 if rel_dark and (BRANDS_DIR / rel_dark).exists():
                     logo_dark_dst = f"media/{Path(rel_dark).name}"
                     shutil.copy2(BRANDS_DIR / rel_dark, root / logo_dark_dst)
-                # Inject/update brand logo ONLY on cover (top-left) and closing/final (bottom-right) slides
-                for rel_p in pptd.get("pages") or []:
+                # Inject/update brand logo ONLY on first cover page (top-right); remove from all other slides
+                for idx_p, rel_p in enumerate(pptd.get("pages") or []):
                     pf = root / rel_p
                     pd, _ = load_yaml_safe(pf)
                     if not isinstance(pd, dict):
@@ -184,19 +184,11 @@ def switch_deck_theme(
                     is_dark_pg = deck_is_dark or bg_c in ("$darkbg", "#111317", "#121417", "#0f172a")
                     chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
                     els = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
-                    if chosen and ptype == "cover":
+                    if chosen and (idx_p == 0 or ptype == "cover"):
                         els.append({
                             "elementId": "cover_logo",
                             "elementType": "image",
-                            "bounds": [56, 36, 120, 32],
-                            "src": chosen,
-                            "fit": {"mode": "contain"},
-                        })
-                    elif chosen and ptype == "final":
-                        els.append({
-                            "elementId": "close_logo",
-                            "elementType": "image",
-                            "bounds": [784, 466, 112, 30],
+                            "bounds": [808, 32, 104, 30],
                             "src": chosen,
                             "fit": {"mode": "contain"},
                         })
