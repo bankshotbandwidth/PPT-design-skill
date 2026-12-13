@@ -150,7 +150,7 @@ def switch_deck_theme(
 
     eff_brand = brand_id or (pptd.get("brandId") if enable_brand_logo else None)
     if eff_brand:
-        from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, resolve_brand
+        from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, get_logo_right_bounds, resolve_brand
         b_entry = resolve_brand(eff_brand)
         if b_entry:
             pptd["brandId"] = b_entry["id"]
@@ -185,10 +185,11 @@ def switch_deck_theme(
                     chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
                     els = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
                     if chosen and (idx_p == 0 or ptype == "cover"):
+                        logo_bounds = get_logo_right_bounds(root / chosen)
                         els.append({
                             "elementId": "cover_logo",
                             "elementType": "image",
-                            "bounds": [808, 32, 104, 30],
+                            "bounds": logo_bounds,
                             "src": chosen,
                             "fit": {"mode": "contain"},
                         })

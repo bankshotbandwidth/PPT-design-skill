@@ -10,6 +10,7 @@ Design Principles:
      the original crisp text brand_mark without ever breaking rendering.
 """
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -54,3 +55,25 @@ def get_brand_palette(brand_hint: str | None, dark: bool = False) -> dict[str, A
 
 def list_available_brands() -> list[str]:
     return sorted(load_brand_registry().get("brands", {}).keys())
+
+
+def get_logo_right_bounds(
+    svg_path: Path | None,
+    right_x: float = 912.0,
+    top_y: float = 32.0,
+    height: float = 30.0,
+    max_w: float = 116.0,
+) -> list[int]:
+    """Compute flush-right [x, y, w, h] bounds matching the SVG's natural viewBox aspect ratio."""
+    ratio = 3.2
+    if svg_path and svg_path.exists():
+        raw = svg_path.read_text(encoding="utf-8", errors="ignore")[:1000]
+        m = re.search(r'viewBox\s*=\s*["\']\s*[\d.\-]+\s+[\d.\-]+\s+([\d.]+)\s+([\d.]+)\s*["\']', raw, re.I)
+        if m:
+            vw, vh = float(m.group(1)), float(m.group(2))
+            if vh > 0:
+                ratio = vw / vh
+    w = int(round(max(height, min(max_w, height * ratio))))
+    h = int(round(height))
+    x = int(round(right_x - w))
+    return [x, int(round(top_y)), w, h]

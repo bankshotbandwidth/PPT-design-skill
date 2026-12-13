@@ -513,10 +513,11 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
     # Optional brand logo top-left
     logo_rel = deck_meta.get("brand_logo_dark" if dark else "brand_logo_light")
     if logo_rel:
+        logo_bounds = deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30]
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [808, 32, 104, 30],
+            "bounds": list(logo_bounds),
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -641,10 +642,11 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
 
     logo_rel = deck_meta.get("brand_logo_dark" if dark else "brand_logo_light")
     if logo_rel:
+        logo_bounds = deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30]
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": [808, 32, 104, 30],
+            "bounds": list(logo_bounds),
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -2935,7 +2937,7 @@ def compile_blueprint_to_pptd(
     # Optional Opt-In brand VI logo copy into media/
     brand_id = str(bp.get("brand_id") or "").strip()
     if bp.get("use_brand_logo") and brand_id:
-        from ..shared.brand_vi import BRANDS_DIR, resolve_brand
+        from ..shared.brand_vi import BRANDS_DIR, get_logo_right_bounds, resolve_brand
         entry = resolve_brand(brand_id)
         if entry:
             for key, dest_key in [("logo_light_bg", "brand_logo_light"), ("logo_dark_bg", "brand_logo_dark")]:
@@ -2944,6 +2946,8 @@ def compile_blueprint_to_pptd(
                     dst = media_dir / Path(rel).name
                     shutil.copy2(BRANDS_DIR / rel, dst)
                     deck_meta[dest_key] = f"media/{dst.name}"
+                    if "brand_logo_bounds" not in deck_meta:
+                        deck_meta["brand_logo_bounds"] = get_logo_right_bounds(BRANDS_DIR / rel)
 
     slides_in = list(bp.get("slides") or bp.get("pages") or [])
     total = len(slides_in)
