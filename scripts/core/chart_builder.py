@@ -189,6 +189,8 @@ def _upgrade_to_dual_axis_combo_ooxml(
 
         for old_inv in list(ser_el.findall(_cq("invertIfNegative"))):
             ser_el.remove(old_inv)
+        for old_dpt in list(ser_el.findall(_cq("dPt"))):
+            ser_el.remove(old_dpt)
         for old_sp in list(ser_el.findall(_cq("spPr"))):
             ser_el.remove(old_sp)
         for old_mk in list(ser_el.findall(_cq("marker"))):

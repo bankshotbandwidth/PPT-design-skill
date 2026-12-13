@@ -181,9 +181,15 @@ def audit_pptx(pptx_path: Path, case_id: str | None = None) -> dict[str, Any]:
                 if bad in xml and bad not in forbidden_hits:
                     forbidden_hits.append(bad)
 
-        # Also extract chart XML text so numeric assertions can match chart titles/labels
+        # Also extract chart XML text & verify lineChart series don't carry bar-leftover <c:dPt><a:noFill/> erasing line strokes
+        broken_line_chart_hits = 0
         for cn in chart_names:
-            all_text_parts.append(_extract_plain_text(zf.read(cn)))
+            cbytes = zf.read(cn)
+            all_text_parts.append(_extract_plain_text(cbytes))
+            cxml = cbytes.decode("utf-8", errors="ignore")
+            for lm in re.findall(r"<c:lineChart\b.*?</c:lineChart>", cxml, re.S):
+                if re.search(r"<c:dPt\b.*?</c:dPt>", lm, re.S) and "<a:noFill" in lm:
+                    broken_line_chart_hits += 1
 
     full_text = "\n".join(all_text_parts)
     total_chars = len(re.sub(r"\s+", "", full_text))
@@ -197,6 +203,8 @@ def audit_pptx(pptx_path: Path, case_id: str | None = None) -> dict[str, Any]:
         reasons.append("No slides found")
     if implicit_shadow_hits > 0:
         reasons.append(f"Found {implicit_shadow_hits} implicit Office/WPS shadow effectRef(idx>0)")
+    if broken_line_chart_hits > 0:
+        reasons.append(f"Found {broken_line_chart_hits} lineChart(s) with leftover bar <c:dPt> noFill erasing line stroke")
     if non_whitelist_fonts:
         reasons.append(f"Non-whitelist fonts found: {', '.join(non_whitelist_fonts)}")
     if forbidden_hits:
