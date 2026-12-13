@@ -43,7 +43,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
 1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的封面、章节、**48 款 3D 透明主体（`cutout`）**与 **67 款矢量图标（`fas:*`）**，并在封面/章节/Bento/3:7/KPI 等关键页点睛使用 2~4 处 → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
-2. **双轨生成**：常规页可用 `blueprint.yaml` 调用 20 套宏后 `compile`（核对回执中 `missing_media` 为空）；**遇到超宽代码/架构截图、多图展陈或非常规版式时，直接编写或修改 `pages/*.page` 的 7 大原子元素，不要被宏槽位框死**。
+2. **双轨生成**：常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（最稳最快，核对 `missing_media / connector_warnings` 为空）；**遇到多层泳道+侧边栏架构、左图右表复合看板或非常规版式时，用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或直接编写 `.page` 原子元素，不被宏槽位框死**。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
 ```

@@ -3226,9 +3226,18 @@ def compile_blueprint_to_pptd(
                 solver.register_raw_elements(els_localized)
                 els_out.extend(els_localized)
 
-            conns = spec_copy.get("connectors") or spec_copy.get("connect")
-            if isinstance(conns, list) and conns:
-                els_out.extend(solve_connectors(conns, solver.anchors, is_dark=is_dark_slide, existing_elements=els_out))
+            conns = list(spec_copy.get("connectors") or spec_copy.get("connect") or [])
+            if isinstance(spec_copy.get("layout"), dict):
+                ly_conns = spec_copy["layout"].get("connectors") or spec_copy["layout"].get("connect")
+                if isinstance(ly_conns, list):
+                    conns.extend(ly_conns)
+            if conns:
+                c_warns: list[str] = []
+                els_out.extend(
+                    solve_connectors(conns, solver.anchors, is_dark=is_dark_slide, existing_elements=els_out, warnings=c_warns)
+                )
+                if c_warns:
+                    deck_meta.setdefault("connector_warnings", []).extend(f"P{idx}: {w}" for w in c_warns)
 
             page_obj = {
                 "pageType": spec_copy.get("pageType", "content"),
@@ -3272,5 +3281,6 @@ def compile_blueprint_to_pptd(
             "copied_media": len(copied_media),
             "missing_media": missing_media,
             "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
+            "connector_warnings": list(deck_meta.get("connector_warnings") or []),
         })
     return entry_path

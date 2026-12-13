@@ -165,10 +165,11 @@ def _add_chart_target_line(
     apply_border_ooxml(conn._element.spPr, {"style": "dash", "width": 1.3, "color": color_ref}, tc)
 
     if label:
-        lw = max(46.0, min(144.0, len(label) * 9.0 + 16.0))
+        lw = max(56.0, min(156.0, len(label) * 9.0 + 22.0))
         lh = 16.0
-        lx = bx + left_p + plot_w - lw - 2.0
-        ly = max(by + top_p, ty - lh - 3.0)
+        lx = bx + left_p + plot_w - lw
+        # Place target_line pill cleanly in the chart top-right header corridor so it NEVER collides with tall bar data labels
+        ly = by + 4.0
         shp = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(lx), Pt(ly), Pt(lw), Pt(lh))
         clear_default_effects_ooxml(shp._element)
         set_preset_geometry(shp._element.spPr, "roundRect", [50000])
@@ -181,7 +182,7 @@ def _add_chart_target_line(
         p = tf.paragraphs[0]
         p.alignment = PP_ALIGN.CENTER
         run = p.add_run()
-        run.text = label
+        run.text = f"--- {label}"
         run.font.size = Pt(8.5)
         run.font.bold = True
         run.font.color.rgb = RGBColor(255, 255, 255)
@@ -570,7 +571,8 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             for r in rows:
                 s_obj.add_data_point(float(r[xi] or 0), float(r[yi] or 0))
             ctype = XL_CHART_TYPE.XY_SCATTER
-        gb_cfg = el.get("growth_bridge") if isinstance(el.get("growth_bridge"), dict) else None
+        gb_raw = el.get("growth_bridge") or el.get("growthBridge")
+        gb_cfg = gb_raw if isinstance(gb_raw, dict) else None
         chart_by = by + 24.0 if gb_cfg else by
         chart_bh = max(80.0, bh - 24.0) if gb_cfg else bh
         graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(chart_by), Pt(bw), Pt(chart_bh), cdata)
@@ -598,7 +600,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         elif first_type == "area":
             ctype = XL_CHART_TYPE.AREA_STACKED if stack == "value" else XL_CHART_TYPE.AREA
         elif first_type == "radar":
-            ctype = XL_CHART_TYPE.RADAR_FILLED
+            ctype = XL_CHART_TYPE.RADAR_MARKERS
         else:
             # Bar / Column
             y_axis = el.get("yAxis")
@@ -613,7 +615,8 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 else:
                     ctype = XL_CHART_TYPE.COLUMN_CLUSTERED
 
-        gb_cfg = el.get("growth_bridge") if isinstance(el.get("growth_bridge"), dict) else None
+        gb_raw = el.get("growth_bridge") or el.get("growthBridge")
+        gb_cfg = gb_raw if isinstance(gb_raw, dict) else None
         chart_by = by + 24.0 if gb_cfg else by
         chart_bh = max(80.0, bh - 24.0) if gb_cfg else bh
         graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(chart_by), Pt(bw), Pt(chart_bh), cdata)
@@ -667,6 +670,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 base_col_ref = col if isinstance(col, str) else palette[si % len(palette)]
                 rgb_c = _rgb(base_col_ref, tc)
                 if first_type in ("line", "radar"):
+                    ser.format.fill.background()
                     ser.format.line.color.rgb = rgb_c
                     ser.format.line.width = Pt(2.0)
                 elif first_type == "bar" and hl_cats:
@@ -684,10 +688,13 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                     ser.format.fill.solid()
                     ser.format.fill.fore_color.rgb = rgb_c
                     ser.format.line.fill.background()
-            # Clean data labels
-            plot.has_data_labels = True
-            plot.data_labels.font.size = Pt(9)
-            plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
+            # Clean data labels (disabled on radar charts so vertex numbers never collide with 5-axis category labels)
+            if first_type == "radar":
+                plot.has_data_labels = False
+            else:
+                plot.has_data_labels = True
+                plot.data_labels.font.size = Pt(9)
+                plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
 
         # Soften axes & gridlines
         if hasattr(chart, "value_axis"):
@@ -712,7 +719,8 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         # Optional native target_line dashed benchmark + growth_bridge top-corridor bracket
         is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
         if first_type in ("bar", "line", "area") and not is_horiz_c:
-            tl_cfg = el.get("target_line")
+            tl_cfg = el.get("target_line") or el.get("targetLine")
+            gb_cfg2 = el.get("growth_bridge") or el.get("growthBridge")
             if isinstance(tl_cfg, dict) and tl_cfg.get("value") is not None:
                 try:
                     t_val = float(tl_cfg["value"])
@@ -726,9 +734,9 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                     _add_chart_target_line(
                         slide,
                         bx,
-                        by + (24.0 if isinstance(el.get("growth_bridge"), dict) else 0.0),
+                        by + (24.0 if isinstance(gb_cfg2, dict) else 0.0),
                         bw,
-                        max(80.0, bh - (24.0 if isinstance(el.get("growth_bridge"), dict) else 0.0)),
+                        max(80.0, bh - (24.0 if isinstance(gb_cfg2, dict) else 0.0)),
                         t_val,
                         y_min,
                         y_max,
@@ -741,7 +749,6 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 except (ValueError, TypeError):
                     pass
 
-            gb_cfg2 = el.get("growth_bridge")
             if isinstance(gb_cfg2, dict) and len(cat_labels) >= 2:
                 f_cat = str(gb_cfg2.get("from", cat_labels[0]))
                 t_cat = str(gb_cfg2.get("to", cat_labels[-1]))

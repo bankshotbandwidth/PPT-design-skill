@@ -177,8 +177,11 @@ class LayoutSolver:
             return
 
         ntype = str(node.get("type") or "").strip().lower()
+        raw_children = node.get("children") or node.get("nodes")
+        if not raw_children and ntype in ("row", "col", "grid") and isinstance(node.get("items"), list):
+            raw_children = node.get("items")
         if not ntype:
-            ntype = "col" if isinstance(node.get("children"), list) else "box"
+            ntype = "col" if isinstance(raw_children, list) else "box"
 
         # 2. Container nodes: row / col / grid
         if ntype in ("row", "col", "grid"):
@@ -248,7 +251,7 @@ class LayoutSolver:
                 iy += t_h + 6.0
                 ih = max(4.0, ih - t_h - 6.0)
 
-            children = [c for c in (node.get("children") or []) if isinstance(c, dict)]
+            children = [c for c in (raw_children or []) if isinstance(c, dict)]
             if not children:
                 return
 
@@ -532,6 +535,7 @@ def solve_connectors(
     anchors: dict[str, list[float]],
     is_dark: bool = False,
     existing_elements: list[dict[str, Any]] | None = None,
+    warnings: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Compile semantic `from`/`to` connectors into standard atomic `line` (+ optional label pill) elements."""
     out: list[dict[str, Any]] = []
@@ -551,6 +555,10 @@ def solve_connectors(
         id1, s1 = _parse_endpoint(conn.get("from", ""))
         id2, s2 = _parse_endpoint(conn.get("to", ""))
         if id1 not in anchors or id2 not in anchors:
+            if warnings is not None:
+                missing = [k for k in (id1, id2) if k not in anchors]
+                avail = sorted(anchors.keys())[:12]
+                warnings.append(f"connector #{idx}: unknown id {missing}, available ids: {avail}")
             continue
         b1, b2 = anchors[id1], anchors[id2]
         auto_s1, auto_s2 = _auto_sides(b1, b2)

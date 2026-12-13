@@ -665,7 +665,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
     first_type = series[0].get("type", "bar")
     is_horiz_bar = (first_type == "bar") and ((el.get("yAxis") or {}).get("type") == "category")
     stack_mode = str(el.get("stack") or next((s.get("stack") for s in series if s.get("stack")), "") or "").strip().lower()
-    has_growth_bridge = isinstance(el.get("growth_bridge"), dict)
+    has_growth_bridge = isinstance(el.get("growth_bridge") or el.get("growthBridge"), dict)
     if has_growth_bridge:
         top_pad += 26
         plot_h = max(48, bh - top_pad - bot_pad)
@@ -892,9 +892,10 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                             target_list.append(float(r[yi]))
                         except (ValueError, TypeError):
                             pass
-        if isinstance(el.get("target_line"), dict) and el["target_line"].get("value") is not None:
+        tl_pre = el.get("target_line") or el.get("targetLine")
+        if isinstance(tl_pre, dict) and tl_pre.get("value") is not None:
             try:
-                pri_vals.append(float(el["target_line"]["value"]))
+                pri_vals.append(float(tl_pre["value"]))
             except (ValueError, TypeError):
                 pass
         vmin = min(pri_vals)
@@ -1065,8 +1066,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
                         parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
 
-        # Optional target_line threshold overlay (dashed horizontal benchmark + right label)
-        tl_cfg = el.get("target_line")
+        # Optional target_line threshold overlay (dashed horizontal benchmark + collision-free top-right header pill)
+        tl_cfg = el.get("target_line") or el.get("targetLine")
         if isinstance(tl_cfg, dict) and tl_cfg.get("value") is not None:
             try:
                 tv = float(tl_cfg["value"])
@@ -1074,16 +1075,16 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                 tl_col = _hex_to_css(tl_cfg.get("color") or "$danger", tc, "#DC2626")
                 tl_lbl = str(tl_cfg.get("label") or f"目标 {tv:g}").strip()
                 parts.append(f'<line x1="{left_pad}" y1="{ty_tl:.1f}" x2="{left_pad + plot_w}" y2="{ty_tl:.1f}" stroke="{tl_col}" stroke-width="1.3" stroke-dasharray="5,3"/>')
-                lw = max(44.0, min(140.0, len(tl_lbl) * 9.0 + 12.0))
-                lx = left_pad + plot_w - lw - 2.0
-                ly = max(top_pad + 2.0, ty_tl - 18.0)
-                parts.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{lw:.1f}" height="15" rx="7.5" fill="{tl_col}"/>')
-                parts.append(f'<text x="{lx + lw/2:.1f}" y="{ly + 10.5:.1f}" font-size="8.5" font-weight="700" text-anchor="middle" fill="#FFFFFF">{html_lib.escape(tl_lbl)}</text>')
+                lw = max(56.0, min(156.0, len(tl_lbl) * 9.0 + 22.0))
+                lx = left_pad + plot_w - lw
+                ly = 4.0
+                parts.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{lw:.1f}" height="16" rx="8" fill="{tl_col}"/>')
+                parts.append(f'<text x="{lx + lw/2:.1f}" y="{ly + 11.0:.1f}" font-size="8.5" font-weight="700" text-anchor="middle" fill="#FFFFFF">--- {html_lib.escape(tl_lbl)}</text>')
             except (ValueError, TypeError):
                 pass
 
         # Optional collision-free top-corridor growth_bridge bracket
-        gb_cfg = el.get("growth_bridge")
+        gb_cfg = el.get("growth_bridge") or el.get("growthBridge")
         if isinstance(gb_cfg, dict) and len(cats) >= 2:
             f_cat = str(gb_cfg.get("from", cats[0]))
             t_cat = str(gb_cfg.get("to", cats[-1]))

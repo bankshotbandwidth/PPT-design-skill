@@ -67,3 +67,26 @@
   - `from: "nodeA@right"`、`to: "nodeB@left"`（省略 `@方位` 时自动选最近边；支持 `top / bottom / left / right`）；
   - `route: orthogonal`（默认自动避让 Z/L 折线）`| straight | smooth | loop_bottom | loop_top | loop_right | loop_left`；
   - 可选 `color / style: solid|dash|dot / width / arrow: [null, stealth] / label: "流转说明"`（自动在线段中点生成白底胶囊标注，导出为 100% 原生 OOXML `<a:custGeom>` 矢量折线）。
+
+**最小可照抄范例（嵌套 ≤ 2 层，直接贴进 `slides[]`）：**
+```yaml
+- slug: custom_arch
+  chrome: true
+  section: "01 · 系统架构"
+  title: "端云协同闭环架构与实时风控侧栏"
+  so_what: "左侧分层计算与右侧实时监控通过正交箭头闭环联动。"
+  layout:
+    type: row
+    gap: 20
+    children:
+      - type: col
+        flex: 3
+        gap: 12
+        children:
+          - {id: app, surface: card, accent_bar: top, icon: "fas:microchip", title: "应用编排层", body: "实时排产与异常响应"}
+          - {id: data, surface: card, shapeName: can, title: "实时时序湖仓", align: center}
+      - {id: monitor, width: 220, surface: surface, accent_bar: left, metric: "99.98%", title: "全链路监控中心", body: "分钟级告警定位"}
+  connectors:
+    - {from: "data@top", to: "app@bottom", route: orthogonal, label: "特征供给"}
+    - {from: "app@right", to: "monitor@left", route: orthogonal, style: dash, label: "实时遥测"}
+```
