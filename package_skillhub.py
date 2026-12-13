@@ -55,7 +55,7 @@ EXCLUDED_SCRIPT_PATTERNS = [
 ]
 
 SECURITY_PATTERNS = [
-    (r"open\(src_path\)", "open(src_path)"),
+    (r"open\([^)]*_path\b", "open(*_path)"),
     (r"b64encode", "base64.b64encode"),
     (r"\bimport\s+base64\b", "import base64"),
     (r"0x5412", "XOR 0x5412"),

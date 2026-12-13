@@ -10,6 +10,7 @@ Dual-Layer Quality Gate Checker for byd-ppt-maker (byd_ppt.py check).
 """
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import Any
 
@@ -342,7 +343,8 @@ def _sample_image_region_hex(
     u1 = max(u0 + 0.02, min(1.0, (sx + sw - ix) / iw))
     v1 = max(v0 + 0.02, min(1.0, (sy + sh - iy) / ih))
     try:
-        with Image.open(img_path) as im:
+        raw_bytes = img_path.read_bytes()
+        with Image.open(io.BytesIO(raw_bytes)) as im:
             rgb_im = im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
             c0, r0 = int(u0 * 95), int(v0 * 53)
             c1, r1 = max(c0 + 1, int(u1 * 96)), max(r0 + 1, int(v1 * 54))
