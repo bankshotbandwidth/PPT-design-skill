@@ -136,8 +136,17 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
 
     // 3. Chinese single-character orphan wrap on prominent titles (fontSize >= 18px)
+    //    and key short single-line/summary slots (status_text, cover_sub, so_what*, subtitle)
     const fs = parseFloat(cs.fontSize || '14');
-    if (fs >= 18) {
+    const isShortSummaryEl = (
+      elId === 'status_text' ||
+      elId === 'cover_sub' ||
+      elId === 'subtitle' ||
+      elId.startsWith('so_what') ||
+      elId.endsWith('_subtitle') ||
+      elId.endsWith('_sub')
+    );
+    if (fs >= 18 || isShortSummaryEl) {
       const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT, null);
       let node;
       while ((node = walker.nextNode())) {
@@ -159,12 +168,14 @@ SLIDE_DOM_INSPECTOR_JS = """
         }
         if (lines.length >= 2) {
           const lastClean = lines[lines.length - 1].chars.replace(/[。，、！？：；,.!?;:）】」》]/g, '');
-          if (lastClean.length === 1) {
+          const isTitleOrphan = (fs >= 18 && lastClean.length === 1);
+          const isSummaryOrphan = (isShortSummaryEl && lines.length === 2 && lastClean.length === 1 && /[\\u4e00-\\u9fff]/.test(lastClean));
+          if (isTitleOrphan || isSummaryOrphan) {
             issues.push({
               severity: 'Warning',
               type: 'ChineseOrphanWrap',
               elementId: elId,
-              detail: `Title wrapped with single orphan char "${lines.length >= 2 ? lines[lines.length - 1].chars : ''}" on last line ${ctxTag}`
+              detail: `${fs >= 18 ? 'Title' : 'Summary'} wrapped with single orphan char "${lines[lines.length - 1].chars}" on last line ${ctxTag}`
             });
           }
         }

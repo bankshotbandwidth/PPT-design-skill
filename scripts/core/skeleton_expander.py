@@ -55,7 +55,7 @@ def load_themes() -> dict[str, Any]:
 
 
 LEGACY_THEME_ALIASES: dict[str, str] = {
-    "warm_paper_pine": "fresh_mint_amber",
+    "warm_paper_pine": "editorial_ink_green",
     "apple_cleanroom_silver": "cleanroom_optical_silver",
     "smartisan_obsidian_red": "obsidian_pioneer_red",
 }
@@ -528,7 +528,13 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "elementId": "cover_kicker",
             "elementType": "text",
             "bounds": [56, 118, 460, 22],
-            "content": {"style": "$kicker", "fontSize": 11, "text": kicker.upper(), "align": ["left", "middle"]},
+            "content": {
+                "style": "$kicker",
+                "fontSize": 11,
+                "color": "$darkAccent" if dark else "$primary",
+                "text": kicker.upper(),
+                "align": ["left", "middle"],
+            },
         })
 
     els.append({
@@ -551,7 +557,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "bounds": [56, 312, 464, 66],
             "content": {
                 "style": "$coverSub",
-                "color": "$muted",
+                "color": "#CBD5E1" if dark else "$muted",
                 "text": str(spec["subtitle"]),
                 "align": ["left", "top"],
             },
@@ -559,21 +565,22 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
 
     # Core status line (Kimi management-report signature)
     if spec.get("status_line"):
+        status_w = 486 if cutout else 548
         els.append({
             "elementId": "status_bar",
             "elementType": "shape",
             "bounds": [56, 396, 4, 34],
             "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$accent"},
+            "fill": {"type": "solid", "color": "$darkAccent" if dark else "$accent"},
         })
         els.append({
             "elementId": "status_text",
             "elementType": "text",
-            "bounds": [70, 396, 450, 36],
+            "bounds": [70, 396, status_w, 36],
             "content": {
                 "style": "$heading",
-                "fontSize": 13,
-                "color": "$primary",
+                "fontSize": 12.5,
+                "color": "$darkText" if dark else "$primary",
                 "text": str(spec["status_line"]),
                 "align": ["left", "middle"],
             },
@@ -588,7 +595,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "bounds": [56, 458, 450, 1],
             "viewBox": [450, 1],
             "points": "0,0 450,0",
-            "border": {"style": "solid", "width": 0.75, "color": "$line"},
+            "border": {"style": "solid", "width": 0.75, "color": "$darkAccent" if dark else "$line"},
         })
         els.append({
             "elementId": "cover_meta",
@@ -597,6 +604,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "content": {
                 "style": "$muted",
                 "fontSize": 11,
+                "color": "#CBD5E1" if dark else "$muted",
                 "text": "   |   ".join(meta_parts),
                 "align": ["left", "middle"],
             },
@@ -703,7 +711,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
         els.append({
             "elementId": "status_text",
             "elementType": "text",
-            "bounds": [68, 392, 456, 34],
+            "bounds": [68, 392, 492, 34],
             "content": {
                 "style": "$heading",
                 "fontSize": 12.5,
@@ -1718,20 +1726,7 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
             "fill": {"type": "solid", "color": acc_col},
         },
     ]
-    if spec.get("quote_highlight"):
-        hl = _make_highlighter_bar(
-            "manifesto_highlighter",
-            q_text,
-            spec["quote_highlight"],
-            text_x=72.0,
-            text_y=168.0,
-            font_size=float(q_fs),
-            max_w=816.0,
-            color=str(spec.get("highlight_color") or ("#FDE04755" if dark else "#FDE04788")),
-            bar_h=11.0,
-        )
-        if hl:
-            els.append(hl)
+    # Legacy quote_highlight / highlight_color silently ignored to avoid misaligned yellow highlighter bars
     els.append({
         "elementId": "manifesto_text",
         "elementType": "text",
@@ -3020,11 +3015,7 @@ def compile_blueprint_to_pptd(
         else:
             raise ValueError(f"Slide {idx} must specify a valid 'macro' or raw 'elements'")
 
-        if spec_copy.get("watermark"):
-            wm_txt = str(spec_copy.get("number") or spec_copy.get("kicker") or "01") if spec_copy["watermark"] is True else str(spec_copy["watermark"])
-            bg_c = str((page_obj.get("background") or {}).get("color", "")).lower()
-            wm_dark = is_dark_theme or bg_c == "$darkbg"
-            page_obj.setdefault("elements", []).insert(0, _make_bleed_watermark(wm_txt, dark=wm_dark))
+        # Legacy watermark field silently ignored by default for clean, distraction-free enterprise layouts
 
         if spec_copy.get("transition"):
             page_obj["transition"] = spec_copy["transition"]

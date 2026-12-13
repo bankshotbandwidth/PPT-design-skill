@@ -30,7 +30,8 @@
 | `ISS-015` | 2026-12-13 | 2026-12-13 11:37 | 腾势 SVG 视口裁紧与品牌 Logo 槽高放大 | 裁除 `denza/light_bg.svg` 与 `dark_bg.svg` 四周 55% 透明空气留白（`viewBox` 收紧至 `649 393 750 750`），并将右上角 `brand_logo` 槽高由 `22px` 提升至 `26px`，Logo 视觉面积放大约 2.5 倍 | 已修复（已推送） | `5c14a10` |
 | `ISS-016` | 2026-12-13 | 2026-12-13 11:44 | 品牌 Logo 极简克制收敛（仅封面+封底） | 取消正文页与章节页每页贴“台标”式 Logo；开启品牌 VI Logo 时仅在封面（左上角）与封底（右下角）展示，兼顾品牌仪式感与内页视觉纯净度 | 已修复（已推送） | `3046409` |
 | `ISS-017` | 2026-12-13 | 2026-12-13 11:50 | 品牌 Logo 极致精简（仅第 1 页封面右上角） | 按用户审美反馈进一步精简：开启品牌 VI Logo 时仅在第 1 页封面右上角（`[808, 32, 104, 30]`）展示，封底及所有内页/章节页全部移除 | 已修复（已推送） | `1c52f4c` |
-| `ISS-018` | 2026-12-13 | 2026-12-13 12:00 | 封面右上角 Logo 按 SVG 真实比例右对齐贴边 | 新增 `get_logo_right_bounds(...)` 根据 SVG `viewBox` 真实宽高比计算宽度并右对齐至 `x=912`（标准 `48px` 右边距），彻底解决方标在宽槽居中导致的偏左问题 | 已修复（本次推送） | 本次提交 |
+| `ISS-018` | 2026-12-13 | 2026-12-13 12:00 | 封面右上角 Logo 按 SVG 真实比例右对齐贴边 | 新增 `get_logo_right_bounds(...)` 根据 SVG `viewBox` 真实宽高比计算宽度并右对齐至 `x=912`（标准 `48px` 右边距），彻底解决方标在宽槽居中导致的偏左问题 | 已修复（已推送） | `a83ee90` |
+| `ISS-019` | 2026-12-13 | 2026-12-13 13:08 | 视觉走查 5 项物理底座与文档修复（去荧光横杠/去底纹水印/封面状态条防寡字/深色封面对比度/别名修复） | 禁用 `quote_highlight` 黄色荧光横杠与默认大字出血底纹水印（旧字段静默兼容）；放宽 `cover_editorial`/`cover_split_image` 的 `status_text` 宽度并扩展 `checker.py` 短摘要寡字检测；修复浅色主题 `cover_editorial` 开启 `dark: true` 对比度失效；修正 `warm_paper_pine` 别名指向 `editorial_ink_green` 并同步 `E5/prompt.md` 第 2 轮标准脚本 | 已修复（本次推送） | 本次提交 |
 
 ---
 
@@ -501,7 +502,7 @@
 - **发现时间**：2026-12-13
 - **修复时间**：2026-12-13 12:00
 - **问题分类**：品牌 VI 几何对齐 / 通用比例适配
-- **关联 Commit**：本次提交
+- **关联 Commit**：`a83ee90`
 
 #### 1. 根因与修复
 - 固定宽槽 `[808, 32, 104, 30]` 在 `contain` 居中模式下，会将 1:1 方形车标（如腾势）置于 `x=845..875`，右侧留白达 `85px`、视觉明显偏左；
@@ -509,3 +510,34 @@
 
 #### 2. 验证结果
 - 重编导出 `E6_v8.pptx` 并肉眼复核封面 P1：腾势车标右缘严丝合缝贴齐 `x=912` 右边距，`check` 0 Error / 0 Warning，`eval_ooxml_audit.py` `PASS`，全量单测 100% 通过。
+
+---
+
+### `ISS-019`：实测视觉验收 5 项物理底座与文档缺陷修复
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 13:08
+- **问题分类**：视觉纯净度 / 排版防寡字 / 对比度 / 主题别名 / Eval 对齐
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+1. **荧光笔横杠穿字错位**：`quote_manifesto` 启用 `quote_highlight` 时调用 `_make_highlighter_bar` 叠加偏黄横杠，中英混排换行易穿字错位；
+2. **角落大字出血底纹水印干扰画面**：`compile_blueprint_to_pptd` 默认注入 `watermark_bleed`（如 `2026` / `Q3` / `D5-D6`），在企业汇报场景下形成多余视觉噪音；
+3. **封面 `status_text` 末行掉单字寡字且质检未拦截**：`_expand_cover_editorial` 中 `status_text` 宽度仅 `450px`（`fontSize=13`），中长指标串易掉 1 个汉字至次行；`checker.py` 原仅对 `fs >= 18` 大标题检测 `ChineseOrphanWrap`；
+4. **浅色主题 `cover_editorial` 开 `dark: true` 对比度失效**：`cover_kicker / cover_sub / status_text / cover_meta / status_bar / cover_rule` 未随 `dark=True` 切换高对比浅色，触发 `LowContrast`；
+5. **主题别名回退偏差与用例文档不同步**：`LEGACY_THEME_ALIASES` 中 `warm_paper_pine` 误映射到 `fresh_mint_amber`（应为 `editorial_ink_green`）；`E5_vague_one_liner/prompt.md` 缺少第 2 轮标准补充脚本。
+
+#### 2. 修复方案
+- **`scripts/core/skeleton_expander.py`**：
+  - 移除 `_expand_quote_manifesto` 中的 `_make_highlighter_bar` 调用与 `compile_blueprint_to_pptd` 中的 `_make_bleed_watermark` 自动注入（旧蓝图传 `quote_highlight` / `watermark` 静默忽略不报错）；
+  - `_expand_cover_editorial` 放宽 `status_text` 宽度（有 `cutout` 时 `486px`，右侧色块时 `548px`，`fontSize=12.5`，与右侧 `cutout` 保持 `12px+` 安全间距）；`_expand_cover_split_image` 的 `status_text` 同步放宽至 `492px`；
+  - `_expand_cover_editorial` 在 `dark=True` 时将 `cover_kicker / status_bar / cover_rule` 切至 `$darkAccent`，`status_text` 切至 `$darkText`，`cover_sub / cover_meta` 切至 `#CBD5E1`；
+  - `LEGACY_THEME_ALIASES["warm_paper_pine"]` 修正为 `"editorial_ink_green"`。
+- **`scripts/core/checker.py`**：扩展 `ChineseOrphanWrap`，除 `fs >= 18` 大标题外，对 `status_text / cover_sub / subtitle / so_what* / *_sub / *_subtitle` 在 `lines.length === 2` 且末行仅 1 个汉字时亦报 `Warning:ChineseOrphanWrap`。
+- **`references/pptd-spec.md`**：移除 `watermark`、`quote_highlight`、`highlight_color` 字段引导。
+- **`tests/eval/cases/E5_vague_one_liner/prompt.md`**：同步补齐 `docs/EVAL_GUIDE.md` 第 2 轮标准补充脚本。
+
+#### 3. 验证结果
+- `python byd-ppt-maker/tests/test_unit_and_edge_cases.py`：100% PASS；
+- `python byd-ppt-maker/tests/test_core_pipeline.py`：ALL 6 CORE PIPELINE TESTS PASSED 100%；
+- 重新打包 `dist/byd-ppt-maker-v2.zip` 与 `dist/byd-ppt-maker.zip` 并同步覆盖至本机 `C:\Users\Administrator\.agents\skills\byd-ppt-maker-v2\`，冒烟测试通过。
