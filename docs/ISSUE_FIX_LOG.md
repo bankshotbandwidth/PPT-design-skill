@@ -23,7 +23,8 @@
 | `ISS-008` | 2026-12-12 | 2026-12-12 20:00 | 3D/矢量素材全面唤醒 + 排版均衡与节奏防重（P1-A + P1-B） | 48 款 3D 透明主体与 67 款矢量图标利用率低；部分页面缺少微色差场域托底、底部一句话结论收束、截图样机框及连续页同构告警 | 已修复（已推送） | `cad3749` |
 | `ISS-009` | 2026-12-12 | 2026-12-12 22:06 | 工具名对齐 | 将 Skill 中多模态模型工具名称统一由 `multimodal_understanding` 更名为 `read_image` 并重新打包 | 已修复（已推送） | `8058440` |
 | `ISS-010` | 2026-12-12 | 2026-12-12 23:08 | 全场景 Eval 评测体系扩展 | 补齐 E7~E10 四套高频办公脱敏测试集（参考 PPT 仿写防串稿、丑陋旧稿重构 0 丢字、Excel 转原生图表、18~22 页长文档+极限比例+中文空格路径压测）及 `eval_ooxml_audit.py` 场景专项自动验收脚本 | 已完成（已推送） | `f803ee3` |
-| `ISS-011` | 2026-12-13 | 2026-12-13 10:15 | 10 场景实测缺陷清零（阴影/规范/避让） | 修复双轴图表高亮气泡/引导线与瀑布图柱条漏清 WPS 隐式阴影、`pptd-spec.md` 顶层键 `pages[]` 误写与编译兜底、`asymmetric_3_7` 编号槽过窄及 `patch theme --brand-logo` 撞右上角标签问题 | 已修复（本次推送） | 本次提交 |
+| `ISS-011` | 2026-12-13 | 2026-12-13 10:15 | 10 场景实测缺陷清零（阴影/规范/避让） | 修复双轴图表高亮气泡/引导线与瀑布图柱条漏清 WPS 隐式阴影、`pptd-spec.md` 顶层键 `pages[]` 误写与编译兜底、`asymmetric_3_7` 编号槽过窄及 `patch theme --brand-logo` 撞右上角标签问题 | 已修复（已推送） | `9d36bb3` |
+| `ISS-012` | 2026-12-13 | 2026-12-13 10:53 | 视觉走查 7 项精修（Less Structure 减法 + 物理底座修复） | 裁正 48 张 3D 透明 PNG 偏心残边并移除冗余框/圆圈、收紧 KPI 底部巨型空框、移除黄色荧光高亮条、砍掉撞脸浮动气泡并修双轴图折线连线与密集柱子标签重叠、统一 16:9 全屏封面底图、修复腾势 SVG Logo 压扁变形 | 已修复（本次推送） | 本次提交 |
 
 ---
 
@@ -333,7 +334,7 @@
 - **发现时间**：2026-12-13
 - **修复时间**：2026-12-13 10:15
 - **问题分类**：WPS 隐式阴影清零 / 图纸规范准确性 / 排版避让
-- **关联 Commit**：本次提交
+- **关联 Commit**：`9d36bb3`
 
 #### 1. 问题现象（E1~E10 10 路并行真实盲测复现）
 1. **双轴图表漏清隐式阴影**：`E3 / E4 / E6 / E9` 经 `eval_ooxml_audit.py` 审计均精准报出每张带高亮标注的图表漏出 2 个 `<a:effectRef idx="1|2">` 隐式阴影；
@@ -353,3 +354,41 @@
 - 重新导出 `E4 / E6 / E9` 并运行 `eval_ooxml_audit.py`，全部转为 `PASS`（`shadows(idx>0)=0`），10 套用例机评 10/10 全绿；
 - 回归脚本验证 `pages:` 别名编译、4 字中文标签槽宽与 `patch theme --brand-logo` 胶囊左移（`max_pill_right=804.0`）全部通过；
 - `test_unit_and_edge_cases.py` 与 `test_core_pipeline.py` 全部通过；`package_skillhub.py` 重新生成干净的 `dist/byd-ppt-maker.zip`。
+
+---
+
+### `ISS-012`：真实成品肉眼视觉走查 7 项典型问题彻底修复（3 减 4 修）
+
+- **发现时间**：2026-12-13
+- **修复时间**：2026-12-13 10:53
+- **问题分类**：资产居中 / 排版减法 / 图表底层 OOXML / SVG 品牌 Logo 保真
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象（用户肉眼走查 9 张实拍截图）
+1. **3D 透明素材偏心且套冗余框/圆圈**：3D 抠图 PNG 右/下侧存在不可见极淡残边（alpha 1~20）导致视觉重心偏左至 32%~41%，且封面/章节宏硬加了矩形框与半透明圆圈；
+2. **KPI 看板页底部结论框过大过空**：`tk_h = max(64, 492 - tk_y)` 硬吃剩余 126px 高度，单行文字底下大片留白；
+3. **标题黄色荧光横杠违和**：`title_highlight` 默认荧光黄在冷白/深蓝商务风里突兀如脏色块；
+4. **双轴图浮动气泡撞脸 + 折线连线缺失**：盲算坐标的深蓝标注气泡遮挡折线数字，且 `<c:ser>` 中 `<c:spPr>` 顺序晚于 `<c:val>` 导致 WPS/PowerPoint 忽略折线连线；
+5. **16:9 封面图被硬裁为右侧 42% 竖条**：`cover_editorial` 传入 `image` 时左右强行割裂裁剪；
+6. **密集柱状图底部标签糊成乱码**：10 根细柱 × 5 位数贴在 `inBase` 导致横轴上方首尾碰撞；
+7. **腾势 SVG Logo 压扁变形**：`denza/*.svg` 含 `preserveAspectRatio="none"` 且与 SVG 栅格器内联样式冲突，4:3 Logo 在 96×22 槽位内被压扁 3 倍。
+
+#### 2. 修复方案（遵循 `Less Structure, More Intelligence`）
+1. **`assets/curated_media/cutouts_png/*.png`**：批量裁净全部 48 张 3D 透明 PNG 不可见残边并加对称 8px 留白，视觉重心全部精准归零至 `0.500`。
+2. **`scripts/core/skeleton_expander.py` & `references/pptd-spec.md`**：
+   - 删除 `cover_cutout_stage` 矩形框与 `chapter_cutout_halo` 圆圈，让 3D 主体干净悬浮；
+   - `_expand_cover_editorial` 传入 `image` 时直接复用 `_expand_cover_split_image` 全屏底图封面（并补齐 `status_line` 支持）；
+   - `_expand_kpi_editorial_row` 上半区舒展至 `282px`，底部结论条收紧为 `54~64px` 垂直居中紧凑底带；
+   - 关闭 `title_highlight` 黄色荧光条默认渲染并从文档移除。
+3. **`scripts/core/chart_builder.py` & `scripts/core/renderer_html.py`**：
+   - 移除图表上盲算坐标的浮动标注气泡（保留聚焦高亮退灰）；
+   - 按 OOXML `CT_LineSer` 规范清理 `invertIfNegative` 并将 `<c:spPr>` / `<c:marker>` 插入 `<c:cat>/<c:val>` 之前，恢复 WPS/PowerPoint 锐利折线连线；
+   - 双轴图柱子 `>=7` 根或 `>=5` 根且数值 `>=5` 位时默认关闭柱子标签（`showVal="0"`），彻底杜绝乱码重叠。
+4. **`assets/brands/logos/denza/*.svg` & `scripts/core/exporter_pptx.py`**：
+   - 将 `denza/light_bg.svg` 与 `dark_bg.svg` 的 `preserveAspectRatio="none"` 修正为 `xMidYMid meet`；
+   - `exporter_pptx.py` SVG 栅格入口统一将任何 `preserveAspectRatio="none"` 强制替换为 `xMidYMid meet` 并清理重复 `style=` 属性。
+
+#### 3. 验证结果
+- 重新编译/截图/导出 `E1_v3`、`E6_v3`、`E9_v3`，肉眼核验 9 项截图缺陷全部清零，`eval_ooxml_audit.py` 全部 `PASS`（`shadows(idx>0)=0`）；
+- `E9_v3.pptx` `chart1.xml` 验证 `bar showVal="0"` 且 `line ser` 中 `spPr` 位于 `cat/val` 之前；
+- `test_unit_and_edge_cases.py` 与 `test_core_pipeline.py` 100% 通过。

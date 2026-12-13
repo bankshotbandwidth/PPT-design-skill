@@ -486,7 +486,9 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         tc_key = str(raw_hc[-1]) if isinstance(raw_hc, list) and raw_hc else sorted(hl_cats)[-1]
         hl_callouts.setdefault(tc_key, str(el["highlight_callout"]))
 
-    top_pad = (58 if hl_callouts else 30) if title_txt else (42 if hl_callouts else 14)
+    # Floating callout bubbles over bars are disabled for WYSIWYG parity with PPTX export (prevents label collision)
+    hl_callouts = {}
+    top_pad = 30 if title_txt else 14
     legend_cfg = el.get("legend", True)
     show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
     series_types_all = {str(s.get("type", "bar")) for s in series}

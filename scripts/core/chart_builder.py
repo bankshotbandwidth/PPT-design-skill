@@ -187,17 +187,20 @@ def _upgrade_to_dual_axis_combo_ooxml(
         rgb_c = _rgb(col if isinstance(col, str) else palette[idx % len(palette)], tc)
         hex_v = f"{rgb_c[0]:02X}{rgb_c[1]:02X}{rgb_c[2]:02X}"
 
+        for old_inv in list(ser_el.findall(_cq("invertIfNegative"))):
+            ser_el.remove(old_inv)
         for old_sp in list(ser_el.findall(_cq("spPr"))):
             ser_el.remove(old_sp)
-        spPr = etree.SubElement(ser_el, _cq("spPr"))
+        for old_mk in list(ser_el.findall(_cq("marker"))):
+            ser_el.remove(old_mk)
+
+        spPr = etree.Element(_cq("spPr"))
         ln = etree.SubElement(spPr, _aq("ln"), w="28575")  # 2.25pt
         sf = etree.SubElement(ln, _aq("solidFill"))
         etree.SubElement(sf, _aq("srgbClr"), val=hex_v)
 
         # Clean circle marker
-        for old_mk in list(ser_el.findall(_cq("marker"))):
-            ser_el.remove(old_mk)
-        mk = etree.SubElement(ser_el, _cq("marker"))
+        mk = etree.Element(_cq("marker"))
         etree.SubElement(mk, _cq("symbol"), val="circle")
         etree.SubElement(mk, _cq("size"), val="6")
         msp = etree.SubElement(mk, _cq("spPr"))
@@ -207,7 +210,16 @@ def _upgrade_to_dual_axis_combo_ooxml(
         mlsf = etree.SubElement(mln, _aq("solidFill"))
         etree.SubElement(mlsf, _aq("srgbClr"), val=hex_v)
 
-        # Smooth line = 0 (crisp analytical segments)
+        # OOXML CT_LineSer requires <c:spPr> and <c:marker> BEFORE <c:cat>/<c:val> so WPS/PowerPoint renders the connecting stroke!
+        insert_pos = len(ser_el)
+        for ci, child in enumerate(list(ser_el)):
+            if child.tag in (_cq("dPt"), _cq("dLbls"), _cq("trendline"), _cq("errBars"), _cq("cat"), _cq("val"), _cq("smooth")):
+                insert_pos = ci
+                break
+        ser_el.insert(insert_pos, spPr)
+        ser_el.insert(insert_pos + 1, mk)
+
+        # Smooth line = 0 (crisp analytical segments, placed after <c:val> per CT_LineSer)
         for old_sm in list(ser_el.findall(_cq("smooth"))):
             ser_el.remove(old_sm)
         etree.SubElement(ser_el, _cq("smooth"), val="0")
@@ -238,7 +250,18 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(dlbls, _cq("showSerName"), val="0")
     etree.SubElement(dlbls, _cq("showPercent"), val="0")
 
-    # Bar data labels: move INSIDE bar base (inBase) in crisp 9.5pt bold white so they NEVER collide with line labels!
+    # Bar data labels: hide when dense (>=7 bars or >=5 bars with >=5-digit values) so values NEVER collide on x-axis;
+    # otherwise place cleanly inside bar base (inBase) in crisp 8.5pt bold.
+    bar_sers = list(barChart.findall(_cq("ser")))
+    bar_val_texts: list[str] = []
+    if bar_sers:
+        for v_node in bar_sers[0].findall(f".//{_cq('val')}//{_cq('v')}"):
+            if v_node.text:
+                bar_val_texts.append(v_node.text.strip())
+    n_bars = len(bar_val_texts)
+    max_bar_len = max((len(t) for t in bar_val_texts), default=0)
+    show_bar_vals = "0" if (n_bars >= 7 or (n_bars >= 5 and max_bar_len >= 5)) else "1"
+
     bar_dlbls = barChart.find(_cq("dLbls"))
     if bar_dlbls is not None:
         barChart.remove(bar_dlbls)
@@ -248,12 +271,12 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(b_tx, _aq("lstStyle"))
     b_p = etree.SubElement(b_tx, _aq("p"))
     b_pPr = etree.SubElement(b_p, _aq("pPr"))
-    b_rPr = etree.SubElement(b_pPr, _aq("defRPr"), sz="950", b="1")
+    b_rPr = etree.SubElement(b_pPr, _aq("defRPr"), sz="850", b="1")
     b_sf = etree.SubElement(b_rPr, _aq("solidFill"))
     etree.SubElement(b_sf, _aq("srgbClr"), val="FFFFFF")
     etree.SubElement(bar_dlbls, _cq("dLblPos"), val="inBase")
     etree.SubElement(bar_dlbls, _cq("showLegendKey"), val="0")
-    etree.SubElement(bar_dlbls, _cq("showVal"), val="1")
+    etree.SubElement(bar_dlbls, _cq("showVal"), val=show_bar_vals)
     etree.SubElement(bar_dlbls, _cq("showCatName"), val="0")
     etree.SubElement(bar_dlbls, _cq("showSerName"), val="0")
     etree.SubElement(bar_dlbls, _cq("showPercent"), val="0")
@@ -536,18 +559,6 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             plot.has_data_labels = True
             plot.data_labels.font.size = Pt(9)
             plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
-
-            # Optional native editable callout badges for highlighted bar categories
-            if first_type == "bar" and hl_callouts:
-                vi0 = cidx.get(enc0.get("y"), 1)
-                vals0 = [float(r[vi0]) if r[vi0] is not None else 0.0 for r in rows]
-                vmax0 = max(vals0) if vals0 else 1.0
-                badge_col = hl_col_ref or (series[0].get("fill") if isinstance(series[0].get("fill"), str) else None) or palette[0]
-                for pi, clbl in enumerate(cat_labels):
-                    if clbl in hl_callouts:
-                        _add_chart_callout_badge(
-                            slide, bx, by, bw, bh, pi, len(cat_labels), vals0[pi], vmax0, hl_callouts[clbl], badge_col, tc
-                        )
 
         # Soften axes & gridlines
         if hasattr(chart, "value_axis"):

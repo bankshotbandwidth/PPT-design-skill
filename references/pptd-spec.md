@@ -15,8 +15,8 @@
 5. `icon`：`iconName: "fas:microchip"`（内置 60+ 离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
-   - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`、`highlight_callout: "拐点 +38%"`；
-   - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表，柱状数值自动置底内白字防重叠。
+   - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`；
+   - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表。
 
 ## 三、 20 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
 ### 顶层全局开关（`blueprint.yaml`）
@@ -28,12 +28,11 @@
 
 ### 单页通用增强字段（适用于大多数内容页宏）
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
-- `title_highlight: "核心短语"`（可选 `highlight_color: "#FDE04788"`）：标题关键词下方荧光笔高亮色带；
 - `watermark: "01"` / `"2026"`：角落 6.5% 极浅出血巨型水印纹理；
 - `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，自动动态缩放正文区零重叠）。
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
-> 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge / title_highlight / watermark`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
+> 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge / watermark`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
 - `cover_editorial`：左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
 - `cover_split_image`：整版出血 `16:9` 左留白封面图 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
 - `toc_editorial`：左大字目录锚点 + 右细线编号目录；字段：`toc_heading, toc_desc, items: [{title, desc}]`（或字符串列表）

@@ -377,22 +377,8 @@ def _header_and_footer(
             els.extend(p_els)
             cursor_right = px - 8.0
 
-    # Action title (conclusion-first) + optional highlighter bar behind keyword
+    # Action title (conclusion-first)
     if title:
-        if spec.get("title_highlight"):
-            hl_bar = _make_highlighter_bar(
-                "title_highlighter",
-                title,
-                spec["title_highlight"],
-                text_x=48.0,
-                text_y=47.0,
-                font_size=24.0,
-                max_w=864.0,
-                color=str(spec.get("highlight_color") or "#FDE04788"),
-                bar_h=8.5,
-            )
-            if hl_bar:
-                els.append(hl_bar)
         els.append({
             "elementId": "action_title",
             "elementType": "text",
@@ -482,36 +468,14 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
     dark = bool(spec.get("dark", False))
 
     if img:
-        # Full-bleed split image on right 42%
-        els.append({
-            "elementId": "cover_photo",
-            "elementType": "image",
-            "bounds": [556, 0, 404, 540],
-            "src": img,
-            "fit": {"mode": "cover"},
-        })
-        els.append({
-            "elementId": "cover_accent_strip",
-            "elementType": "shape",
-            "bounds": [552, 0, 4, 540],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$primary"},
-        })
+        # Delegate 16:9 cover photography directly to full-bleed cover layout (no awkward 42% right-slice crop)
+        return _expand_cover_split_image(spec, deck_meta)
     elif cutout:
-        # Cleanroom tonal showcase stage + 3D transparent hero cutout on right
-        els.append({
-            "elementId": "cover_cutout_stage",
-            "elementType": "shape",
-            "bounds": [568, 72, 344, 396],
-            "shapeName": "roundRect",
-            "adjustments": [6000],
-            "fill": {"type": "solid", "color": "$primary" if dark else "$surface", "alpha": 0.14 if dark else 1.0},
-            "border": {"style": "solid", "width": 0.75, "color": "$line"},
-        })
+        # Clean floating 3D transparent hero cutout on right (no redundant background box)
         els.append({
             "elementId": "cover_cutout",
             "elementType": "image",
-            "bounds": [592, 98, 296, 344],
+            "bounds": [568, 76, 344, 388],
             "src": cutout,
             "fit": {"mode": "contain"},
         })
@@ -671,7 +635,8 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "fit": {"mode": "contain"},
         })
 
-    if spec.get("kicker"):
+    kicker_txt = str(spec.get("kicker") or spec.get("tag") or "").strip()
+    if kicker_txt:
         els.append({
             "elementId": "cover_kicker",
             "elementType": "text",
@@ -680,7 +645,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
                 "style": "$kicker",
                 "fontSize": 11,
                 "color": "$accent" if dark else "$primary",
-                "text": str(spec["kicker"]).upper(),
+                "text": kicker_txt.upper(),
                 "align": ["left", "middle"],
             },
         })
@@ -708,6 +673,27 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
                 "color": "#CBD5E1" if dark else "$muted",
                 "text": str(spec["subtitle"]),
                 "align": ["left", "top"],
+            },
+        })
+
+    if spec.get("status_line"):
+        els.append({
+            "elementId": "status_bar",
+            "elementType": "shape",
+            "bounds": [56, 392, 4, 34],
+            "shapeName": "rect",
+            "fill": {"type": "solid", "color": "$accent" if dark else "$primary"},
+        })
+        els.append({
+            "elementId": "status_text",
+            "elementType": "text",
+            "bounds": [68, 392, 456, 34],
+            "content": {
+                "style": "$heading",
+                "fontSize": 12.5,
+                "color": "$darkText" if dark else "$primary",
+                "text": str(spec["status_line"]),
+                "align": ["left", "middle"],
             },
         })
 
@@ -804,13 +790,6 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
             },
         })
     if cutout:
-        els.append({
-            "elementId": "chapter_cutout_halo",
-            "elementType": "shape",
-            "bounds": [614, 134, 276, 276],
-            "shapeName": "ellipse",
-            "fill": {"type": "solid", "color": "$darkAccent", "alpha": 0.12},
-        })
         els.append({
             "elementId": "chapter_cutout",
             "elementType": "image",
@@ -1029,7 +1008,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     gap = 14.0
     col_w = (864.0 - gap * (n - 1)) / n
     takeaway_txt = str(spec.get("takeaway") or spec.get("so_what") or spec.get("synthesis") or "").strip()
-    card_h = 236.0 if takeaway_txt else 326.0
+    card_h = 282.0 if takeaway_txt else 330.0
 
     for i, m in enumerate(metrics):
         x = 48.0 + i * (col_w + gap)
@@ -1115,10 +1094,10 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
                 "content": {"style": "$body", "fontSize": 12, "color": "$muted", "text": str(m["note"]), "align": ["left", "top"]},
             })
 
-    # Bottom synthesis takeaway band (tonal surface + left accent bar)
+    # Compact bottom synthesis takeaway band (consistent with _make_synthesis_strip, no oversized empty box)
     if takeaway_txt:
-        tk_y = int(top_y + card_h + 16)
-        tk_h = max(64, 492 - tk_y)
+        tk_y = int(top_y + card_h + 18)
+        tk_h = min(64, max(54, 492 - tk_y))
         els.append({
             "elementId": "takeaway_bg",
             "elementType": "shape",
@@ -1137,14 +1116,14 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": "takeaway_tag",
             "elementType": "text",
-            "bounds": [66, tk_y + 16, 108, 24],
-            "content": {"style": "$kicker", "fontSize": 11, "text": str(spec.get("takeaway_label") or spec.get("so_what_label") or "核心结论"), "align": ["left", "top"]},
+            "bounds": [66, tk_y + 10, 108, tk_h - 20],
+            "content": {"style": "$kicker", "fontSize": 11, "text": str(spec.get("takeaway_label") or spec.get("so_what_label") or "核心结论"), "align": ["left", "middle"]},
         })
         els.append({
             "elementId": "takeaway_body",
             "elementType": "text",
-            "bounds": [178, tk_y + 14, 718, max(36, tk_h - 24)],
-            "content": {"style": "$body", "fontSize": 13.5, "text": takeaway_txt, "align": ["left", "top"]},
+            "bounds": [178, tk_y + 8, 718, tk_h - 16],
+            "content": {"style": "$body", "fontSize": 13, "text": takeaway_txt, "align": ["left", "middle"]},
         })
 
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}

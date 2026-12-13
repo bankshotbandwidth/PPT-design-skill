@@ -446,6 +446,8 @@ class _SvgRasterizerPool:
 
     def rasterize_file(self, svg_path: Path, w: int, h: int) -> io.BytesIO:
         raw = svg_path.read_text(encoding="utf-8", errors="ignore")
+        raw = re.sub(r'preserveAspectRatio\s*=\s*["\']none["\']', 'preserveAspectRatio="xMidYMid meet"', raw, flags=re.I)
+        raw = re.sub(r'(<svg\b[^>]*?)\s+style\s*=\s*["\'][^"\']*["\']', r'\1', raw, count=1, flags=re.I)
         raw = re.sub(r"<svg\b", f'<svg style="max-width:{w}px;max-height:{h}px;width:100%;height:100%;object-fit:contain;"', raw, count=1)
         return self.rasterize_str(raw, w, h)
 
@@ -472,6 +474,8 @@ def _rasterize_svg_str(svg_str: str, w: int, h: int) -> io.BytesIO:
 
 def _rasterize_svg_file(svg_path: Path, w: int, h: int) -> io.BytesIO:
     raw = svg_path.read_text(encoding="utf-8", errors="ignore")
+    raw = re.sub(r'preserveAspectRatio\s*=\s*["\']none["\']', 'preserveAspectRatio="xMidYMid meet"', raw, flags=re.I)
+    raw = re.sub(r'(<svg\b[^>]*?)\s+style\s*=\s*["\'][^"\']*["\']', r'\1', raw, count=1, flags=re.I)
     raw = re.sub(r"<svg\b", f'<svg style="max-width:{w}px;max-height:{h}px;width:100%;height:100%;object-fit:contain;"', raw, count=1)
     return _rasterize_svg_str(raw, w, h)
 
