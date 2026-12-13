@@ -35,7 +35,8 @@
 | `ISS-020` | 2026-12-13 | 2026-12-13 15:23 | SkillHub 安全扫描 / 打包门禁 | 修复 `scripts/core/checker.py` 中 `Image.open(img_path)` 命中 SkillHub `open(*_path)` 静态扫描规则的问题，并升级 `package_skillhub.py` 打包前正则拦截至 `open([^)]*_path\b)` | 已修复（已推送） | `db6f6de` |
 | `ISS-021` | 2026-12-13 | 2026-12-13 17:49 | V3 Phase 1 物理底座消缺与光学微质感（路线 A） | 修复多段正交折线与平滑曲线导出退化斜线 Bug；66 款离线图标升级为免浏览器纯原生 OOXML 矢量形状；白卡 `0.6pt` 抗投影微描边 + 深色页 `135°` 原生微光渐变（`<p:cSld><p:bg>` 合规排序） + 3D 素材画风分层防串味（纯净悬浮无圆盘）；KPI 数字单位自动双字阶 + 大标题语义均衡断行 + `checker.py` 双向穿字/表格撑爆检测 | 已完成（`feat/v3-visual-and-canvas` 分支） | `5a1a4d5` + `4661728` + `da4ea24` |
 | `ISS-022` | 2026-12-13 | 2026-12-13 18:28 | V3 Phase 2 自由画布弹性布局、预览所见即所得与数据叙事 2.0（路线 B + Flash 加固） | 新增编译期 `layout_solver.py`（`chrome: true` + `row/col/grid/box` + `connectors` 语义磁吸连线、标签避让与 Flash 别名/报错指路）；`renderer_html.py` 补齐 40+ 形状与雷达/散点/水平条/堆叠图预览；`chart_builder.py` 新增原生 `target_line`（标题同排零遮挡胶囊）+ `growth_bridge` 并修复 WPS 雷达图改用纯线框 `RADAR_MARKERS` 防实色盖图与字叠；`table_three_line` 数值列自动右对齐 | 已完成（`feat/v3-visual-and-canvas` 并行灰度） | `27dcc39` + `739d160` |
-| `ISS-023` | 2026-12-13 | 2026-12-13 22:35 | V3 全量 A/B 实测消缺（渐变切色 P0 / WPS 雷达图去 3D 脏标记 / 封面章节全幅底图回归） | 修复 `patch theme` 切主题时深色 135° 渐变背景与 `cover_scrim` 残留旧主题色及深色渐变封面 Logo 选错底色问题；优化封面/章节全幅氛围底图与正文 3D 点睛分工（并修 `cover_split_image` 深色模式 `$darkAccent` 对比度）；剥离 WPS 雷达/折线图 Office 2007 立体默认样式（`style 18/118`）、显式注入扁平圆点 marker 并隐藏雷达图径向刻度防叠字；单测增加 WPS 文件锁自动避让 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-023` | 2026-12-13 | 2026-12-13 22:35 | V3 全量 A/B 实测消缺（渐变切色 P0 / WPS 雷达图去 3D 脏标记 / 封面章节全幅底图回归） | 修复 `patch theme` 切主题时深色 135° 渐变背景与 `cover_scrim` 残留旧主题色及深色渐变封面 Logo 选错底色问题；优化封面/章节全幅氛围底图与正文 3D 点睛分工（并修 `cover_split_image` 深色模式 `$darkAccent` 对比度）；剥离 WPS 雷达/折线图 Office 2007 立体默认样式（`style 18/118`）、显式注入扁平圆点 marker 并隐藏雷达图径向刻度防叠字；单测增加 WPS 文件锁自动避让 | 已修复（`feat/v3-visual-and-canvas` 分支） | `220cfbe` |
+| `ISS-024` | 2026-12-14 | 2026-12-14 00:45 | 原生矢量图标多段相对路径 `m` 坐标漂移修复 + 发布包瘦身至 <50MB | 修复 `icons.py` 拼接多段 `<path d="m..."/>` 时未将独立子路径开头小写 `m` 归一化为绝对 `M ... l`，导致 `circle-check` 对勾飞出圆外、`list-check` 出现斜线劈穿的问题；新增全部 66 款图标 OOXML 边界回归断言；`package_skillhub.py` 排除研发期拼图预览使 `byd-ppt-maker-v3.zip` 降至 50MB 以下 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -667,3 +668,25 @@
 - 真实 E6 复测：切换腾势深海蓝主题后 P09 封底 100% 同步变深海蓝，`eval_ooxml_audit.py --case E6` PASS；
 - 独立子代理重跑新版 E1：自发选用 `cover_split_image` 全幅底图与 `chapter_divider` 全幅柔焦底图，0 Error / 0 Warning，`eval_ooxml_audit.py --case E1` PASS；
 - 重新打包 `dist/byd-ppt-maker-v3.zip` 安全特征扫描 0 命中，已提交并推送至 `feat/v3-visual-and-canvas`（暂不合并 `main`）。
+
+---
+
+### `ISS-024`：原生矢量图标多段 `<path d="m..."/>` 相对起点漂移修复与发布包瘦身
+
+- **发现时间**：2026-12-14
+- **修复时间**：2026-12-14 00:45
+- **问题分类**：原生 OOXML 矢量图标渲染 / 打包体积优化（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+- WPS 实拍走查发现 `circle-check` 的对勾飞到了圆圈外右下角、`list-check` 出现一条斜线劈穿三条横线。
+- **根因**：`scripts/shared/icons.py` 的 `get_icon_vector_path()` 直接用 `" ".join(d_parts)` 拼接同一图标内的多个 `<circle>` / `<path>`，而独立 `<path d="m9 12 2 2 4-4"/>` 开头的小写 `m` 按 SVG 规范是以 `(0, 0)` 为起点的绝对坐标（后续隐式坐标对为相对 `l`）；拼接到上一条路径后光标 `(cx, cy)` 未归零，导致后续 `<path>` 全部发生叠加偏移。
+
+#### 2. 修复方案
+1. **`scripts/shared/icons.py`**：新增 `_normalize_leading_rel_m()`，在拼接前将每段独立 `<path>` 开头的小写 `m <x> <y> ...` 规范化为 `M <x> <y> l ...`，根治全部 66 款图标中含相对 `m` 子路径的坐标漂移。
+2. **`tests/test_unit_and_edge_cases.py`**：新增全量 66 款矢量图标 OOXML `<a:pt>` 坐标零越界（`[0, 24]` viewBox）回归断言。
+3. **`package_skillhub.py` + `SKILL.md` / `references/editorial-design-rules.md`**：打包排除运行期无用的研发拼图 `*_sheet.jpg` / `*_pack_*.jpg`，将 `dist/byd-ppt-maker-v3.zip` 体积压至 `50 MB` 以内；统一图标口径为 66 款。
+
+#### 3. 验证结果
+- 全部 66 款图标 OOXML 边界检验 `0` 越界，`test_route_a_phase1_vector_optical_typography_and_checker` PASS；
+- `package_skillhub.py --name byd-ppt-maker-v3` 重新打包并推送至 `feat/v3-visual-and-canvas`。

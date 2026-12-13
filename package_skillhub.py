@@ -45,6 +45,8 @@ EXCLUDED_FILE_PATTERNS = [
     "*.pyo",
     "*.pptx",
     "*.zip",
+    "*_sheet.jpg",
+    "*_pack_*.jpg",
 ]
 
 EXCLUDED_SCRIPT_PATTERNS = [

@@ -156,6 +156,23 @@ def _ellipse_path_d(cx: float, cy: float, rx: float, ry: float) -> str:
     )
 
 
+def _normalize_leading_rel_m(raw_d: str) -> str:
+    """In an independent <path d="m x y ...">, leading 'm' is absolute from (0,0) while implicit following pairs are relative 'l'.
+    Convert it before concatenating multiple <path> elements so (cx, cy) from previous paths never offsets this path."""
+    s = (raw_d or "").strip()
+    if not s.startswith("m"):
+        return s
+    num_pat = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+    m_head = re.match(rf"^m\s*({num_pat})[\s,]*({num_pat})(.*)$", s, re.S)
+    if not m_head:
+        return s
+    x0, y0, rest = m_head.group(1), m_head.group(2), m_head.group(3)
+    rest_s = rest.lstrip(" ,\t\r\n")
+    if rest_s and re.match(rf"^{num_pat}", rest_s):
+        return f"M {x0} {y0} l {rest_s}"
+    return f"M {x0} {y0} {rest_s}".strip()
+
+
 def get_icon_vector_path(icon_name: str) -> str:
     """Compile any 24x24 icon SVG fragment into a single unified SVG path string for 100% native OOXML <a:custGeom>."""
     key = resolve_icon_key(icon_name)
@@ -172,7 +189,7 @@ def get_icon_vector_path(icon_name: str) -> str:
                 lambda dm: _ellipse_path_d(float(dm.group(1)), float(dm.group(2)), 0.32, 0.32),
                 attrs["d"],
             )
-            d_parts.append(raw_d)
+            d_parts.append(_normalize_leading_rel_m(raw_d))
         elif tag == "circle":
             cx = float(attrs.get("cx", 0))
             cy = float(attrs.get("cy", 0))

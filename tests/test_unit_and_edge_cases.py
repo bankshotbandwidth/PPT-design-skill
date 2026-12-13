@@ -1318,6 +1318,20 @@ slides:
         for sx_name, s_xml in (("slide2", s2_xml), ("slide3", s3_xml), ("slide4", s4_xml)):
             assert 'effectRef idx="2"' not in s_xml and 'effectRef idx="1"' not in s_xml, f"Implicit shadow leaked in {sx_name}!"
 
+    # 2b. Verify ALL 66 built-in vector icons compile cleanly within 24x24 OOXML bounds (catches relative 'm' path offset bugs like circle-check / list-check)
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from lxml import etree as _let
+    from shared.icons import ICON_PATHS as _ICONS, get_icon_vector_path as _get_ic_path
+    from core.shape_ooxml import set_custom_svg_geometry as _set_svg_geom
+    for ic_k in sorted(_ICONS):
+        _sp = _let.Element("spPr")
+        _set_svg_geom(_sp, [24, 24], _get_ic_path(ic_k))
+        _xs = [int(p.get("x")) for p in _sp.iter() if p.tag.endswith("}pt")]
+        _ys = [int(p.get("y")) for p in _sp.iter() if p.tag.endswith("}pt")]
+        assert _xs and min(_xs) >= -200 and max(_xs) <= 2600 and min(_ys) >= -200 and max(_ys) <= 2600, (
+            f"Vector icon '{ic_k}' escaped 24x24 OOXML bounds: x=[{min(_xs)},{max(_xs)}], y=[{min(_ys)},{max(_ys)}]"
+        )
+
     # 3. Negative perceptual tests: ShapePiercingText (bar BEFORE text), TableOverflow, and 2-char display widow
     dn = WORK / "route_a_neg_deck"
     if dn.exists():
