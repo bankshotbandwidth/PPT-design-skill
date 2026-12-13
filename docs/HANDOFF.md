@@ -1,20 +1,20 @@
 # BYD Enterprise PPT Maker Skill（`byd-ppt-maker`）项目交接文档（HANDOFF）
 
-> **更新日期**：2026-12-10  
+> **更新日期**：2026-12-13  
 > **当前工作区路径**：`D:\04_个人\PPT制作skill\byd-ppt-maker`（独立 Git 仓库；根目录另有 `AGENTS.md` 及只读参考仓库 `ppt-master/`、`dsh-workbuddy-ppt/`）  
-> **本机模拟测试安装路径**：`C:\Users\Administrator\.agents\skills\byd-ppt-maker`（已部署 v2 灰度版，仅在本地将工具替换为内置多模态 `read_file` + 即梦生图 MCP `seedream-5-5`，与仓库完全隔离）  
-> **GitHub 仓库（公司内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（工具绑定始终为内部 `read_image` + `text2img-drawer`）
+> **本机唯一正式版安装路径**：`C:\Users\Administrator\.agents\skills\byd-ppt-maker`（已正式同步 V2 主干版，仅在本地将工具适配为 `read_file` + 即梦生图 MCP `seedream-5-5`，与 GitHub 仓库完全隔离；旧灰度目录 `byd-ppt-maker-v2` 已清理）  
+> **GitHub 仓库（公司内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（`main` 分支已正式合入 V2 转正，工具绑定始终为内部 `read_image` + `text2img-drawer`）
 
 ---
 
-## 一、 双版本并行状态与分支总览（可直接内网 A/B 实测）
+## 一、 版本转正状态与分支/标签总览
 
-当前仓库采用 **v1 稳态基线 + v2 轻量灵活架构并行灰度** 策略，互不冲突：
+V2 已通过 **10 场景全量真实评测（10/10 自动化 OOXML 机评 100% PASS + Holdout 保留集 12/12 满分验收）** 及 `ISS-019` 视觉与质检精修，已快进合入 `main` 正式转正：
 
-| 版本 | Git 位置 | 最新 Commit | SkillHub 上传包 | Skill 名称 | 定位 |
+| 版本 | Git 位置 | 最新 Commit | SkillHub 上传包 | Skill 名称 | 定位与状态 |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **v1 稳态基线** | `main` / Tag `v1.0-stable` | `bca40d2` | `dist/byd-ppt-maker.zip`（`62.01 MB`） | `byd-ppt-maker` | 已修复安全扫描、渲染连字、分页拼图、WPS 去隐式阴影、企业字体白名单、`probe-media`/`media` CLI，已冻结 |
-| **v2 并行灰度版** | `feat/v2-less-structure` | `24959e1` | `dist/byd-ppt-maker-v2.zip`（`51.47 MB`） | `byd-ppt-maker-v2` | 在 v1 基础上落地架构级减法（清 11 款死字体、`SKILL.md` 与场景速查瘦身）+ Harness 加法（`check` 带坐标字号、`compile` 媒体回执、`patch el`）+ 6 套脱敏 Eval |
+| **v2 正式版（当前主干）** | `main`（同步自 `feat/v2-less-structure`） | `f4fd9ee`+ | `dist/byd-ppt-maker.zip`（`50.87 MB`） | `byd-ppt-maker` | **已正式转正**：10/10 机评 100% PASS、Holdout 12/12 验收，含 `ISS-004~ISS-019` 全量架构瘦身、物理底座修复与视觉精修 |
+| **v1 历史归档** | Tag `v1.0-archive` / `v1.0-stable` | `bca40d2` | （历史归档留底） | `byd-ppt-maker` | 旧版 `main` 冻结留底标签，便于随时回溯对比 |
 
 ---
 
@@ -52,9 +52,9 @@
    - `assets/brands/`：7 大品牌 Opt-In 官方 VI；
    - `references/`：`editorial-design-rules.md`（含截图与摄影素材区分原则）、`pptd-spec.md`（补齐全部 14 套基础宏 + 6 套高阶宏字段速查）、`scenarios.md`（7 大场景单页合并速查表）。
 3. **研发与评测配套文档（位于 `docs/` & `tests/`，打包 SkillHub 时自动排除）**：
-   - 问题追踪与复盘日志：[docs/ISSUE_FIX_LOG.md](ISSUE_FIX_LOG.md)（已记录 `ISS-001` ~ `ISS-004`）；
-   - Eval 评测集与三层评估手册：[docs/EVAL_GUIDE.md](EVAL_GUIDE.md) + `tests/eval/cases/E1~E6` + 一键机评脚本 `tests/eval/eval_ooxml_audit.py`；
-   - 一键干净打包脚本：`package_skillhub.py`（支持 `--name byd-ppt-maker-v2` 并行灰度打包，自动排除 `examples/`、`tests/`、`workspace/`、`docs/`、`dist/`、`.git/`、`*.pptx` 及研发脚本，并内置安全特征自检）。
+   - 问题追踪与复盘日志：[docs/ISSUE_FIX_LOG.md](ISSUE_FIX_LOG.md)（已记录 `ISS-001` ~ `ISS-019`）；
+   - Eval 评测集与三层评估手册：[docs/EVAL_GUIDE.md](EVAL_GUIDE.md) + `tests/eval/cases/E1~E10`（6 套 Dev + 4 套 Holdout）+ 一键机评脚本 `tests/eval/eval_ooxml_audit.py`；
+   - 一键干净打包脚本：`package_skillhub.py`（自动排除 `examples/`、`tests/`、`workspace/`、`docs/`、`dist/`、`.git/`、`*.pptx` 及研发脚本，并内置安全特征自检）。
 
 ---
 
@@ -85,11 +85,11 @@ python byd-ppt-maker/package_skillhub.py --name byd-ppt-maker-v2
 | `main` (`v1.0-stable`) | `bca40d2` | **`ISS-003`**：OOXML 彻底清零 WPS 默认隐式阴影与虚线、企业标准字体白名单（彻底移除 `Coda` 等冷门字体）、新增 `probe-media` 与 `media` CLI；冻结为 `v1.0-stable` |
 | `feat/v2-less-structure` | `a3ce157` | **`ISS-004`**：删 11 款冷门字体减重 10.5 MB、瘦身 `SKILL.md` 与 7 合 1 `scenarios.md`、`check` 带坐标字号、`compile` 媒体回执、新增 `patch el` 与 `--name` 并行灰度打包 |
 | `feat/v2-less-structure` | `b78cfff` / `24959e1` | 新增 6 套脱敏 Eval 测试集（`E1~E6`）、一键 OOXML 机评脚本 `eval_ooxml_audit.py` 与含逐题复制即跑说明的 `docs/EVAL_GUIDE.md` |
+| `main` (`v2 正式转正`) | `a83ee90` → `f4fd9ee` | **`ISS-005` ~ `ISS-019`**：补齐 E7~E10（10 场景全量 10/10 机评 100% PASS + Holdout 12/12）、双轴折线连线修复、封面右上角品牌 Logo 等比贴边、禁用荧光横杠与默认底纹水印、封面 `status_text` 防寡字与深色封面对比度修复；旧版 `main` 留底 `v1.0-archive`，V2 快进合入 `main` 转正 |
 
 ---
 
-## 六、 下一步交接建议
+## 六、 后续运维与交接建议
 
-1. **立即实测对比**：在本机（已安装 v2 + `read_file` + `seedream-5-5`）及内网桌面智能体（同时上传 `v1.0-stable` 的 `byd-ppt-maker.zip` 与 `feat/v2-less-structure` 的 `byd-ppt-maker-v2.zip`）上，按 `docs/EVAL_GUIDE.md` 跑完 `E1 ~ E6` 做双盲 A/B 对比。
-2. **达标转正**：当 v2 满足 `EVAL_GUIDE.md` 晋级红线（机评 100% PASS、WPS 零翻车、效率不倒退、盲测胜率 ≥ 60%），将 `feat/v2-less-structure` 合并至 `main` 并用 `python byd-ppt-maker/package_skillhub.py` 重新打出正式版 `dist/byd-ppt-maker.zip` 推送上线。
-3. **持续坚守红线**：任何推送 GitHub 前必须①严格脱敏防泄密、②同步更新 `docs/ISSUE_FIX_LOG.md`、③重新打包干净 zip 并确认不将本机模拟工具（`read_file`/`seedream-5-5`）误推覆盖 GitHub 发行版。
+1. **内网 SkillHub 上传上线**：直接使用 `main` 分支最新打包的 `dist/byd-ppt-maker.zip` 上传至内部 SkillHub（内置 `read_image` + `text2img-drawer` 工具绑定）。
+2. **持续坚守红线**：任何推送 GitHub 前必须①严格脱敏防泄密、②同步更新 `docs/ISSUE_FIX_LOG.md`、③重新运行 `python byd-ppt-maker/package_skillhub.py` 打包干净 zip，并严禁将本机模拟工具名（`read_file`/`seedream-5-5`）误推覆盖 GitHub 发行版。
