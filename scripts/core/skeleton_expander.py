@@ -479,7 +479,7 @@ def _header_and_footer(
         els.append({
             "elementId": "brand_logo",
             "elementType": "image",
-            "bounds": [816, 22, 96, 22],
+            "bounds": [816, 20, 96, 26],
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })

@@ -201,7 +201,7 @@ def switch_deck_theme(
                     els.append({
                         "elementId": "brand_logo",
                         "elementType": "image",
-                        "bounds": [816, 22, 96, 22],
+                        "bounds": [816, 20, 96, 26],
                         "src": chosen,
                         "fit": {"mode": "contain"},
                     })
