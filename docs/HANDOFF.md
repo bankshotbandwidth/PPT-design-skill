@@ -1,95 +1,70 @@
 # BYD Enterprise PPT Maker Skill（`byd-ppt-maker`）项目交接文档（HANDOFF）
 
 > **更新日期**：2026-12-13  
-> **当前工作区路径**：`D:\04_个人\PPT制作skill\byd-ppt-maker`（独立 Git 仓库；根目录另有 `AGENTS.md` 及只读参考仓库 `ppt-master/`、`dsh-workbuddy-ppt/`）  
-> **本机唯一正式版安装路径**：`C:\Users\Administrator\.agents\skills\byd-ppt-maker`（已正式同步 V2 主干版，仅在本地将工具适配为 `read_file` + 即梦生图 MCP `seedream-5-5`，与 GitHub 仓库完全隔离；旧灰度目录 `byd-ppt-maker-v2` 已清理）  
-> **GitHub 仓库（公司内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（`main` 分支已正式合入 V2 转正，工具绑定始终为内部 `read_image` + `text2img-drawer`）
+> **工作区路径**：`D:\04_个人\PPT制作skill\byd-ppt-maker`（独立 Git 仓库；上层工作区含 `AGENTS.md` 及只读参考仓库 `ppt-master/`、`dsh-workbuddy-ppt/`）  
+> **GitHub 仓库（内部 SkillHub 部署源）**：`https://github.com/bankshotbandwidth/PPT-design-skill`（工具绑定始终保持内网 `read_image` + `text2img-drawer`）  
+> **本机安装测试目录**：`C:\Users\Administrator\.agents\skills\byd-ppt-maker`（仅在本地适配为 `read_file` + `seedream-5-5`，与 GitHub 仓库严格隔离）
 
 ---
 
-## 一、 版本转正状态与分支/标签总览
+## 一、 当前版本分支与发布包总览
 
-V2 已通过 **10 场景全量真实评测（10/10 自动化 OOXML 机评 100% PASS + Holdout 保留集 12/12 满分验收）** 及 `ISS-019` 视觉与质检精修，已快进合入 `main` 正式转正：
-
-| 版本 | Git 位置 | 最新 Commit | SkillHub 上传包 | Skill 名称 | 定位与状态 |
+| 版本 | Git 位置 | 最新 Commit | SkillHub 上传包 | Skill 名称 | 定位与当前状态 |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **v2 正式版（当前主干）** | `main`（同步自 `feat/v2-less-structure`） | `f4fd9ee`+ | `dist/byd-ppt-maker.zip`（`50.87 MB`） | `byd-ppt-maker` | **已正式转正**：10/10 机评 100% PASS、Holdout 12/12 验收，含 `ISS-004~ISS-019` 全量架构瘦身、物理底座修复与视觉精修 |
-| **v1 历史归档** | Tag `v1.0-archive` / `v1.0-stable` | `bca40d2` | （历史归档留底） | `byd-ppt-maker` | 旧版 `main` 冻结留底标签，便于随时回溯对比 |
+| **V3 视觉与自由画布灰度版（当前研发分支）** | `feat/v3-visual-and-canvas` | `220cfbe`+ | `dist/byd-ppt-maker-v3.zip`（`50.90 MB`） | `byd-ppt-maker-v3` | **已完成全量 E1–E10 双版本 A/B 评测（V3 9 胜 1 平）及 `ISS-021 ~ ISS-023` 全部消缺**，当前保留在灰度分支供内网实测，暂未合并 `main` |
+| **V2 正式版（当前主干）** | `main`（Tag `v2.0-stable`） | `94ea99a` | `dist/byd-ppt-maker.zip`（`50.87 MB`） | `byd-ppt-maker` | 线上稳定基线：10/10 机评 100% PASS，含 `ISS-004 ~ ISS-020` 全量瘦身与物理底座修复 |
+| **V1 历史归档** | Tag `v1.0-archive` / `v1.0-stable` | `bca40d2` | （历史留底） | `byd-ppt-maker` | 旧版 `main` 冻结标签，便于随时回溯对比 |
 
 ---
 
-## 二、 核心架构演进哲学（已固化至根目录 `AGENTS.md`）
+## 二、 核心架构演进哲学（固化于根目录 `AGENTS.md`）
 
-针对内部桌面智能体（参考 DeerFlow 架构，主力模型 **`deepseek v4.1 flash 1017`**）并面向未来 6 个月模型外溢能力，确立 **「Less structure, more intelligence」** 演进原则：
-
-1. **黄金判据**：准备改动前先问——*「6 个月后模型再强一档，这个问题会自己消失，还是依然存在？」*
-   - 模型变强依然存在的（WPS 渲染失真、字体缺字、截图糊掉、接口不透明）→ **修物理底座（Better Harness）**；
-   - 为今天模型短板打的 `if-else` / 宏特化补丁 / 强制微操清单 → **坚决克制**。
-2. **做减法**：冻结 `skeleton_expander.py`（2,751 行）膨胀，明确宏只是快捷起点，复杂/多图/超宽截图页鼓励直接用 `.page` 7 大原子元素；保留 **16 套主题速览墙**用户选择权；砍掉 11 款冷门装饰字体（如 `Coda`、`得意黑`、`阿里妈妈数黑体` 等）与默认阴影/花哨特效；禁读 32KB `manifest.json`。
-3. **做加法**：
-   - **WPS 与预览 100% 所见即所得**：OOXML 显式清零 `<a:effectRef idx="0">` 与空 `<a:effectLst/>`、实线显式 `<a:prstDash val="solid"/>`；字体采用**企业标准白名单制**（中文：`微软雅黑 / 思源黑体 / 黑体 / 宋体`；英文数字：`Arial / Calibri / Segoe UI` 等）；HTML 渲染全局禁用 OpenType 分数连字（`font-variant-ligatures: none`）。
-   - **补齐物理感官与显微工具**：`probe-media`（探测用户图片尺寸/宽高比/明暗）、`media`（按需检索 154 张离线图库）、超过 9 页自动分页的 `contact_sheet_1.png / _2.png`、`compile` / `export` 结构化回执、`check` 溢出附带 `[bounds, fontSize]`、`patch el` 单元素微调。
-   - **Eval 驱动迭代**：用 6 套脱敏回归集 + 三层评估规则替代个案打补丁。
+面向内部桌面智能体主力模型 **`deepseek v4.1 flash 1017`** 及未来 6 个月模型能力外溢，坚持 **「Less Structure, More Intelligence」**：
+1. **做减法**：冻结宏膨胀，保持 `SKILL.md` 极简（仅 ~9 KB，V3 相比 V2 仅微增 ~300 字节）；砍掉冷门装饰字体（仅留 2 款 4 MB 兜底字体 + 企业白名单）；常规宏页机检 0 报错走快车道免 VLM 直出。
+2. **做加法（Better Harness）**：夯实纯 Python 物理底座（原生 OOXML 矢量、自由画布弹性求解器、语义磁吸连线、135° 动态渐变令牌、WPS 雷达图去 3D 脏标记、双层真实字形硬检、客观 `probe-media` / `media` 物理感官）。
 
 ---
 
-## 三、 当前完整工具链与核心资产（v2 状态）
+## 三、 V3 核心新增能力清单（`ISS-021 ~ ISS-023`）
 
-1. **纯 Python 九合一 CLI（`scripts/byd_ppt.py`）**：
-   - `probe-media`：探测本地用户图片分辨率、宽高比、横竖方向与明暗均值；
-   - `media`：离线关键词/分类检索 154 张精选图库 Top-N（替代整读 32KB `manifest.json`）；
-   - `compile`：编译 `blueprint.yaml` → `.pptd v2`，返回 `pages / theme_id / copied_media / missing_media`；
-   - `check`：Layer 1 静态规范 + Layer 2 无头浏览器真实字形 DOM 检测（`TextOverflow` / `ChineseOrphanWrap` 附带当前 `bounds` 与 `fontSize`）；
-   - `screenshot`：渲染 `@2x` 单页 PNG + ≤9 页单张 / >9 页自动每 9 页分页的 `contact_sheet_1.png, _2.png...`；
-   - `export`：导出 100% 原生可编辑 `.pptx`（零隐式阴影、实心线条、企业字体白名单），返回 `pages / media_count / skipped_images / fonts`；
-   - `convert`：既有 `.pptx` 反向解析为 `.pptd v2`；
-   - `patch`：支持 `text` / `el`（改单元素 `bounds / fontSize / fit / fill`）/ `theme` / `delete` / `rollback`；
-   - `style-dna`：离线提取参考图风格 DNA。
-2. **精简离线资产**：
-   - `assets/curated_media/`：154 张无字离线图库（52 封面 + 22 章节 + 32 实证 + 48 透明底 3D 主体）；
-   - `assets/themes/`：16 套主题母版 + `themes_picker.png` 真实成品速览墙；
-   - `assets/fonts/`：已精简至 2 款 Linux 无头兜底字体（`13-Noto-Sans-SC.ttf`、`12-MiSans.ttf`，共 4 MB）；
-   - `assets/brands/`：7 大品牌 Opt-In 官方 VI；
-   - `references/`：`editorial-design-rules.md`（含截图与摄影素材区分原则）、`pptd-spec.md`（补齐全部 14 套基础宏 + 6 套高阶宏字段速查）、`scenarios.md`（7 大场景单页合并速查表）。
-3. **研发与评测配套文档（位于 `docs/` & `tests/`，打包 SkillHub 时自动排除）**：
-   - 问题追踪与复盘日志：[docs/ISSUE_FIX_LOG.md](ISSUE_FIX_LOG.md)（已记录 `ISS-001` ~ `ISS-019`）；
-   - Eval 评测集与三层评估手册：[docs/EVAL_GUIDE.md](EVAL_GUIDE.md) + `tests/eval/cases/E1~E10`（6 套 Dev + 4 套 Holdout）+ 一键机评脚本 `tests/eval/eval_ooxml_audit.py`；
-   - 一键干净打包脚本：`package_skillhub.py`（自动排除 `examples/`、`tests/`、`workspace/`、`docs/`、`dist/`、`.git/`、`*.pptx` 及研发脚本，并内置安全特征自检）。
+1. **Phase 1 · 原生矢量与光学微质感（`ISS-021`）**：
+   - 66 款离线图标全部升级为纯原生 OOXML `<a:custGeom>` 矢量形状（0 PNG、免浏览器截图、WPS 可直接改色）；
+   - 多段正交折线与平滑贝塞尔曲线完整导出原生 `<a:custGeom>` + `<a:headEnd>/<a:tailEnd>` 箭头；
+   - 深色封面/章节/封底升级 `135°` 原生微光渐变（`<p:cSld><p:bg><p:bgPr><a:gradFill>` 严格排在 `<p:spTree>` 之前，WPS 100% 正常渲染）；
+   - KPI 数字与单位自动双字阶排印、大标题语义均衡防劈裂断行、`checker.py` 补齐双向 `ShapePiercingText` 细条穿字与 `TableOverflow` 表格撑爆检测。
+2. **Phase 2 · 自由画布弹性求解器与数据叙事 2.0（`ISS-022`）**：
+   - 新增 `scripts/core/layout_solver.py`：支持 `chrome: true` 自动继承页眉/页脚/`so_what`，递归求解 `row / col / grid / box` 与语义磁吸 `connectors`（正交/平滑/回环折线 + 避让标签 + Flash 友好的 `connector_warnings`）；
+   - `renderer_html.py` 补齐 40+ OOXML 工程形状及雷达/散点/水平条/堆叠图预览；
+   - `chart_builder.py` 新增原生 `target_line`（标题同排零遮挡胶囊）与 `growth_bridge` 增长桥；`table_three_line` 数值列自动右对齐。
+3. **全量 E1–E10 A/B 对比实测与消缺（`ISS-023`）**：
+   - 隔离跑通 `main` vs `v3` 全部 10 场景（20 份 `.pptx`）：双边 Layer-1 机审 10/10 PASS，V3 凭原生矢量（0→122）、架构拓扑与图表叙事取得 **9 胜 1 平**；
+   - 修复实测暴露的 **P0 缺陷**：深色 135° 渐变改为动态令牌 `$darkBgLight / $darkBg / $darkBgDeep`，`patch theme` 自动联动渐变背景、`cover_scrim` 蒙版、存量旧稿迁移与深色渐变封面 Logo 选色；
+   - 修复 WPS 雷达图残留 Office 2007 3D 红方块/蓝菱形与径向 `0..100` 刻度叠字（剥离 `style 18/118` -> `2`、显式注入扁平圆点 marker、隐藏径向刻度）；
+   - 优化封面/章节全幅氛围底图与正文 3D 点睛分工（战略/汇报/大赛优先 `cover_split_image` + `chapter_divider(image=...)`，3D Cutout 回归内页 Bento / 3:7 / 封底），并修复 `cover_split_image` 深色模式 `$darkAccent` 对比度。
 
 ---
 
-## 四、 常用验证、打包与 Eval 命令
+## 四、 常用验证、打包与文档入口
+
+- **通俗工作原理与文件全景讲解**：[docs/SKILL_GUIDE.html](SKILL_GUIDE.html)（交互式离线网页） | [docs/SKILL_GUIDE.md](SKILL_GUIDE.md)
+- **问题追踪日志**：[docs/ISSUE_FIX_LOG.md](ISSUE_FIX_LOG.md)（已记录 `ISS-001 ~ ISS-023`）
+- **Eval 10 场景评测手册**：[docs/EVAL_GUIDE.md](EVAL_GUIDE.md) + `tests/eval/eval_ooxml_audit.py`
 
 ```powershell
-# 1. 单元测试与核心 6 步流水线测试
+# 1. 全量单测（11 组）与核心流水线测试（6 步）
 python byd-ppt-maker/tests/test_unit_and_edge_cases.py
 python byd-ppt-maker/tests/test_core_pipeline.py
 
-# 2. Eval 第一层自动化 OOXML 机评（1 秒检查阴影/字体白名单/原生元素/红线）
+# 2. Eval 第一层自动化 OOXML 审计
 python byd-ppt-maker/tests/eval/eval_ooxml_audit.py "<导出的.pptx或目录>"
 
-# 3. 构建 SkillHub 干净上传包（正式版 / v2 并行灰度版）
+# 3. 打包 V3 灰度包 / 正式包
+python byd-ppt-maker/package_skillhub.py --name byd-ppt-maker-v3
 python byd-ppt-maker/package_skillhub.py
-python byd-ppt-maker/package_skillhub.py --name byd-ppt-maker-v2
 ```
 
 ---
 
-## 五、 本阶段核心提交记录（2026-12-09 ~ 2026-12-10）
-
-| 分支 / Tag | Commit | 变更摘要 |
-| :--- | :---: | :--- |
-| `main` | `80f7aed` | **`ISS-001`**：修复 SkillHub 6 项代码安全扫描告警（补 `license`、路径边界校验、去未使用 `base64`/`make_qrcode.py`/`--disable-setuid-sandbox`），新增 `package_skillhub.py` |
-| `main` | `8626a6d` | 新增 `docs/ISSUE_FIX_LOG.md` 持续追踪问题与复盘 |
-| `main` | `b342d47` / `4ee0a46` | **`ISS-002`**：禁用 CSS 分数连字、>9 页自动分页 `contact_sheet`、`export` 结构化回执、补齐 14 套基础宏 YAML 字段速查、新增截图/摄影素材区分品味原则 |
-| `main` (`v1.0-stable`) | `bca40d2` | **`ISS-003`**：OOXML 彻底清零 WPS 默认隐式阴影与虚线、企业标准字体白名单（彻底移除 `Coda` 等冷门字体）、新增 `probe-media` 与 `media` CLI；冻结为 `v1.0-stable` |
-| `feat/v2-less-structure` | `a3ce157` | **`ISS-004`**：删 11 款冷门字体减重 10.5 MB、瘦身 `SKILL.md` 与 7 合 1 `scenarios.md`、`check` 带坐标字号、`compile` 媒体回执、新增 `patch el` 与 `--name` 并行灰度打包 |
-| `feat/v2-less-structure` | `b78cfff` / `24959e1` | 新增 6 套脱敏 Eval 测试集（`E1~E6`）、一键 OOXML 机评脚本 `eval_ooxml_audit.py` 与含逐题复制即跑说明的 `docs/EVAL_GUIDE.md` |
-| `main` (`v2 正式转正`) | `a83ee90` → `f4fd9ee` | **`ISS-005` ~ `ISS-019`**：补齐 E7~E10（10 场景全量 10/10 机评 100% PASS + Holdout 12/12）、双轴折线连线修复、封面右上角品牌 Logo 等比贴边、禁用荧光横杠与默认底纹水印、封面 `status_text` 防寡字与深色封面对比度修复；旧版 `main` 留底 `v1.0-archive`，V2 快进合入 `main` 转正 |
-
----
-
-## 六、 后续运维与交接建议
-
-1. **内网 SkillHub 上传上线**：直接使用 `main` 分支最新打包的 `dist/byd-ppt-maker.zip` 上传至内部 SkillHub（内置 `read_image` + `text2img-drawer` 工具绑定）。
-2. **持续坚守红线**：任何推送 GitHub 前必须①严格脱敏防泄密、②同步更新 `docs/ISSUE_FIX_LOG.md`、③重新运行 `python byd-ppt-maker/package_skillhub.py` 打包干净 zip，并严禁将本机模拟工具名（`read_file`/`seedream-5-5`）误推覆盖 GitHub 发行版。
+## 五、 后续合入 `main` 前检查清单
+1. 内网使用 `dist/byd-ppt-maker-v3.zip` 灰度实测满意后，将 `feat/v3-visual-and-canvas` 合并至 `main`；
+2. 合入 `main` 后运行 `python byd-ppt-maker/package_skillhub.py` 更新正式包 `dist/byd-ppt-maker.zip`，清理临时灰度包 `dist/byd-ppt-maker-v3.zip`，并按 `AGENTS.md` 同步本机安装版（仅本地适配 `read_file` + `seedream-5-5`）。
