@@ -12,11 +12,37 @@ from __future__ import annotations
 import colorsys
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 from .schema import HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
+
+_LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
+
+
+def _strip_leading_index(text: Any) -> str:
+    """Strip redundant leading index prefixes like '01｜', '01 ', '1.' when macro renders its own index."""
+    s = str(text or "").strip()
+    cleaned = _LEADING_INDEX_RE.sub("", s, count=1).strip()
+    return cleaned or s
+
+
+def _cap_items(
+    items: list[Any],
+    limit: int,
+    deck_meta: dict[str, Any],
+    page_num: int,
+    macro_name: str,
+    field_name: str,
+) -> list[Any]:
+    """Slice list to macro capacity and record an explicit compile warning if anything was truncated."""
+    if len(items) > limit:
+        deck_meta.setdefault("truncated_warnings", []).append(
+            f"P{page_num:02d} {macro_name}.{field_name}: received {len(items)} items, truncated to {limit}"
+        )
+    return items[:limit]
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 THEMES_PATH = SKILL_ROOT / "assets" / "themes" / "themes.json"
@@ -814,7 +840,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
 
 def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    items = list(spec.get("items") or [])[:6]
+    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
     # Left 32% narrative anchor
     els.append({
         "elementId": "toc_label",
@@ -862,7 +888,7 @@ def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int,
             "elementId": f"toc_t_{i+1}",
             "elementType": "text",
             "bounds": [404, y + 6, 508, 26],
-            "content": {"style": "$heading", "fontSize": 16, "text": it_title, "align": ["left", "top"]},
+            "content": {"style": "$heading", "fontSize": 16, "text": _strip_leading_index(it_title), "align": ["left", "top"]},
         })
         if it_desc:
             els.append({
@@ -955,7 +981,7 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
         })
 
     # Right 64% hairline-separated evidence points
-    points = list(spec.get("points") or [])[:5]
+    points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "asymmetric_3_7", "points")
     n = max(1, len(points))
     avail_h = bot_y - top_y
     row_h = avail_h / n
@@ -1003,7 +1029,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     """Borderless tonal-surface KPI row + bottom analytical takeaway band."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 128 if spec.get("subtitle") else 114
-    metrics = list(spec.get("metrics") or [])[:4]
+    metrics = _cap_items(list(spec.get("metrics") or []), 4, deck_meta, page_num, "kpi_editorial_row", "metrics")
     n = max(1, len(metrics))
     gap = 14.0
     col_w = (864.0 - gap * (n - 1)) / n
@@ -1644,31 +1670,35 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             "content": {"style": "$caption", "fontSize": 10, "text": str(spec["image_caption"]), "align": ["left", "top"]},
         })
 
-    points = list(spec.get("points") or [])[:4]
+    points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "image_left_points", "points")
     n = max(1, len(points))
     row_h = (bot_y - top_y) / n
+    is_compact = n >= 5
+    h_fs = 14 if is_compact else 15
+    b_fs = 12 if is_compact else 12.5
+    b_off = 26 if is_compact else 30
     for i, pt in enumerate(points):
         y = top_y + i * row_h
-        ph = pt.get("heading", "") if isinstance(pt, dict) else str(pt)
+        ph = _strip_leading_index(pt.get("heading", "") if isinstance(pt, dict) else str(pt))
         pb = pt.get("body", "") if isinstance(pt, dict) else ""
         els.append({
             "elementId": f"ip_num_{i+1}",
             "elementType": "text",
             "bounds": [472, y + 4, 34, 24],
-            "content": {"style": "$heading", "fontSize": 15, "color": "$accent", "text": f"{i+1:02d}", "align": ["left", "top"], "wrap": False},
+            "content": {"style": "$heading", "fontSize": h_fs, "color": "$accent", "text": f"{i+1:02d}", "align": ["left", "top"], "wrap": False},
         })
         els.append({
             "elementId": f"ip_h_{i+1}",
             "elementType": "text",
-            "bounds": [512, y + 4, 400, 24],
-            "content": {"style": "$heading", "fontSize": 15, "text": ph, "align": ["left", "top"]},
+            "bounds": [512, y + 4, 400, 22 if is_compact else 24],
+            "content": {"style": "$heading", "fontSize": h_fs, "text": ph, "align": ["left", "top"]},
         })
         if pb:
             els.append({
                 "elementId": f"ip_b_{i+1}",
                 "elementType": "text",
-                "bounds": [512, y + 30, 400, max(22, row_h - 38)],
-                "content": {"style": "$body", "fontSize": 12.5, "color": "$muted", "text": pb, "align": ["left", "top"]},
+                "bounds": [512, y + b_off, 400, max(20, row_h - b_off - 6)],
+                "content": {"style": "$body", "fontSize": b_fs, "color": "$muted", "text": pb, "align": ["left", "top"]},
             })
         if i < n - 1:
             els.append({
@@ -1779,9 +1809,10 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "content": {"style": "$coverSub", "color": "#CBD5E1" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
         })
 
-    actions = list(spec.get("next_steps") or [])[:3]
+    actions = _cap_items(list(spec.get("next_steps") or []), 3, deck_meta, int(deck_meta.get("_cur_page") or 0), "closing_loop", "next_steps")
     for i, act in enumerate(actions):
         y = 324 + i * 38
+        clean_act = _strip_leading_index(act)
         els.append({
             "elementId": f"close_act_{i+1}",
             "elementType": "text",
@@ -1790,7 +1821,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
                 "style": "$body",
                 "fontSize": 13.5,
                 "color": "$darkText" if dark else "$text",
-                "text": f"<p><span style=\"color:{acc_col};\"><strong>0{i+1}</strong></span>   {act}</p>",
+                "text": f"<p><span style=\"color:{acc_col};\"><strong>0{i+1}</strong></span>   {clean_act}</p>",
                 "align": ["left", "middle"],
             },
         })
@@ -2460,7 +2491,7 @@ def _expand_progress_bars_board(spec: dict[str, Any], page_num: int, total_pages
     """100% native editable pill progress bars or before/after dumbbell comparison board."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 126 if spec.get("subtitle") else 112
-    items = list(spec.get("items") or [])[:6]
+    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
     n = max(1, len(items))
     avail_h = 486.0 - top_y
     row_h = min(72.0, avail_h / n)
@@ -2964,6 +2995,7 @@ def compile_blueprint_to_pptd(
         return s
 
     for idx, slide_spec in enumerate(slides_in, start=1):
+        deck_meta["_cur_page"] = idx
         # Copy any referenced external local images (macro image, background image, or raw elements image) into media/
         spec_copy = dict(slide_spec)
         if spec_copy.get("image"):
@@ -3043,5 +3075,6 @@ def compile_blueprint_to_pptd(
             "theme_id": theme_id,
             "copied_media": len(copied_media),
             "missing_media": missing_media,
+            "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
         })
     return entry_path
