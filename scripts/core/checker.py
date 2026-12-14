@@ -260,12 +260,15 @@ SLIDE_DOM_INSPECTOR_JS = """
         }
         let uCol = parseRgba(ucs.backgroundColor);
         if (uCol[3] <= 0.02) {
-          const svgPath = under.querySelector('svg path');
-          if (svgPath) {
-            const fillCss = window.getComputedStyle(svgPath).fill;
-            if (fillCss && fillCss !== 'none') {
-              uCol = parseRgba(fillCss);
-            }
+          // Test the actual silhouette, including scaled and rotated SVG objects.
+          for (const shape of under.querySelectorAll('svg path, svg polygon, svg rect, svg ellipse, svg circle')) {
+            const matrix = shape.getScreenCTM();
+            if (!matrix || !shape.isPointInFill(new DOMPoint(cx, cy).matrixTransform(matrix.inverse()))) continue;
+            const style = window.getComputedStyle(shape);
+            if (style.fill === 'none') continue;
+            if (style.fill.startsWith('url(')) { unknownImgBg = true; continue; }
+            uCol = parseRgba(style.fill);
+            uCol[3] *= parseFloat(style.fillOpacity) * parseFloat(style.opacity);
           }
         }
         uCol[3] *= uop;
@@ -702,7 +705,7 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         return "raw:chart"
     if type_counts.get("image", 0) > 0:
         return "raw:image"
-    return "raw:text_layout"
+    return None  # Absence of a known signature is not evidence of repetition.
 
 
 def _check_header_alignment(pages, issues, height):

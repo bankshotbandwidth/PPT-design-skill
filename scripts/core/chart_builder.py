@@ -20,14 +20,8 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
-from .schema import parse_hex_rgba, resolve_color
+from .schema import DEFAULT_CHART_PALETTE as DEFAULT_PALETTE, chart_hole_percent, parse_hex_rgba, resolve_color
 from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
-
-DEFAULT_PALETTE = [
-    "#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949",
-    "#16283C", "#C0652B", "#4A6B8A", "#5E1F2D", "#8A84C7",
-]
-
 
 def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
     """Parse Economist/Apple-style focus highlight config from chart or series dict."""
@@ -594,7 +588,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
 
         stack = series[0].get("stack")
         if first_type == "pie":
-            ctype = XL_CHART_TYPE.DOUGHNUT if float(series[0].get("innerRadius", 0)) > 0 else XL_CHART_TYPE.PIE
+            ctype = XL_CHART_TYPE.DOUGHNUT if chart_hole_percent(series[0]) > 0 else XL_CHART_TYPE.PIE
         elif first_type == "line":
             ctype = XL_CHART_TYPE.LINE_MARKERS
         elif first_type == "area":
@@ -606,7 +600,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             y_axis = el.get("yAxis")
             is_horiz = isinstance(y_axis, dict) and y_axis.get("type") == "category"
             if is_horiz:
-                ctype = XL_CHART_TYPE.BAR_STACKED if stack == "value" else XL_CHART_TYPE.BAR_CLUSTERED
+                ctype = {"percent": XL_CHART_TYPE.BAR_STACKED_100, "value": XL_CHART_TYPE.BAR_STACKED}.get(stack, XL_CHART_TYPE.BAR_CLUSTERED)
             else:
                 if stack == "percent":
                     ctype = XL_CHART_TYPE.COLUMN_STACKED_100
@@ -643,6 +637,10 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         chart.legend.include_in_layout = False
         chart.legend.font.size = Pt(9.5)
         chart.legend.font.color.rgb = _rgb("$muted", tc, "#5C6863")
+
+    if first_type == "pie" and chart_hole_percent(series[0]):
+        hole = chart._element.xpath(".//c:doughnutChart/c:holeSize")[0]
+        hole.set("val", str(chart_hole_percent(series[0])))
 
     # Apply theme colors to series & points
     try:

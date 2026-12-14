@@ -24,13 +24,7 @@ from ..shared.browser_engine import (
     make_intranet_route_blocker,
 )
 from ..shared.icons import get_icon_svg
-from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
-
-DEFAULT_CHART_PALETTE = [
-    "#1783FE", "#67B8A6", "#C9A869", "#8A84C7", "#8C98A8",
-    "#5E9CF4", "#7AB5D7", "#B08A9C", "#333333", "#DCDCDC",
-]
-
+from .schema import DEFAULT_CHART_PALETTE, chart_hole_percent, find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
 
 def _hex_to_css(color: str, theme_colors: dict[str, str], default: str = "#000000") -> str:
     c = resolve_color(color, theme_colors, default)
@@ -50,7 +44,12 @@ def _font_family_css(ff: Any) -> str:
         parts.extend(["'MiSans'", "'Microsoft YaHei'", "sans-serif"])
         return ", ".join(parts)
     if isinstance(ff, str) and ff.strip():
-        return f"'{ff.strip()}', 'MiSans', 'Microsoft YaHei', sans-serif"
+        s = ff.strip()
+        if s in ("思源黑体", "Noto Sans SC"):
+            return "'思源黑体', 'Noto Sans SC', 'MiSans', '微软雅黑', 'Microsoft YaHei', sans-serif"
+        if s in ("黑体", "宋体", "Arial", "Calibri", "Segoe UI", "Helvetica", "Times New Roman", "Consolas"):
+            return f"'{s}', '微软雅黑', 'Microsoft YaHei', 'MiSans', sans-serif"
+        return "'微软雅黑', 'Microsoft YaHei', 'MiSans', sans-serif"
     return "'MiSans', 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif"
 
 
@@ -197,7 +196,7 @@ def _preset_shape_svg_markup(
         return f'<polygon points="{pstr}" {st}/>'
 
     if sname == "triangle":
-        return _poly([(0.5, 0), (1, 1), (0, 1)])
+        return _poly([((adjustments or [50000])[0] / 100000, 0), (1, 1), (0, 1)])
     if sname in ("diamond", "flowChartDecision"):
         return _poly([(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)])
     if sname in ("parallelogram", "flowChartInputOutput"):
@@ -210,10 +209,10 @@ def _preset_shape_svg_markup(
         return _poly([(0.2, 0), (0.8, 0), (1, 0.5), (0.8, 1), (0.2, 1), (0, 0.5)])
     if sname == "octagon":
         return _poly([(0.29, 0), (0.71, 0), (1, 0.29), (1, 0.71), (0.71, 1), (0.29, 1), (0, 0.71), (0, 0.29)])
-    if sname == "chevron":
-        return _poly([(0, 0), (0.82, 0), (1, 0.5), (0.82, 1), (0, 1), (0.18, 0.5)])
-    if sname == "homePlate":
-        return _poly([(0, 0), (0.82, 0), (1, 0.5), (0.82, 1), (0, 1)])
+    if sname in ("chevron", "homePlate"):
+        inset = min(iw, ih) * (adjustments or [50000])[0] / (100000 * max(iw, 1))
+        pts = [(0, 0), (1-inset, 0), (1, 0.5), (1-inset, 1), (0, 1)]
+        return _poly(pts + ([(inset, 0.5)] if sname == "chevron" else []))
     if sname in ("rightArrow", "notchedRightArrow", "stripedRightArrow"):
         return _poly([(0, 0.25), (0.65, 0.25), (0.65, 0), (1, 0.5), (0.65, 1), (0.65, 0.75), (0, 0.75)])
     if sname == "leftArrow":
@@ -450,6 +449,8 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     uri = p.as_uri() if p.exists() else src
     fit = (el.get("fit") or {}).get("mode", "cover")
     op = float(el.get("opacity", 1.0))
+    rot = float(el.get("rotation", 0))
+    tf = f"transform:rotate({rot}deg);" if rot else ""
     border_css = _border_to_css(el.get("border"), tc)
     shadow_css = _shadow_to_css(el.get("shadow"), tc)
     cs = el.get("cropShape") or {}
@@ -466,11 +467,26 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     elif cs_name == "pill":
         rad = f"border-radius:{min(bw, bh) / 2.0:.1f}px;"
 
+    crop_cfg = el.get("crop")
+    img_style = f"width:100%;height:100%;object-fit:{fit};display:block;"
+    if isinstance(crop_cfg, dict):
+        cl = max(0.0, float(crop_cfg.get("left", 0)))
+        ct = max(0.0, float(crop_cfg.get("top", 0)))
+        cr = max(0.0, float(crop_cfg.get("right", 0)))
+        cb = max(0.0, float(crop_cfg.get("bottom", 0)))
+        rem_w, rem_h = 1.0 - cl - cr, 1.0 - ct - cb
+        if (cl > 0 or ct > 0 or cr > 0 or cb > 0) and rem_w > 0.02 and rem_h > 0.02:
+            sx, sy = 1.0 / rem_w, 1.0 / rem_h
+            img_style = (
+                f"position:absolute;left:{-cl * sx * 100:.2f}%;top:{-ct * sy * 100:.2f}%;"
+                f"width:{sx * 100:.2f}%;height:{sy * 100:.2f}%;object-fit:fill;display:block;"
+            )
+
     return (
         f'<div class="ppt-el ppt-image" data-id="{el_id}" data-type="image" '
         f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;overflow:hidden;'
-        f'border:{border_css};box-shadow:{shadow_css};opacity:{op};{rad}">'
-        f'<img src="{uri}" style="width:100%;height:100%;object-fit:{fit};display:block;"/>'
+        f'border:{border_css};box-shadow:{shadow_css};opacity:{op};{rad}{tf}">'
+        f'<img src="{uri}" style="{img_style}"/>'
         f'</div>'
     )
 
@@ -829,7 +845,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         total = sum(max(0.0, v) for _, v in vals) or 1.0
         cx, cy = bw * 0.42, top_pad + plot_h * 0.5
         r_out = min(plot_w * 0.36, plot_h * 0.44)
-        r_in = r_out * float(s.get("innerRadius", 0.48))
+        r_in = r_out * chart_hole_percent(s) / 100
         ang = -math.pi / 2.0
         fills = s.get("fill")
         for idx, (lbl, val) in enumerate(vals):

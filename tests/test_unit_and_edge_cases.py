@@ -1715,6 +1715,391 @@ slides:
     print("  [Patch Theme Dark Gradient Sync + Legacy Migration + Dark Cover Logo]: PASS")
 
 
+def test_v3_template_reference_roundtrip_and_harness() -> None:
+    """Verify V3 template reference capabilities: theme priority, scheme inheritance, full OOXML round-trip (geometry/group/crop/table/doughnut/rich-text), and polygon contrast hit-testing."""
+    import io
+    import zipfile
+    from lxml import etree
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.dml.color import RGBColor
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+    from pptx.enum.text import PP_ALIGN
+    from pptx.oxml.ns import qn
+    from pptx.util import Pt
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.core.renderer_html import build_page_html
+    from scripts.core.schema import load_yaml_safe
+
+    tdir = WORK / "v3_template_ref_suite"
+    if tdir.exists():
+        shutil.rmtree(tdir)
+    tdir.mkdir(parents=True, exist_ok=True)
+
+    # 1. style_reference boundary & theme_override precedence (including list chartPalette)
+    fake_pptx = tdir / "wrong_ref.pptx"
+    Presentation().save(str(fake_pptx))
+    bp_bad = tdir / "bp_bad_ref.yaml"
+    bp_bad.write_text(
+        f'title: "误传PPTX校验"\nstyle_reference: "{fake_pptx.as_posix()}"\nslides:\n  - macro: cover_editorial\n    title: "测试"\n',
+        encoding="utf-8",
+    )
+    bad_res = run_cli("compile", str(bp_bad), "-o", str(tdir / "bad_out"))
+    assert bad_res.returncode != 0 and "convert" in (bad_res.stderr + bad_res.stdout).lower(), (
+        f"Expected clear error prompting convert when passing .pptx to style_reference, got: {bad_res.stderr}"
+    )
+
+    ref_img = tdir / "ref_teal.png"
+    Image.new("RGB", (160, 90), (12, 110, 120)).save(ref_img)
+    custom_palette = ["#6C5CE7", "#00B894", "#FFD93D", "#C9C2EE"]
+    bp_pri = tdir / "bp_priority.yaml"
+    bp_pri.write_text(f"""
+title: "主题覆盖优先级验收"
+style_reference: "{ref_img.as_posix()}"
+theme_override:
+  colors:
+    primary: "#6C5CE7"
+    accent: "#00B894"
+  chartPalette:
+    - "#6C5CE7"
+    - "#00B894"
+    - "#FFD93D"
+    - "#C9C2EE"
+slides:
+  - macro: cover_editorial
+    slug: pri_cover
+    title: "显式色板优先于图片取色"
+    subtitle: "验证 theme_override 覆盖图片推导配色与图表色板"
+""", encoding="utf-8")
+    pri_deck = tdir / "pri_deck"
+    pri_comp = json.loads(run_cli("compile", str(bp_pri), "-o", str(pri_deck)).stdout)
+    assert pri_comp["ok"] and pri_comp["style_warnings"] == []
+    pptd_pri, _ = load_yaml_safe(pri_deck / "deck.pptd")
+    assert pptd_pri["theme"]["colors"]["primary"].upper() == "#6C5CE7"
+    assert [c.upper() for c in pptd_pri["theme"]["chartPalette"]] == custom_palette
+
+    bp_miss = tdir / "bp_missing_ref.yaml"
+    bp_miss.write_text("""
+title: "缺失参考图告警回执"
+style_reference: "non_existent_ref_image.png"
+theme_override:
+  colors:
+    primary: "#6C5CE7"
+slides:
+  - macro: cover_editorial
+    title: "缺失参考图回退显式主题"
+""", encoding="utf-8")
+    miss_comp = json.loads(run_cli("compile", str(bp_miss), "-o", str(tdir / "miss_deck")).stdout)
+    assert miss_comp["ok"] and len(miss_comp["style_warnings"]) == 1
+
+    # 2. Build synthetic source template PPTX exercising all round-trip physical attributes
+    prs = Presentation()
+    prs.slide_width = Pt(960)
+    prs.slide_height = Pt(540)
+    blank = prs.slide_layouts[6]
+
+    # Slide 1: Bleed rotated right-triangle (adj=0), semi-transparent rotated triangle,
+    # schemeClr vs explicit RGB parity, literal custGeom + broken formula custGeom, asymmetric flip, line flip+arrow, nested group, off-center image crop, rich text
+    s1 = prs.slides.add_slide(blank)
+    s1.background.fill.solid()
+    s1.background.fill.fore_color.rgb = RGBColor(0xF7, 0xF7, 0xFB)
+
+    # (a) Bleed right triangle: adj=0, rot=90, bounds=[-40, 180, 300, 300]
+    tri_r = s1.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Pt(-40), Pt(180), Pt(300), Pt(300))
+    tri_r.rotation = 90.0
+    tri_r.fill.solid()
+    tri_r.fill.fore_color.rgb = RGBColor(0x6C, 0x5C, 0xE7)
+    av_lst = tri_r._element.spPr.find(qn("a:prstGeom")).find(qn("a:avLst"))
+    for ch in list(av_lst):
+        av_lst.remove(ch)
+    etree.SubElement(av_lst, qn("a:gd"), name="adj", fmla="val 0")
+
+    # (b) Semi-transparent rotated triangle: alpha=60000 (0.6), rot=180
+    tri_a = s1.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, Pt(640), Pt(160), Pt(180), Pt(150))
+    tri_a.rotation = 180.0
+    tri_a.fill.solid()
+    tri_a.fill.fore_color.rgb = RGBColor(0x00, 0xB8, 0x94)
+    srgb_a = tri_a._element.spPr.find(".//" + qn("a:srgbClr"))
+    etree.SubElement(srgb_a, qn("a:alpha"), val="60000")
+
+    # (c) Theme inheritance parity: shape using <p:style><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef>
+    # Default python-pptx theme accent1 is #4F81BD (or read from master clrScheme); compare with explicit srgbClr of same scheme slot
+    inh_shp = s1.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(60), Pt(50), Pt(90), Pt(36))
+    sp_inh = inh_shp._element.spPr
+    for tag in ("a:solidFill", "a:noFill"):
+        for old in sp_inh.findall(qn(tag)):
+            sp_inh.remove(old)
+    st_inh = inh_shp._element.find(qn("p:style"))
+    fill_ref = st_inh.find(qn("a:fillRef"))
+    fill_ref.set("idx", "1")
+    for ch in list(fill_ref):
+        fill_ref.remove(ch)
+    etree.SubElement(fill_ref, qn("a:schemeClr"), val="accent1")
+
+    # (d) Literal custom geometry icon (quote/check silhouette) + unrepresentable formula custGeom
+    cust_ok = s1.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(60), Pt(110), Pt(28), Pt(28))
+    cust_ok.fill.solid()
+    cust_ok.fill.fore_color.rgb = RGBColor(0xFF, 0xD9, 0x3D)
+    sp_cok = cust_ok._element.spPr
+    sp_cok.remove(sp_cok.find(qn("a:prstGeom")))
+    cg_ok = etree.fromstring(
+        f'<a:custGeom xmlns:a="{qn("a:custGeom").split("}")[0][1:]}">'
+        '<a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l" t="t" r="r" b="b"/>'
+        '<a:pathLst><a:path w="100" h="100">'
+        '<a:moveTo><a:pt x="10" y="50"/></a:moveTo>'
+        '<a:lnTo><a:pt x="40" y="80"/></a:lnTo>'
+        '<a:lnTo><a:pt x="90" y="20"/></a:lnTo>'
+        '<a:close/>'
+        '</a:path></a:pathLst></a:custGeom>'
+    )
+    sp_cok.append(cg_ok)
+
+    cust_bad = s1.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(110), Pt(110), Pt(28), Pt(28))
+    cust_bad.fill.solid()
+    cust_bad.fill.fore_color.rgb = RGBColor(0xE1, 0x1D, 0x48)
+    sp_cbad = cust_bad._element.spPr
+    sp_cbad.remove(sp_cbad.find(qn("a:prstGeom")))
+    cg_bad = etree.fromstring(
+        f'<a:custGeom xmlns:a="{qn("a:custGeom").split("}")[0][1:]}">'
+        '<a:avLst/><a:gdLst><a:gd name="g1" fmla="+- 50 0 0"/></a:gdLst>'
+        '<a:pathLst><a:path w="100" h="100"><a:moveTo><a:pt x="g1" y="0"/></a:moveTo><a:close/></a:path></a:pathLst></a:custGeom>'
+    )
+    sp_cbad.append(cg_bad)
+
+    # (e) Asymmetrically flipped arrow (records 'flip' loss) + flipped connector line with arrowhead
+    arr_flip = s1.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Pt(160), Pt(110), Pt(60), Pt(28))
+    arr_flip.fill.solid()
+    arr_flip.fill.fore_color.rgb = RGBColor(0x6C, 0x5C, 0xE7)
+    arr_flip._element.spPr.find(qn("a:xfrm")).set("flipH", "1")
+
+    conn = s1.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Pt(60), Pt(200), Pt(220), Pt(160))
+    conn.line.color.rgb = RGBColor(0x6C, 0x5C, 0xE7)
+    conn.line.width = Pt(2)
+    etree.SubElement(conn._element.spPr.find(qn("a:ln")), qn("a:tailEnd"), type="triangle")
+
+    # (f) Scaled nested group (<p:grpSp>): chOff=(0,0), chExt=(100pt,50pt) mapped to off=(60pt,230pt), ext=(200pt,100pt) (2x scale)
+    grp = s1.shapes.add_group_shape()
+    g_box = grp.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(10), Pt(5), Pt(40), Pt(20))
+    g_box.fill.solid()
+    g_box.fill.fore_color.rgb = RGBColor(0x00, 0xB8, 0x94)
+    g_tb = grp.shapes.add_textbox(Pt(10), Pt(5), Pt(40), Pt(20))
+    g_tb.text_frame.text = "组内标签"
+    g_xfrm = grp._element.grpSpPr.xfrm
+    g_xfrm.off.x, g_xfrm.off.y = Pt(60), Pt(230)
+    g_xfrm.ext.cx, g_xfrm.ext.cy = Pt(200), Pt(100)
+    g_xfrm.chOff.x, g_xfrm.chOff.y = 0, 0
+    g_xfrm.chExt.cx, g_xfrm.chExt.cy = Pt(100), Pt(50)
+
+    # (g) Off-center cropped image (left half red, right half blue; srcRect l=50000 keeps only blue half)
+    split_im = Image.new("RGB", (100, 60), (255, 0, 0))
+    split_im.paste(Image.new("RGB", (50, 60), (0, 80, 220)), (50, 0))
+    im_buf = io.BytesIO()
+    split_im.save(im_buf, format="PNG")
+    im_buf.seek(0)
+    pic = s1.shapes.add_picture(im_buf, Pt(320), Pt(230), Pt(120), Pt(72))
+    bf = pic._element.find(qn("p:blipFill"))
+    for old_sr in bf.findall(qn("a:srcRect")):
+        bf.remove(old_sr)
+    bf.insert(1, etree.Element(qn("a:srcRect"), l="50000", t="0", r="0", b="0"))
+
+    # (h) Multi-run rich text box
+    rt_box = s1.shapes.add_textbox(Pt(60), Pt(360), Pt(460), Pt(60))
+    p_rt = rt_box.text_frame.paragraphs[0]
+    r1 = p_rt.add_run()
+    r1.text = "核心增长达 "
+    r1.font.size = Pt(14)
+    r1.font.color.rgb = RGBColor(0x2D, 0x34, 0x36)
+    r2 = p_rt.add_run()
+    r2.text = "+42.8%"
+    r2.font.size = Pt(22)
+    r2.font.bold = True
+    r2.font.color.rgb = RGBColor(0x6C, 0x5C, 0xE7)
+
+    # Slide 2: Table (merged purple header with white bold text + custom border) & Doughnut 55% + Column Chart
+    s2 = prs.slides.add_slide(blank)
+    s2.background.fill.solid()
+    s2.background.fill.fore_color.rgb = RGBColor(0xF7, 0xF7, 0xFB)
+
+    t_shp = s2.shapes.add_table(3, 3, Pt(60), Pt(50), Pt(400), Pt(160))
+    tbl = t_shp.table
+    tbl.cell(0, 0).merge(tbl.cell(0, 1))
+    headers_t = [(0, 0, "合并表头A"), (0, 2, "表头B")]
+    for ri, ci, htxt in headers_t:
+        c = tbl.cell(ri, ci)
+        c.fill.solid()
+        c.fill.fore_color.rgb = RGBColor(0x6C, 0x5C, 0xE7)
+        p = c.text_frame.paragraphs[0]
+        p.alignment = PP_ALIGN.CENTER
+        run = p.add_run()
+        run.text = htxt
+        run.font.bold = True
+        run.font.size = Pt(13)
+        run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    for ri in (1, 2):
+        for ci in range(3):
+            c = tbl.cell(ri, ci)
+            c.fill.solid()
+            c.fill.fore_color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+            run = c.text_frame.paragraphs[0].add_run()
+            run.text = f"R{ri}C{ci}"
+            run.font.size = Pt(12)
+            run.font.color.rgb = RGBColor(0x2D, 0x34, 0x36)
+
+    # Doughnut chart with holeSize=55 and custom per-slice fills
+    cd_d = CategoryChartData()
+    cd_d.categories = ["类别一", "类别二", "类别三"]
+    cd_d.add_series("占比", (50, 30, 20))
+    ch_d = s2.shapes.add_chart(XL_CHART_TYPE.DOUGHNUT, Pt(500), Pt(50), Pt(380), Pt(200), cd_d).chart
+    ch_d._element.xpath(".//c:doughnutChart/c:holeSize")[0].set("val", "55")
+    slice_rgbs = [RGBColor(0x6C, 0x5C, 0xE7), RGBColor(0x00, 0xB8, 0x94), RGBColor(0xFF, 0xD9, 0x3D)]
+    for idx_s, pt_s in enumerate(ch_d.plots[0].series[0].points):
+        pt_s.format.fill.solid()
+        pt_s.format.fill.fore_color.rgb = slice_rgbs[idx_s]
+
+    # Solid Pie chart (no hole) to verify solid vs doughnut distinction
+    cd_p = CategoryChartData()
+    cd_p.categories = ["甲", "乙"]
+    cd_p.add_series("份额", (65, 35))
+    ch_p = s2.shapes.add_chart(XL_CHART_TYPE.PIE, Pt(500), Pt(270), Pt(380), Pt(200), cd_p).chart
+    for idx_s, pt_s in enumerate(ch_p.plots[0].series[0].points):
+        pt_s.format.fill.solid()
+        pt_s.format.fill.fore_color.rgb = slice_rgbs[idx_s]
+
+    src_pptx = tdir / "synthetic_template.pptx"
+    prs.save(str(src_pptx))
+
+    # Execute convert -> check -> export round-trip
+    conv_dir = tdir / "converted_deck"
+    conv_res = json.loads(run_cli("convert", str(src_pptx), "-o", str(conv_dir)).stdout)
+    assert conv_res["ok"] and "summary" in conv_res
+    summary = conv_res["summary"]
+    assert summary["pages"] == 2 and summary["size"] == [960.0, 540.0]
+    assert "#F7F7FB" in summary["backgrounds"]
+    loss_kinds = {item[2] for item in summary["losses"] if len(item) >= 3}
+    assert "customGeometry" in loss_kinds and "flip" in loss_kinds, f"Expected customGeometry & flip in losses, got {summary['losses']}"
+
+    pptd_conv, _ = load_yaml_safe(conv_dir / "synthetic_template.pptd")
+    assert pptd_conv["theme"]["colors"].get("primary") != "#16283C", "Hardcoded discovered_colors leaked!"
+    assert pptd_conv["theme"]["colors"]["bg"] == "#F7F7FB"
+
+    p1_data, _ = load_yaml_safe(conv_dir / "pages" / "page-1.page")
+    p1_els = p1_data["elements"]
+    # Failed formula custGeom (#E11D48) must NOT become a fake solid rect square
+    assert not any((e.get("fill") or {}).get("color", "").upper() == "#E11D48" for e in p1_els), (
+        "Unrepresentable custGeom must not emit a fake solid rectangle!"
+    )
+    # Bleed right triangle adj=0, rot=90
+    tri_el = next(e for e in p1_els if e.get("shapeName") == "triangle" and e.get("rotation") == 90.0)
+    assert tri_el["bounds"] == [-40.0, 180.0, 300.0, 300.0] and tri_el["adjustments"] == [0]
+    # Semi-transparent rotated triangle alpha=0.6, rot=180
+    tri_al_el = next(e for e in p1_els if e.get("shapeName") == "triangle" and e.get("rotation") == 180.0)
+    assert abs(tri_al_el["fill"]["alpha"] - 0.6) < 1e-3
+    # Scheme-inherited accent1 shape resolved to concrete hex
+    inh_el = next(e for e in p1_els if e["bounds"] == [60.0, 50.0, 90.0, 36.0])
+    assert inh_el["fill"]["color"].startswith("#") and len(inh_el["fill"]["color"]) == 7
+    # Literal custGeom preserved as custom path
+    cust_el = next(e for e in p1_els if e.get("shapeName") == "custom")
+    assert "M 10,50 L 40,80 L 90,20 Z" in cust_el["path"]
+    # Flipped connector line points bottom-left -> top-right with tail arrow
+    ln_el = next(e for e in p1_els if e["elementType"] == "line")
+    assert ln_el["points"] == "0,40 160,0" and ln_el.get("arrow") == [None, "arrow"]
+    # Nested group 2x coordinate mapping: off(60,230) + child(10,5)*2 = (80,240), size (40*2, 20*2) = (80,40)
+    grp_shapes = [e for e in p1_els if e["bounds"] == [80.0, 240.0, 80.0, 40.0]]
+    assert {e["elementType"] for e in grp_shapes} == {"shape", "text"}, f"Expected flattened group shape+text at [80,240,80,40], got {p1_els}"
+    # Image crop preserved
+    img_el = next(e for e in p1_els if e["elementType"] == "image")
+    assert img_el["crop"]["left"] == 0.5 and img_el["fit"]["mode"] == "fill"
+    # Rich text preserved
+    rt_el = next(e for e in p1_els if e["elementType"] == "text" and "+42.8%" in e["content"]["text"])
+    assert "<strong>" in rt_el["content"]["text"] and "#6C5CE7" in rt_el["content"]["text"].upper()
+
+    # HTML preview parity: adj=0 triangle renders vertex at left x0 (0.5 with 1pt theme border, vs 90.0 centered on 2nd triangle)
+    html_p1 = build_page_html(pptd_conv, p1_data, conv_dir)
+    assert 'points="0.5,0.5 299.5,299.5 0.5,299.5"' in html_p1 and 'rgba(0,184,148,0.600)' in html_p1
+    p2_data, _ = load_yaml_safe(conv_dir / "pages" / "page-2.page")
+    html_p2 = build_page_html(pptd_conv, p2_data, conv_dir)
+    assert "A " in html_p2 and "#6c5ce7" in html_p2.lower()
+
+    # Re-export to native .pptx and verify OOXML fidelity
+    rt_pptx = tdir / "roundtrip_out.pptx"
+    exp_rt = json.loads(run_cli("export", str(conv_dir), "-o", str(rt_pptx)).stdout)
+    assert exp_rt["ok"] and "微软雅黑" in exp_rt["fonts"]
+
+    prs_rt = Presentation(str(rt_pptx))
+    assert len(prs_rt.slides) == 2
+    # Verify cropped image exported only blue right half (no red pixels from left half)
+    pic_rt = next(sh for sh in prs_rt.slides[0].shapes if sh.shape_type == 13)
+    with Image.open(io.BytesIO(pic_rt.image.blob)) as pim:
+        px_mid = pim.convert("RGB").getpixel((pim.width // 4, pim.height // 2))
+        assert px_mid[2] > 180 and px_mid[0] < 30, f"Expected cropped blue half in exported image, got RGB {px_mid}"
+    # Verify multi-run rich text exported with 2 distinct run colors
+    rt_shp_out = next(sh for sh in prs_rt.slides[0].shapes if sh.has_text_frame and "+42.8%" in sh.text)
+    run_clrs = [str(r.font.color.rgb) for r in rt_shp_out.text_frame.paragraphs[0].runs if r.text.strip()]
+    assert "2D3436" in run_clrs and "6C5CE7" in run_clrs, f"Rich text runs flattened on export: {run_clrs}"
+
+    # Verify Slide 2 table merged header keeps #6C5CE7 fill and WHITE #FFFFFF bold text, plus doughnut holeSize=55 vs solid pie
+    tbl_rt = next(sh.table for sh in prs_rt.slides[1].shapes if sh.has_table)
+    assert tbl_rt.cell(0, 0).is_merge_origin and tbl_rt.cell(0, 0).span_width == 2
+    hdr_run = tbl_rt.cell(0, 0).text_frame.paragraphs[0].runs[0]
+    assert str(hdr_run.font.color.rgb) == "FFFFFF" and hdr_run.font.bold is True, (
+        f"Expected white bold table header text, got color={hdr_run.font.color.rgb} bold={hdr_run.font.bold}"
+    )
+    charts_rt = [sh.chart for sh in prs_rt.slides[1].shapes if sh.has_chart]
+    assert len(charts_rt) == 2
+    assert charts_rt[0].chart_type == XL_CHART_TYPE.DOUGHNUT
+    assert charts_rt[0]._element.xpath(".//c:doughnutChart/c:holeSize/@val") == ["55"]
+    assert charts_rt[1].chart_type == XL_CHART_TYPE.PIE
+
+    # 3. Checker polygon silhouette hit-testing (diamond center = OK, diamond bounding-box blank corner = LowContrast) & free-page rhythm
+    chk_dir = tdir / "polygon_contrast_deck"
+    (chk_dir / "pages").mkdir(parents=True, exist_ok=True)
+    (chk_dir / "deck.pptd").write_text("""
+version: v2
+title: "多边形命中与自由页节奏测试"
+size: [960, 540]
+theme:
+  colors:
+    bg: "#F7F7FB"
+    text: "#2D3436"
+pages:
+  - pages/page-1.page
+  - pages/page-2.page
+  - pages/page-3.page
+  - pages/page-4.page
+""", encoding="utf-8")
+    # Page 1: purple diamond [100, 140, 120, 120]; text_inside centered at [140, 185, 40, 30]; text_corner outside polygon at [102, 142, 24, 20]
+    (chk_dir / "pages" / "page-1.page").write_text("""
+pageType: content
+background: {type: solid, color: "#F7F7FB"}
+elements:
+  - {elementId: title_1, elementType: text, bounds: [48, 36, 500, 36], content: {text: "多边形背景对比度正反例", fontSize: 24, bold: true, color: "#2D3436"}}
+  - {elementId: dia_bg, elementType: shape, shapeName: diamond, bounds: [100, 140, 120, 120], fill: {type: solid, color: "#6C5CE7"}}
+  - {elementId: text_inside, elementType: text, bounds: [140, 185, 40, 30], content: {text: "01", fontSize: 18, bold: true, color: "#FFFFFF", align: [center, middle]}}
+  - {elementId: text_corner, elementType: text, bounds: [100, 140, 22, 18], content: {text: "角", fontSize: 13, bold: true, color: "#FFFFFF", align: [left, top]}}
+  - {elementId: filler_b, elementType: shape, shapeName: rect, bounds: [48, 310, 864, 160], fill: {type: solid, color: "#E9E5FB"}}
+""", encoding="utf-8")
+    for p_i in (2, 3, 4):
+        (chk_dir / "pages" / f"page-{p_i}.page").write_text(f"""
+pageType: content
+background: {{type: solid, color: "#F7F7FB"}}
+elements:
+  - {{elementId: t_{p_i}, elementType: text, bounds: [48, 36, 500, 36], content: {{text: "自由画布页 {p_i}", fontSize: 24, bold: true, color: "#2D3436"}}}}
+  - {{elementId: s_{p_i}, elementType: shape, shapeName: rect, bounds: [48, 120, 864, 340], fill: {{type: solid, color: "#E9E5FB"}}}}
+""", encoding="utf-8")
+    poly_chk = json.loads(run_cli("check", str(chk_dir), "--json").stdout)
+    low_ids = {iss["elementId"] for iss in poly_chk["issues"] if iss["type"] == "LowContrast"}
+    assert "text_inside" not in low_ids, f"False positive LowContrast inside dark diamond: {poly_chk['lines']}"
+    assert "text_corner" in low_ids, f"Expected LowContrast on white text in diamond's empty corner: {poly_chk['lines']}"
+    assert not any(iss["type"] == "RhythmWarning" for iss in poly_chk["issues"]), (
+        f"Unknown free-canvas pages should not trigger false RhythmWarning: {poly_chk['lines']}"
+    )
+    print("  [V3 Template Reference: Theme Priority + Scheme Inheritance + Full OOXML Round-Trip + Polygon Contrast]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -1729,6 +2114,7 @@ def main() -> None:
     test_route_a_phase1_vector_optical_typography_and_checker()
     test_route_b_phase2_layout_connectors_and_storytelling()
     test_patch_theme_dark_gradient_sync_and_legacy_migration()
+    test_v3_template_reference_roundtrip_and_harness()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

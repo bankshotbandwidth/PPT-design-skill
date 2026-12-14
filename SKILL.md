@@ -37,15 +37,18 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **分支 1（多轮微调）**：仅当用户明确要求修改已有 PPT 且对应 `workspace/<session_id>/deck.pptd` 存在 → 直接跳至 **第五步（Patch）**，不推翻重写。
 - **分支 2（改既有 `.pptx`）**：执行 `convert` 转为 `.pptd v2` → `screenshot` 理解原风格 → 按要求局改或重排，按第三、四步检查导出。保留原文时先调整空间，必要时分页，勿删减。
 - **分支 3（新建 PPT）**：
-  - **信息不齐全（需求极度模糊，缺核心主题/事实/材料）**：先**一次性追问**核心主题、关键结论/文档材料、汇报对象与期望页数（绝不连环追问）。待用户补齐信息后，按下方风格路由执行。
-  - **信息齐全后的风格路由**：
+  - **用户指定设计参考时优先遵循其范围**。区分内容来源与设计来源。参考 PPTX 先在独立目录 `convert`，看原稿预览或结合转换回执与 `screenshot` 观察代表页。选用相符的 `.page` 构图，按新材料替换内容，缺少的页型沿用其设计自由排版。仅参考配色时不照搬布局。清除旧署名、备注、示例数据和无关素材，保留原生编辑能力。
+  - **信息不齐全（需求极度模糊，缺核心主题/事实/材料）**：先**一次性追问**核心主题、关键结论/文档材料、汇报对象与期望页数（绝不连环追问）。补齐后沿用已指定的设计参考，否则按下方风格路由执行。
+  - **信息齐全且没有设计参考时的风格路由**：
     - **未说明风格偏好**（如仅说“帮我做个 PPT”）：先简短复述理解到的核心主题与建议结构，**必须展示 `assets/themes/themes_picker.png`（16 套真实成品主题模板速览墙）**并附带 1~2 个贴合场景的推荐编号，请用户看图回复编号 `1~16`（同时提示可指定 7 大品牌官方 Logo、贴参考图配色或直接回复“用推荐的”），切勿在用户未看过主题墙时私自拍板开做。
     - **已明确说出风格偏好/方向**（如“蓝色科技风”、“极简商务”、“暖色清新”、“腾势风格”或具体编号）：直接从 16 套内置主题中匹配最契合的一套立即进入下一步，不再展示主题墙打断用户。
 
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
+以下素材、骨架和页眉偏好仅用于用户未指定的设计部分，不覆盖参考稿。
+
 1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的 16:9 封面底图、章节底图、48 款 3D 透明主体（`cutout`）与 66 款矢量图标（`fas:*`）——**封面与章节转折页优先选用全幅质感底图（`cover_split_image` / `chapter_divider` + `image`）营造电影感与呼吸节奏，避免千篇一律“纯色+右侧 3D 摆件”；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）** → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
-2. **双轨生成**：常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（最稳最快，核对 `missing_media / connector_warnings / truncated_warnings` 为空）；**遇到多层泳道+侧边栏架构、左图右表复合看板或非常规版式时，用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或用 `elements` 自由排布。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置**。
+2. **双轨生成**：常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（最稳最快，核对 `missing_media / style_warnings / connector_warnings / truncated_warnings` 为空）；**遇到多层泳道+侧边栏架构、左图右表复合看板或非常规版式时，用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或用 `elements` 自由排布。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置**。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
 ```
@@ -60,8 +63,8 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --l
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
-1. **极速直出快车道（默认，省 25~40s）**：若全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
-2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**时，才对该单页 `shots/pages/page-N.png` 调用一次 `read_image` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
+1. **极速直出快车道（默认，省 25~40s）**：无设计参考且全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
+2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**，或③需对照参考稿核实关键构图与图表时，才对该单页 `shots/pages/page-N.png` 调用一次 `read_image` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
 3. 导出并核对 `skipped_images` 为空，交付 `.pptx` 路径与预览图（交付末尾用 1 句简洁提示用户：如需调整某页文案/数据、更换封面或章节底图、修改单页版式或切换配色主题/品牌 Logo，直接说明即可秒级无损局部微调，无需整套重做）：
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"

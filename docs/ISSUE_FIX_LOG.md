@@ -38,7 +38,8 @@
 | `ISS-023` | 2026-12-13 | 2026-12-13 22:35 | V3 全量 A/B 实测消缺（渐变切色 P0 / WPS 雷达图去 3D 脏标记 / 封面章节全幅底图回归） | 修复 `patch theme` 切主题时深色 135° 渐变背景与 `cover_scrim` 残留旧主题色及深色渐变封面 Logo 选错底色问题；优化封面/章节全幅氛围底图与正文 3D 点睛分工（并修 `cover_split_image` 深色模式 `$darkAccent` 对比度）；剥离 WPS 雷达/折线图 Office 2007 立体默认样式（`style 18/118`）、显式注入扁平圆点 marker 并隐藏雷达图径向刻度防叠字；单测增加 WPS 文件锁自动避让 | 已修复（`feat/v3-visual-and-canvas` 分支） | `220cfbe` |
 | `ISS-024` | 2026-12-14 | 2026-12-14 00:45 | 原生矢量图标多段相对路径 `m` 坐标漂移修复 + 发布包瘦身至 <50MB | 修复 `icons.py` 拼接多段 `<path d="m..."/>` 时未将独立子路径开头小写 `m` 归一化为绝对 `M ... l`，导致 `circle-check` 对勾飞出圆外、`list-check` 出现斜线劈穿的问题；新增全部 66 款图标 OOXML 边界回归断言；`package_skillhub.py` 排除研发期拼图预览使 `byd-ppt-maker-v3.zip` 降至 50MB 以下 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b5d7002` |
 | `ISS-025` | 2026-12-14 | 2026-12-14 01:35 | V3 vs `ppt-master` v6.11.0 10 场景全量横评与离线可视化报告发布 | 完成 E1–E10 脱敏 10 大高频办公场景双边独立实测、LibreOffice 25 真实渲染盲审（BYD V3 9 胜 1 平 0 负，均耗时 70.6s vs 206.2s，102 页零重叠，48 张离线/实景配图 vs 8 张）并发布大白话 Markdown 报告、纯离线交互式对比 HTML 与 60 张实拍图，沉淀 3 项客观偷师改进点 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
-| ISS-026 | 2026-12-14 | 2026-12-14 | 旧稿重排时标题偏移、结论条及分栏正文越界 | 复用页眉，按内容分配空间，校验实际文字边界 | 脱敏回归通过，待内网 WPS 复核 | V3 本地 |
+| ISS-026 | 2026-12-14 | 2026-12-14 | 旧稿重排时标题偏移、结论条及分栏正文越界 | 复用页眉，按内容分配空间，校验实际文字边界 | 脱敏回归通过，待内网 WPS 复核 | `d2ce348` |
+| `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | 本次提交 |
 
 ---
 
@@ -731,3 +732,36 @@
 - 验证。tests/test_layout_regression.py 覆盖混合页眉、长短内容及边界异常，原有单元与边界测试、核心流水线通过。LibreOffice 渲染中结论末行从越界 4.2 pt 到留白 7.5 pt，三行正文从越界 14.7 pt 到留白 8.0 pt。三张内容页标题坐标一致。
 - 本机工具链对照。相同七场景每轮 39 页，基线 b1a5fab 与候选交替运行三轮，各 21 套。每套四个 CLI 步骤合计耗时的中位数 6.352 → 6.661 秒（+4.9%），P95 7.942 → 8.194 秒（+3.2%）。均无错误和警告。仅测本机编译、校验、截图、导出。内网模型端到端延迟与 WPS 效果仍需实测。
 - 补充测速。两版同在等深路径，清除复制时的旧缓存并预编译后，按相同方式交替运行三轮，各 21 套。中位数 6.016 → 6.047 秒（+0.5%），P95 7.671 → 7.628 秒（-0.6%）。两种环境的数据均保留，内网环境另行验收。
+
+---
+
+### `ISS-027`：V3 用户模板参考能力增强、OOXML 全链路往返保真与多边形对比度检测修复
+
+- **发现时间**：2026-12-14
+- **修复时间**：2026-12-15 00:42
+- **问题分类**：意图路由 / 反向解析与预览导出一致性 / 质量门禁消误报（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+1. **参考模板新建时易退回内置主题与默认素材**：`SKILL.md` 新建分支要求“已明确风格偏好就匹配 16 套内置主题”，并在第二步无条件推荐内置全幅底图、3D 主体与骨架宏，与用户“按上传 PPTX 模板做新内容”的意图冲突。
+2. **图片取色与显式主题覆盖顺序颠倒、不支持列表色板**：`skeleton_expander.py` 先合并 `theme_override` 后执行 `style_reference` / 封面取色，导致显式颜色被覆盖；且仅合并字典类型，`theme_override.chartPalette` 列表被忽略；误传 `.pptx` 给 `style_reference` 时直接触发图像解码异常。
+3. **`convert` 主题色写死且丢失关键物理属性**：`converter_pptx.py` 中 `discovered_colors` 为固定静态色值，未解析母版 `a:clrScheme` / `p:clrMap` / `<p:style>` 引用；形状旋转、`a:avLst` 调节值（含 `0`）、透明度、字面 `a:custGeom` 自定义路径、`<p:grpSp>` 嵌套组合、图片 `a:srcRect` 偏心裁切、多样式富文本、表格合并与深底表头白字/边线、环形图 `c:holeSize` 孔径及单扇区/序列配色在往返中丢失；同时 HTML 预览与 PPTX 导出的默认图表色板和 `pie` 默认内径不一致。
+4. **质检器对多边形背景与自由画布页存在误报**：`checker.py` 仅查 `svg path` 未做几何轮廓命中，导致菱形等 `polygon` 上的白字被误判为落在浅色画布上（误报 `LowContrast`），且未知自由页统一归为 `raw:text_layout` 触发连续重复布局误报。
+
+#### 2. 修复方案
+1. **`SKILL.md` + `references/pptd-spec.md`**：
+   - 新建分支明确用户指定设计参考时优先遵循其范围（区分内容源与设计源、复用相符 `.page` 构图、清除旧事实/备注/署名），将 16 套主题墙与内置素材/骨架偏好限定在用户未指定的设计部分；补充 `style_reference`（仅图片）与 `convert`（PPTX 结构及 `summary` 回执）边界说明。
+2. **`scripts/core/skeleton_expander.py` + `scripts/core/schema.py` + `scripts/core/chart_builder.py` + `scripts/core/renderer_html.py` + `scripts/core/exporter_pptx.py`**：
+   - 主题合并顺序统一为“内置默认 → 可选图片取色 → 显式 `theme_override`”，支持非空列表覆盖 `theme_override.chartPalette`；`style_reference` 误传 `.pptx/.potx` 明确报错指路 `convert`，图片缺失/不可读写入 `style_warnings` 回执；
+   - 在 `schema.py` 统一 `DEFAULT_CHART_PALETTE` 与 `chart_hole_percent`（`pie` 默认实心，`innerRadius` 预览与导出 `<c:holeSize>` 1:1 对齐，补齐水平百分比堆叠条形图）；
+   - `renderer_html.py` 同步 `triangle / chevron / homePlate` 调节参数、图片旋转与显式 `crop` 视口及字体白名单回退优先级；`exporter_pptx.py` 补全页面与表格实际字体的 `fonts` 回执统计。
+3. **`scripts/core/converter_pptx.py` + `scripts/byd_ppt.py`**：
+   - 移除硬编码 `discovered_colors`，解析母版 `clrScheme` + `clrMap` + `<p:style>`（`fillRef / lnRef / fontRef`）及 `lumMod / lumOff / satMod / satOff / tint / shade / alpha`；`convert` 回执新增轻量 `summary`（页数、尺寸、观测背景/填充/文字色频次、图表类型与已识别 `losses`）；
+   - 完整保留旋转、负坐标出血、`prstGeom` 调节值（含 `0`）、填充与文字独立透明度、字面 `custGeom` 矢量路径（不可表达的复杂公式路径记入 `losses` 且不生成假方块）、`<p:grpSp>` 嵌套组合坐标展开、非对称翻转 `flip` 损失记录、线条翻转端点与箭头、图片 `srcRect` 显式裁切与蒙版、多运行富文本、合并表格单元格文字样式/填充/四周边线以及饼图/环形图孔径与配色。
+4. **`scripts/core/checker.py` + `tests/test_unit_and_edge_cases.py`**：
+   - DOM 对比度检查改用 `getScreenCTM() + isPointInFill()` 精确命中旋转与多边形 SVG 轮廓，未知自由页签名返回 `None` 消除假重复告警；
+   - 新增 `test_v3_template_reference_roundtrip_and_harness()` 脱敏合成回归测试，覆盖上述全部正反例。
+
+#### 3. 验证结果
+- 新增脱敏合成往返与主题/多边形对比度测试、`test_unit_and_edge_cases.py`（12/12 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）、`run_e2e_7scenarios_benchmark.py`（7/7 场景）：**100% PASS**；
+- 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。

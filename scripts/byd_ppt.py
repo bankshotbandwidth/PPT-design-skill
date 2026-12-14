@@ -152,8 +152,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "convert":
-        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output)
-        print(json.dumps({"ok": True, "pptd": str(entry)}, ensure_ascii=False))
+        summary = {}
+        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary)
+        print(json.dumps({"ok": True, "pptd": str(entry), "summary": summary}, ensure_ascii=False))
         return 0
 
     if args.cmd == "patch":

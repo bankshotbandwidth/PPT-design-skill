@@ -15,6 +15,17 @@ from typing import Any
 
 import yaml
 
+DEFAULT_CHART_PALETTE = [
+    "#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949",
+    "#16283C", "#C0652B", "#4A6B8A", "#5E1F2D", "#8A84C7",
+]
+
+
+def chart_hole_percent(series: dict[str, Any]) -> int:
+    radius = float(series.get("innerRadius") or 0)
+    return max(10, min(90, round(radius * 100))) if radius > 0 else 0
+
+
 VALID_ELEMENT_TYPES = {"text", "shape", "line", "image", "icon", "table", "chart"}
 VALID_CHART_TYPES = {
     "bar", "line", "area", "scatter", "bubble", "candlestick",

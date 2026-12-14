@@ -575,6 +575,8 @@ def export_pptd_to_pptx(
                 _apply_morph_anchor_name(tb, el)
                 if el.get("rotation"):
                     tb.rotation = float(el["rotation"])
+                lat_f, ea_f = _split_font_family(base.get("fontFamily"), safe_office_fonts=safe_office_fonts)
+                used_fonts.update(f for f in (lat_f, ea_f) if f)
                 _write_rich_text_frame(
                     tb.text_frame,
                     content.get("text", ""),
@@ -770,6 +772,8 @@ def export_pptd_to_pptx(
                         cell.margin_top = Pt(4)
                         cell.margin_bottom = Pt(4)
                         apply_cell_borders_ooxml(cell._tc, merged.get("border"), tc)
+                        lat_f, ea_f = _split_font_family(merged.get("fontFamily"), safe_office_fonts=safe_office_fonts)
+                        used_fonts.update(f for f in (lat_f, ea_f) if f)
                         _write_rich_text_frame(
                             cell.text_frame,
                             cell_spec.get("text", ""),

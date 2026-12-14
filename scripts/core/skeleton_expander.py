@@ -3100,15 +3100,11 @@ def compile_blueprint_to_pptd(
 
     theme_id = resolve_theme_id(bp.get("theme_id") or "cleanroom_optical_silver")
     theme_block = build_pptd_theme_block(theme_id)
-    if isinstance(bp.get("theme_override"), dict):
-        for k, v in bp["theme_override"].items():
-            if isinstance(v, dict) and isinstance(theme_block.get(k), dict):
-                theme_block[k].update(v)
-
     themes_all = load_themes()
     is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
 
     # Optional P1/P2 Chameleon Auto-Palette from cover image or explicit style_reference image
+    style_warnings = []
     ref_img_spec = bp.get("style_reference")
     if ref_img_spec:
         ref_p = Path(str(ref_img_spec))
@@ -3116,9 +3112,18 @@ def compile_blueprint_to_pptd(
             c1 = blueprint_path.parent / ref_p
             c2 = SKILL_ROOT / "assets" / "curated_media" / ref_p
             ref_p = c1 if c1.exists() else c2
-        if ref_p.exists():
+        if ref_p.suffix.lower() in (".pptx", ".potx"):
+            raise ValueError("style_reference accepts images only. Use convert for PowerPoint templates.")
+        if not ref_p.is_file():
+            style_warnings.append("style_reference not found. No reference colors applied.")
+        else:
             from ..shared.color_extractor import extract_style_dna
-            dna = extract_style_dna(ref_p, THEMES_PATH)
+            try:
+                dna = extract_style_dna(ref_p, THEMES_PATH)
+            except (OSError, ValueError):
+                dna = {}
+            if not dna.get("colors"):
+                style_warnings.append("Cannot read style_reference. No reference colors applied.")
             if dna.get("colors"):
                 theme_block.setdefault("colors", {}).update(dna["colors"])
                 if dna.get("chartPalette"):
@@ -3139,6 +3144,15 @@ def compile_blueprint_to_pptd(
                 c_path = c1 if c1.exists() else c2
             if c_path.exists():
                 _apply_auto_palette_from_cover(c_path, theme_block, is_dark_theme)
+
+    if isinstance(bp.get("theme_override"), dict):
+        for k, v in bp["theme_override"].items():
+            if isinstance(v, dict) and isinstance(theme_block.get(k), dict):
+                theme_block[k].update(v)
+            elif k == "chartPalette":
+                if not isinstance(v, list) or not v or not all(isinstance(c, str) and c.strip() for c in v):
+                    raise ValueError("theme_override.chartPalette requires a non-empty color list")
+                theme_block[k] = list(v)
 
     deck_meta: dict[str, Any] = {
         "footer_text": str(bp.get("footer_text") or "").strip(),
@@ -3310,6 +3324,7 @@ def compile_blueprint_to_pptd(
         report.update({
             "pages": len(page_refs),
             "theme_id": theme_id,
+            "style_warnings": style_warnings,
             "copied_media": len(copied_media),
             "missing_media": missing_media,
             "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
