@@ -1,0 +1,485 @@
+{
+  "assets_dir": "docs/eval_assets/v3_vs_ppt_master_r2",
+  "reference_templates": {
+    "E7_ref_orange": {
+      "source_pptx": "橙光活力.pptx",
+      "pages": 16,
+      "cover": {
+        "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_ref_orange_cover.jpg",
+        "width": 960,
+        "height": 540,
+        "size_kb": 38.0
+      },
+      "sheet": {
+        "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_ref_orange_sheet.jpg",
+        "width": 1500,
+        "height": 1882,
+        "size_kb": 245.1
+      }
+    }
+  },
+  "cases": {
+    "E1": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1571,
+          "size_kb": 275.7
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 56.9
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 66.7,
+          "page": 11,
+          "description": "原生柱状图与 65 分核心权重洞察页（零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 289.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 54.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E1_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 62.7,
+          "page": 9,
+          "description": "原生横向评分柱图与四维度权重拆解页"
+        }
+      }
+    },
+    "E2": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 238.1
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 63.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 60.7,
+          "page": 8,
+          "description": "深色代码改造正例焦点页（锐利直角容器，<400 Tokens/次）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 226.0
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 45.9
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E2_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.6,
+          "page": 8,
+          "description": "深色代码改造前后双栏同屏对比页"
+        }
+      }
+    },
+    "E3": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 207.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 52.9
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 64.8,
+          "page": 3,
+          "description": "7–9 月营收与毛利率原生双轴组合图与右侧洞察页"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 183.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 58.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E3_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.8,
+          "page": 3,
+          "description": "深绿鎏金风月度营收原生柱图与紧凑三线表组合页"
+        }
+      }
+    },
+    "E4": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 210.7
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 61.1
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 68.7,
+          "page": 6,
+          "description": "四层解耦高可用采集架构图（零重叠、层次清晰）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 241.7
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 58.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E4_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 87.5,
+          "page": 6,
+          "description": "四层物理隔离与背压防御工程架构图"
+        }
+      }
+    },
+    "E5": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 203.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 83.1
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 71.9,
+          "page": 3,
+          "description": "现代 Bento 网格总览页（99.95%/-32%/3个域/1项审批 + 3D 透明主体）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 189.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 38.4
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E5_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 73.5,
+          "page": 4,
+          "description": "批处理耗时相对基线对比条形图页（100% vs 68%）"
+        }
+      }
+    },
+    "E6": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 208.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 54.5
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 65.2,
+          "page": 3,
+          "description": "CLI Patch 局部改标题 + 腾势蓝主题原生双轴图表无损联动页"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 186.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 59.4
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E6_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.0,
+          "page": 3,
+          "description": "局部改标题 + 腾势深蓝鎏金换肤原生图表与表格页"
+        }
+      }
+    },
+    "E7": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 189.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 45.5
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 52.0,
+          "page": 5,
+          "description": "《橙光活力》模板高保真原生环形图（holeSize=55）与首字耗时压降 66.1% 洞察页"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 165.0
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 43.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E7_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 48.0,
+          "page": 3,
+          "description": "《橙光活力》模板 Roundtrip 原生柱状图与核心实测指标解读页"
+        }
+      }
+    },
+    "E8": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 177.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 114.4
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 55.4,
+          "page": 4,
+          "description": "重构后的核心作业环节改造前后原生极简三线对比表（0 丢字）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 638,
+          "size_kb": 138.9
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 43.8
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E8_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.5,
+          "page": 3,
+          "description": "重构后的四大作业环节效率与质量原生对比表（0 丢字）"
+        }
+      }
+    },
+    "E9": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 211.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 66.7
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 68.6,
+          "page": 7,
+          "description": "四大制造基地良率/自动化率与异常停线时长三系列原生组合图页"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 196.0
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 43.9
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E9_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 73.9,
+          "page": 3,
+          "description": "1–10 月交付量原生柱图页（右栏解读区出现明显文字重叠）"
+        }
+      }
+    },
+    "E10": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 2193,
+          "size_kb": 409.1
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 92.7
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 71.1,
+          "page": 11,
+          "description": "9:16 竖屏手机驾驶舱素材与右侧三大指标混排页（零裁切零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1882,
+          "size_kb": 434.0
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 49.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r2/E10_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 83.4,
+          "page": 11,
+          "description": "9:16 竖屏手机驾驶舱素材与右侧指标说明页（带手机样机框）"
+        }
+      }
+    }
+  },
+  "total_images": 62,
+  "total_size_mb": 7.18
+}

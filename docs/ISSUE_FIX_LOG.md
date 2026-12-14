@@ -41,7 +41,8 @@
 | ISS-026 | 2026-12-14 | 2026-12-14 | 旧稿重排时标题偏移、结论条及分栏正文越界 | 复用页眉，按内容分配空间，校验实际文字边界 | 脱敏回归通过，待内网 WPS 复核 | `d2ce348` |
 | `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | `2baad0e` |
 | `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b15a328` |
-| `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | `ba898e8` |
+| `ISS-030` | 2026-12-15 | 2026-12-15 02:55 | Round 2 10 场景全量复测与 `ISS-027/028/029` 实战验收报告发布 | 升级 E7 为真实 16 页复杂企业模板《橙光活力.pptx》、E9 为 4 张异构原生图表压测，完成 BYD V3 vs `ppt-master` v6.11.0 10 场景双边独立复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，均耗时 121.6s vs 225.2s 快 1.85×，公平审计 10/10 vs 9/10，1/104 页轻微擦碰 vs 15/96 页重叠/裁切）；实证 `ISS-027/028/029` 全项 0 复发，发布 Markdown 报告、纯离线交互 HTML 及 62 张实拍图，并诚实登记 `R2-EDGE-01/02/03` 下阶段优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -770,48 +771,6 @@
 
 ---
 
-### `ISS-029`：V3 全量代码与文档深度验收消缺（横柱图 P0 / 透明 PNG 采样 / 同名图片 / 图表与 Patch 边界 / 文档对齐）
-
-- **发现时间**：2026-12-15
-- **修复时间**：2026-12-15 01:50
-- **问题分类**：全链路渲染与导出一致性 / 静态与视觉质检精度 / 文档口径对齐（`feat/v3-visual-and-canvas` 分支）
-- **关联 Commit**：本次提交
-
-#### 1. 问题现象与根因
-对 `feat/v3-visual-and-canvas` 最新版本全部文档、18 个运行脚本与 154 张资产索引开展系统验收，复现并定位出以下缺陷：
-1. **【P0】横柱图 `convert -> check/screenshot -> export` 往返崩溃**：`converter_pptx.py` 与 `chart_builder.py` 约定横柱图为 `yAxis: {type: category}` + `encode: {x: category, y: value}`，而 `renderer_html.py` 将其反读为 `y=category, x=value`，导致渲染时直接抛出 `ValueError: could not convert string to float`；而若按 ECharts 习惯写 `{y: category, x: value}`，`schema.py` 又误报 `NonNumericValueError` 且 `chart_builder.py` 导出崩溃。
-2. **【P1】透明 PNG 3D 主体边角被当成纯黑 `#000000` 误报 `LowContrast`**：`checker.py` 的 `_sample_image_region_hex()` 使用 `im.convert("RGB")`，透明像素 `(0,0,0,0)` 转成纯黑，导致深色文字略微靠近透明 3D 摆件包围盒即触发误报 Error。
-3. **【P1】同名用户图片静默覆盖与旧缓存不刷新**：`skeleton_expander.py` 的 `_localize_image_ref()` 直接以 `src_img.name` 落盘且 `if not dst_img.exists()` 跳过拷贝，不同目录含同名图（如 `a/photo.png` 与 `b/photo.png`）或原地更新源文件后重编会静默复用错误/陈旧文件。
-4. **【P1】多系列散点/气泡图丢失、`area` 缺 100% 堆叠、`darkBg` 渐变停靠点未同步、`patch el --fill` 失效及 `style-dna` 传 `.pptx` 抛堆栈**：
-   - `chart_builder.py` 导出 `scatter/bubble` 时仅处理 `series[0]`，且 `area` 仅处理 `stack == "value"` 未处理 `stack == "percent"`；
-   - `skeleton_expander.py` 在 `style_reference` 或 `theme_override` 修改 `darkBg` 后未重算 `darkBgLight/darkBgDeep`；
-   - `patch_deck.py` 的 `patch el --fill` 对 `text` 元素写了无效顶层 `fill`（未改 `content.color`），对半透明 `shape` 则直接抹掉了原 `fill.alpha`；
-   - `byd_ppt.py style-dna` 与 `color_extractor.py` 遇到 `.pptx` 或损坏图片时直接抛 `PIL.UnidentifiedImageError` 堆栈。
-5. **【P2】文档口径存在 3 处冲突**：`references/editorial-design-rules.md` 缺少“仅适用于无设计参考/未指定部分”的作用域声明，与 `SKILL.md` 参考模板模式口径冲突；`SKILL.md` 顶部 CLI 摘要漏写 `compile` 告警回执字段与 `convert` `summary` 回执；`references/pptd-spec.md` 第 1 章图片路径说明未同步内置图库短路径且图标数量写 `60+`（实际 66 款）。
-
-#### 2. 修复方案
-1. **`scripts/core/renderer_html.py` + `scripts/core/chart_builder.py` + `scripts/core/schema.py`**：
-   - 统一横柱图（`yAxis.type == "category"`）数值列自动识别逻辑，双向兼容 `{x: category, y: value}` 与 `{y: category, x: value}`，在 `schema` 校验、`renderer_html` 预览与 `chart_builder` 导出三端彻底消除崩溃与误报；
-   - `chart_builder.py` 遍历导出 `scatter` / `bubble` 全量 `series`，并为 `area` 补齐 `stack == "percent"` -> `XL_CHART_TYPE.AREA_STACKED_100`。
-2. **`scripts/core/checker.py`**：
-   - `_sample_image_region_hex()` 改为 `RGBA` 采样，仅统计不透明像素（`alpha >= 32`），若区域不透明占比 `< 25%` 返回 `None`；并支持沿图片叠层栈向下穿透检测（透明层不误报，且不掩盖下方真实深色底图的低对比度缺陷）。
-3. **`scripts/core/skeleton_expander.py`**：
-   - `_localize_image_ref()` 引入 `sha256` 内容校验与编译期去重表：相同内容直接复用、源文件更新自动刷新、不同目录同名文件自动加 8 位哈希后缀防静默覆盖；
-   - 在 `style_reference` / `theme_override` 合并完成后，若 `darkBg` 变更且未显式覆盖 `darkBgLight / darkBgDeep`，自动调用 `derive_dark_gradient_stops()` 同步更新深色渐变停靠点。
-4. **`scripts/core/patch_deck.py` + `scripts/byd_ppt.py` + `scripts/shared/color_extractor.py`**：
-   - `patch el --fill` 对 `text` 元素更新 `content.color`，对 `shape/icon` 保留原 `fill.alpha` 仅替换颜色为实色填充；
-   - `style-dna` 拦截 `.pptx/.potx` 并返回指路 `convert` 的 JSON 错误，`extract_palette_from_image` 捕获图像解码异常返回 `{}`。
-5. **`references/editorial-design-rules.md` + `SKILL.md` + `references/pptd-spec.md`**：
-   - 补齐 `editorial-design-rules.md` 顶部适用范围说明，对齐 `SKILL.md` CLI 回执清单与 `pptd-spec.md` 第 1 章内置短路径/66 款图标口径。
-6. **`tests/test_unit_and_edge_cases.py`**：
-   - 新增 `test_iss029_audit_regressions()` 完整覆盖上述 7 类脚本修复项。
-
-#### 3. 验证结果
-- `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
-- 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。
-
----
-
 ### `ISS-028`：参考模板模式直引离线精选视觉资产（零拷贝回退解析）与克制点睛边界
 
 - **发现时间**：2026-12-15
@@ -844,7 +803,7 @@
 - **发现时间**：2026-12-15
 - **修复时间**：2026-12-15 01:50
 - **问题分类**：全链路渲染与导出一致性 / 静态与视觉质检精度 / 文档口径对齐（`feat/v3-visual-and-canvas` 分支）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`ba898e8`
 
 #### 1. 问题现象与根因
 对 `feat/v3-visual-and-canvas` 最新版本全部文档、18 个运行脚本与 154 张资产索引开展系统验收，复现并定位出以下缺陷：
@@ -878,3 +837,42 @@
 #### 3. 验证结果
 - `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
 - 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。
+
+---
+
+### `ISS-030`：Round 2 10 场景全量复测（含真实《橙光活力》模板）与 `ISS-027/028/029` 实战验收报告发布
+
+- **发现时间**：2026-12-15
+- **修复/发布时间**：2026-12-15 02:55
+- **问题分类**：端到端实战基准评测 / 回归验收 / 离线可视化报告（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 评测升级与核心验收目标
+在 `ISS-027`（用户模板参考路由 + OOXML 往返保真 + 环形图孔径/表格边线）、`ISS-028`（纯 `.page` 免拷贝直引离线视觉资产与克制点睛边界）与 `ISS-029`（横柱图 P0 往返崩溃 + RGBA 透明 PNG 采样 + 同名图防覆盖 + `darkBg` 同步等）连续落地后，开展 **Round 2 10 场景全量加难复测**（BYD PPT Maker V3 vs `ppt-master` v6.11.0）：
+1. **E7 升级为真实 16 页复杂企业模板《橙光活力.pptx》**（暖米底 `#FFF7EE` + 活力橙 `#FF6B35` + 专属几何封面/章节/封底），检验双边高保真模板仿写、防串稿与企业字体合规性；
+2. **E9 升级为 4 张异构原生图表压测**（含 `ISS-029` 横向条形图 `barDir="bar"` 与三系列组合图）；
+3. 全部 20 套成稿 + 原版《橙光活力》模板统一经 **LibreOffice 25 无头渲染为 130 DPI 真实画面**，由独立验证官执行 OOXML 底层审计、人工逐页盲审及回归单测复核。
+
+#### 2. 核心实测结果与 `ISS-027/028/029` 验收矩阵
+1. **综合战绩**：**BYD PPT Maker V3 `10 胜 0 平 0 负`**（较 Round 1 的 `9W-1T-0L` 进一步扩大优势；客观记入 E3 窄胜对手 3 图 3 表、E6 耗时打平、E8 附注 P01 轻微擦碰）。
+2. **耗时与 Round 2 vs Round 1 变化**：
+   - BYD V3 总耗时 **1215.6s**（均 **121.6s**，区间 64.1s–282.5s） vs `ppt-master` 总耗时 **2252.2s**（均 **225.2s**，区间 65.2s–337.2s），BYD V3 仍保持 **1.85×** 速度优势；
+   - 较第一轮均值上升（70.6s → 121.6s）主要源于：① E7 升级真实 16 页复杂模板（BYD 282.5s / PM 305.3s）；② E9 4 图表压测（166.8s）与 E2 多轮精修（158.2s）；③ 4-Worker 宿主机并发负载争抢。
+3. **真实渲染稳定性与公平审计**：
+   - 排版稳定性：BYD V3 104 页中仅 **1/104 页（E8 P01）** 出现轻微擦碰，对比 `ppt-master` **15/96 页（9/10 套）** 重叠或裁切；
+   - 公平审计（已剔除 `Microsoft YaHei` 别名误报）：BYD V3 **10/10 PASS** vs `ppt-master` **9/10 PASS**（E7 残留非企业字体 `MiSans` / `得意黑` 真实 FAIL）；
+   - 资产与结构：BYD V3 9 图 9 表 + 46 张嵌入媒体（0 隐式阴影、0 重复媒体块） vs `ppt-master` 11 图 14 表 + 8 张嵌入媒体（8/10 套 0 配图）。
+4. **`ISS-027 / ISS-028 / ISS-029` 全项 VERIFIED PASS（0 复发）**：
+   - `ISS-027`：E7 高保真复用《橙光活力》暖色与几何造型、企业字体 100% 合规、`chart2.xml` 实测原生 `doughnutChart` `holeSize="55"`、P09 橙底白字原生表含 64 个 `<a:lnL/R/T/B>` 边线标签、0 多边形误报与假重复告警；
+   - `ISS-028`：E7 `deck/media/` 为空目录（0 拷贝文件），`.page` 直接解析 `cutouts_png/cut_25_smart_cockpit.png`、`insets_4x3/ins_15.jpg`、`cutouts_png/cut_03_ai_chip.png` + 3 枚 `fas:*` 图标成功嵌入 `output.pptx`，封面/章节/封底 0 全屏底图覆层；
+   - `ISS-029`：E9 P06 `chart3.xml` 零崩溃导出原生横柱图 `barDir="bar"`；全 10 套共 31 枚 RGBA 透明 PNG 0 例 `LowContrast` 误报；全 10 套 `dup_media_blobs = 0`；E6 切腾势蓝后 P09 `darkBg` 深色渐变无缝同步；`test_unit_and_edge_cases.py` 13/13 组 100% PASS。
+5. **新捕获边角（诚实入库待优化）**：
+   - `R2-EDGE-01`（Medium）：BYD V3 E8 P01 18 字长标题在 LibreOffice 微软雅黑字宽下折 3 行，末行底缘轻微擦碰副标题顶缘（Chromium 预览未报警）；
+   - `R2-EDGE-02`（Low）：E9 P06 HTML 预览横柱图对 6+ 字中文 Y 轴标签左侧边距略紧且单系列灰柱略淡；
+   - `R2-EDGE-03`（Info）：E7 继承原模板 `#FF6B35` 橙底白字触发 8 条非阻塞对比度 warning，可按 WCAG AA 大文本 3.0:1 阈值优化降噪。
+
+#### 3. 新增交付物与验证
+- 新增中文白话横评报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND2.md`；
+- 新增纯离线零外链交互报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND2.html`（含 E7 原版《橙光活力》三方同屏对照、SVG 耗时图、ISS-027/028/029 验收卡片与全屏 Lightbox）；
+- 新增 62 张脱敏实拍资产与索引：`docs/eval_assets/v3_vs_ppt_master_r2/*`；
+- 无头浏览器全量交互校验：62/62 张图片 `naturalWidth > 0`、0 JS Console 报错、0 外部网络请求、E7 三栏与 Lightbox 交互全部通过。
