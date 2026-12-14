@@ -17,6 +17,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .layout_solver import _est_text_w as _estimate_text_width_pt, estimate_block_height, fit_rows
 from .schema import HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
@@ -267,21 +268,6 @@ def _balance_display_title(raw_title: Any, font_size: float, box_w: float) -> st
     return s
 
 
-def _estimate_text_width_pt(text: str, font_size: float) -> float:
-    """Estimate rendered width in pt for CJK + ASCII text (used for pills & highlighters)."""
-    w = 0.0
-    for ch in str(text or ""):
-        if ord(ch) > 127:
-            w += font_size * 1.02
-        elif ch.isupper():
-            w += font_size * 0.66
-        elif ch == " ":
-            w += font_size * 0.32
-        else:
-            w += font_size * 0.56
-    return w
-
-
 def _make_pastel_pill(
     el_prefix: str,
     text: str,
@@ -424,7 +410,7 @@ def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
 
 
 def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> list[dict[str, Any]]:
-    """Universal bottom one-line So-What conclusion strip anchored above the footer hairline (y=456..494)."""
+    """Grow upwards from the footer, leaving the main area usable even on overflow."""
     so_what = str(spec.get("so_what") or spec.get("synthesis") or "").strip()
     if not so_what:
         return []
@@ -433,11 +419,15 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
     txt_col = "$darkText" if is_dark else "$text"
     label = str(spec.get("so_what_label") or "核心结论").strip()
     lbl_w = max(56.0, min(116.0, _estimate_text_width_pt(label, 11.0) + 12.0))
+    needed = estimate_block_height(so_what, 832 - lbl_w, 12.5, 12.5 * deck_meta["body_leading"])
+    # A footer can use up to 1/4 of the content area. Preserve longer text for check.
+    height = min(92, max(38, needed + 16))
+    top = 494 - height
     return [
         {
             "elementId": "so_what_bg",
             "elementType": "shape",
-            "bounds": [48, 456, 864, 38],
+            "bounds": [48, top, 864, height],
             "shapeName": "roundRect",
             "adjustments": [5500],
             "fill": _surface_field_fill(deck_meta, elevated=True),
@@ -446,14 +436,14 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
         {
             "elementId": "so_what_bar",
             "elementType": "shape",
-            "bounds": [48, 456, 3.5, 38],
+            "bounds": [48, top, 3.5, height],
             "shapeName": "rect",
             "fill": {"type": "solid", "color": acc_col},
         },
         {
             "elementId": "so_what_lbl",
             "elementType": "text",
-            "bounds": [62, 464, round(lbl_w, 1), 22],
+            "bounds": [62, top + 8, round(lbl_w, 1), height - 16],
             "content": {
                 "style": "$kicker",
                 "fontSize": 11,
@@ -467,7 +457,7 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
         {
             "elementId": "so_what_text",
             "elementType": "text",
-            "bounds": [round(68 + lbl_w, 1), 462, round(832 - lbl_w, 1), 26],
+            "bounds": [round(68 + lbl_w, 1), top + 6, round(832 - lbl_w, 1), height - 12],
             "content": {
                 "style": "$body",
                 "fontSize": 12.5,
@@ -478,6 +468,27 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
             },
         },
     ]
+
+
+def _fits_shared_header(spec: dict[str, Any], top: float, bottom: float) -> bool:
+    """Never move absolute artwork or duplicate a manually supplied heading."""
+    if spec.get("pageType", "content") != "content":
+        return False
+    for item in spec.get("elements") or []:
+        if not isinstance(item, dict):
+            return False
+        content = item.get("content") or {}
+        if item.get("elementId") in {"action_title", "kicker", "footer_page"}:
+            return False
+        if content.get("style") == "$pageTitle" or (spec.get("title") and content.get("text") == spec["title"]):
+            return False
+        try:
+            _, y, _, h = map(float, item["bounds"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if y < top or y + h > bottom:
+            return False
+    return True
 
 
 def _header_and_footer(
@@ -1061,12 +1072,26 @@ def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int,
     return {"pageType": "table_of_contents", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
 
+def _point_rows(points, top, bottom, width, size, offset, deck_meta):
+    """Share spare space between separated text rows without changing font size."""
+    leading = size * deck_meta["body_leading"]
+    heights = []
+    for point in points:
+        body = str(point.get("body") or "") if isinstance(point, dict) else ""
+        # Leave breathing room for the hairline 6pt above the following row.
+        heights.append(offset + estimate_block_height(body, width, size, leading) + 14)
+    y = top
+    for i, height in enumerate(fit_rows(bottom - top, heights)):
+        yield i, points[i], y, height
+        y += height
+
+
 def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Editorial 3:7 split: Left tonal surface thesis field + Right hairline-separated structured items."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 126 if spec.get("subtitle") else 112
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 492
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 492
     field_h = bot_y - top_y
 
     # Left 30% tonal surface field with crisp 0.6pt projector-safe hairline
@@ -1134,11 +1159,8 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
 
     # Right 64% hairline-separated evidence points
     points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "asymmetric_3_7", "points")
-    n = max(1, len(points))
-    avail_h = bot_y - top_y
-    row_h = avail_h / n
-    for i, pt in enumerate(points):
-        y = top_y + i * row_h
+    n = len(points)
+    for i, pt, y, row_h in _point_rows(points, top_y, bot_y, 486, 12.5, 32, deck_meta):
         p_head = pt.get("heading", "") if isinstance(pt, dict) else str(pt)
         p_body = pt.get("body", "") if isinstance(pt, dict) else ""
         p_tag = pt.get("tag", f"{i+1:02d}") if isinstance(pt, dict) else f"{i+1:02d}"
@@ -1186,7 +1208,11 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     gap = 14.0
     col_w = (864.0 - gap * (n - 1)) / n
     takeaway_txt = str(spec.get("takeaway") or spec.get("so_what") or spec.get("synthesis") or "").strip()
-    card_h = 282.0 if takeaway_txt else 330.0
+    card_h = 330.0
+    if takeaway_txt:
+        needed = estimate_block_height(takeaway_txt, 718, 13, 13 * deck_meta["body_leading"])
+        tk_h = min(92, max(64, needed + 16))
+        card_h = min(282, 492 - top_y - 18 - tk_h)
 
     for i, m in enumerate(metrics):
         x = 48.0 + i * (col_w + gap)
@@ -1277,7 +1303,6 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     # Compact bottom synthesis takeaway band (consistent with _make_synthesis_strip, no oversized empty box)
     if takeaway_txt:
         tk_y = int(top_y + card_h + 18)
-        tk_h = min(64, max(54, 492 - tk_y))
         els.append({
             "elementId": "takeaway_bg",
             "elementType": "shape",
@@ -1314,7 +1339,7 @@ def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 122 if spec.get("subtitle") else 108
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 488
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 488
     chart_h = bot_y - top_y - 8
     chart_cfg = dict(spec.get("chart") or {})
     chart_cfg["elementId"] = "main_chart"
@@ -1395,7 +1420,7 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 124 if spec.get("subtitle") else 110
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 490
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 490
     panel_h = bot_y - top_y
     left = spec.get("left") or {}
     right = spec.get("right") or {}
@@ -1483,7 +1508,7 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
     stages = list(spec.get("stages") or [])[:5]
     n = max(1, len(stages))
     axis_y = 208 if synth_els else 228
-    desc_h = 166 if synth_els else 178
+    desc_h = min(166, synth_els[0]["bounds"][1] - axis_y - 66) if synth_els else 178
     els.append({
         "elementId": "tl_axis",
         "elementType": "line",
@@ -1577,8 +1602,8 @@ def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: i
         t_rows.append(b_row)
 
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    has_bottom_note = bool(synth_els or spec.get("note"))
-    table_h = (444 - top_y) if has_bottom_note else (486 - top_y)
+    bottom = synth_els[0]["bounds"][1] - 12 if synth_els else (444 if spec.get("note") else 486)
+    table_h = bottom - top_y
     els.append({
         "elementId": "editorial_table",
         "elementType": "table",
@@ -1614,7 +1639,7 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 122 if spec.get("subtitle") else 108
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 486
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 486
     layers = list(spec.get("layers") or [])[:4]
     n = max(1, len(layers))
     gap = 16 if synth_els else 18
@@ -1704,7 +1729,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 124 if spec.get("subtitle") else 110
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 488
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 488
     img_h = (bot_y - top_y - (26 if spec.get("image_caption") else 4))
     img_src = str(spec.get("image") or "")
     img_shape = str(spec.get("image_shape") or "").strip()
@@ -1853,13 +1878,11 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
 
     points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "image_left_points", "points")
     n = max(1, len(points))
-    row_h = (bot_y - top_y) / n
     is_compact = n >= 5
     h_fs = 14 if is_compact else 15
     b_fs = 12 if is_compact else 12.5
     b_off = 26 if is_compact else 30
-    for i, pt in enumerate(points):
-        y = top_y + i * row_h
+    for i, pt, y, row_h in _point_rows(points, top_y, bot_y, 400, b_fs, b_off, deck_meta):
         ph = _strip_leading_index(pt.get("heading", "") if isinstance(pt, dict) else str(pt))
         pb = pt.get("body", "") if isinstance(pt, dict) else ""
         els.append({
@@ -2038,7 +2061,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 122 if spec.get("subtitle") else 108
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    bot_y = 446 if synth_els else 492
+    bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 492
     avail_h = bot_y - top_y
     gap = 14 if synth_els else 16
     top_h = int(round((avail_h - gap) * 0.46))
@@ -3121,6 +3144,7 @@ def compile_blueprint_to_pptd(
         "footer_text": str(bp.get("footer_text") or "").strip(),
         "is_dark_theme": is_dark_theme,
         "theme_colors": dict(theme_block.get("colors") or {}),
+        "body_leading": float(theme_block["textStyles"].get("body", {}).get("lineHeight", 1.35)),
     }
 
     # Optional Opt-In brand VI logo copy into media/
@@ -3202,15 +3226,14 @@ def compile_blueprint_to_pptd(
 
             els_out: list[dict[str, Any]] = []
             use_chrome = spec_copy.get("chrome")
-            if use_chrome is None and "layout" in spec_copy and (spec_copy.get("title") or spec_copy.get("section")):
-                use_chrome = True
-            has_so_what = bool(str(spec_copy.get("so_what") or spec_copy.get("synthesis") or "").strip())
+            top_y = 128.0 if spec_copy.get("subtitle") else (106.0 if spec_copy.get("title") else 48.0)
+            synth_els = _make_synthesis_strip(spec_copy, deck_meta) if use_chrome is not False else []
+            bot_y = synth_els[0]["bounds"][1] - 12 if synth_els else 490.0
+            if use_chrome is None and (spec_copy.get("title") or spec_copy.get("section")):
+                use_chrome = "layout" in spec_copy or _fits_shared_header(spec_copy, top_y, bot_y)
             if use_chrome:
                 els_out.extend(_header_and_footer(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
-                if has_so_what:
-                    els_out.extend(_make_synthesis_strip(spec_copy, deck_meta))
-                top_y = 128.0 if str(spec_copy.get("subtitle") or "").strip() else (106.0 if str(spec_copy.get("title") or "").strip() else 48.0)
-                bot_y = 444.0 if has_so_what else 490.0
+                els_out.extend(synth_els)
                 body_bounds = [48.0, top_y, 864.0, max(60.0, bot_y - top_y)]
             else:
                 body_bounds = [48.0, 48.0, 864.0, 444.0]
@@ -3251,6 +3274,8 @@ def compile_blueprint_to_pptd(
                 "background": bg_raw,
                 "elements": els_out,
             }
+            if spec_copy.get("chrome") is False:
+                page_obj["chrome"] = False
         else:
             raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
 

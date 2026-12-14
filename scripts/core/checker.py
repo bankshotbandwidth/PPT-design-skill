@@ -11,6 +11,7 @@ Dual-Layer Quality Gate Checker for byd-ppt-maker (byd_ppt.py check).
 from __future__ import annotations
 
 import io
+from statistics import median
 from pathlib import Path
 from typing import Any
 
@@ -98,7 +99,7 @@ SLIDE_DOM_INSPECTOR_JS = """
   const canvasHasBgImg = canvasBgImgStr.includes('url(');
   let canvasRgbaRaw = parseRgba(canvasCs.backgroundColor);
   if (canvasRgbaRaw[3] <= 0.02 && canvasBgImgStr.includes('gradient')) {
-    const gMatches = canvasBgImgStr.match(/rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*,\s*[\d.]+)?\s*\)/gi);
+    const gMatches = canvasBgImgStr.match(/rgba?\\(\\s*[\\d.]+\\s*,\\s*[\\d.]+\\s*,\\s*[\\d.]+(?:\\s*,\\s*[\\d.]+)?\\s*\\)/gi);
     if (gMatches && gMatches.length > 0) {
       const c0 = parseRgba(gMatches[0]);
       const c1 = parseRgba(gMatches[gMatches.length - 1]);
@@ -111,6 +112,7 @@ SLIDE_DOM_INSPECTOR_JS = """
   const textEls = Array.from(document.querySelectorAll('.ppt-text'));
   const allEls = Array.from(document.querySelectorAll('.ppt-el'));
 
+  const byId = new Map(allEls.map(el => [el.dataset.id, el]));
   textEls.forEach((el) => {
     const elId = el.getAttribute('data-id') || '';
     if (elId.startsWith('watermark_')) return;
@@ -127,10 +129,33 @@ SLIDE_DOM_INSPECTOR_JS = """
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
 
-    if (contentH > boxH + 4) {
+    // Only enforce known component relationships, not arbitrary decorative lines.
+    const bandId = {so_what_text: 'so_what_bg', takeaway_body: 'takeaway_bg'}[elId];
+    const band = byId.get(bandId);
+    const row = /^(pt_body|ip_b)_([0-9]+)$/.exec(elId);
+    const ruleId = row && (row[1] === 'pt_body' ? 'pt_rule_' : 'ip_r_') + row[2];
+    const rule = byId.get(ruleId);
+    let breach = 0;
+    if (rawTxt && (band || rule)) {
+      const r = inner.getBoundingClientRect();
+      if (band) {
+        const b = band.getBoundingClientRect();
+        breach = Math.max(b.top - r.top, r.bottom - b.bottom);
+      } else {
+        // The wrapper of an SVG line includes padding for strokes and arrows.
+        const path = rule.querySelector('svg path');
+        if (path) breach = r.bottom - path.getBoundingClientRect().top;
+      }
+    }
+    if (breach > 0.5) {
+      issues.push({
+        severity: 'Error', type: 'TextOverflow', elementId: elId,
+        detail: `Text crosses "${bandId || ruleId}" by ${Math.ceil(breach)}px. Reallocate space or split page. ${ctxTag}`
+      });
+    } else if (contentH > boxH + 4) {
       const overPx = Math.round(contentH - boxH);
       issues.push({
-        severity: overPx > Math.max(14, boxH * 0.35) ? 'Error' : 'Warning',
+        severity: band || row || overPx > Math.max(14, boxH * 0.35) ? 'Error' : 'Warning',
         type: 'TextOverflow',
         elementId: elId,
         detail: `Text overflows vertically by ${overPx}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
@@ -680,6 +705,32 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
     return "raw:text_layout"
 
 
+def _check_header_alignment(pages, issues, height):
+    """Compare identifiable content headings only, never reposition designed pages."""
+    titles = []
+    for _, rel, page in pages:
+        if page.get("pageType") != "content" or page.get("chrome") is False:
+            continue
+        for el in page.get("elements", []):
+            if el.get("elementType") != "text":
+                continue
+            content = el.get("content") or {}
+            if el.get("elementId") == "action_title" or content.get("style") == "$pageTitle":
+                b = el.get("bounds")
+                if isinstance(b, list) and len(b) == 4 and isinstance(b[1], (float, int)):
+                    titles.append((rel, el.get("elementId", ""), b[1]))
+                break
+    if len(titles) < 3:
+        return
+    baseline = median(y for _, _, y in titles)
+    if sum(abs(y - baseline) <= height * .025 for _, _, y in titles) <= len(titles) / 2:
+        return
+    for rel, eid, y in titles:
+        if abs(y - baseline) > height * .06:
+            issues.append(CheckIssue("Warning", "HeaderDrift", rel, eid,
+                f"Title y={y:g}, deck median y={baseline:g}. Check shared chrome or intentional layout."))
+
+
 def _check_deck_rhythm(
     loaded_pages: list[tuple[int, str, dict[str, Any]]],
     issues: list[CheckIssue],
@@ -750,6 +801,7 @@ def check_deck_full(
         )
 
     if page_spec is None and len(loaded_pages) >= 3:
+        _check_header_alignment(loaded_pages, issues, h)
         _check_deck_rhythm(loaded_pages, issues)
 
     if dom_check and pptd is not None and loaded_pages:

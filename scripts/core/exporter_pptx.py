@@ -258,7 +258,8 @@ def _write_rich_text_frame(
     tf.vertical_anchor = V_ALIGN_MAP.get(align[1], MSO_ANCHOR.TOP)
 
     s = str(raw_text or "")
-    if not re.search(r"<(p|ul|ol|span|strong|em|u|a|sup|sub|br)\b", s, re.IGNORECASE):
+    plain = not re.search(r"<(p|ul|ol|span|strong|em|u|a|sup|sub|br)\b", s, re.IGNORECASE)
+    if plain:
         lines = s.split("\n")
         parsed_paras = [{"runs": [{"text": ln, "style": {}}], "align": None, "line_height": None, "list_marker": None} for ln in lines]
     else:
@@ -278,10 +279,15 @@ def _write_rich_text_frame(
         p = tf.paragraphs[0] if pi == 0 else tf.add_paragraph()
         al_key = pinfo.get("align") or align[0]
         p.alignment = H_ALIGN_MAP.get(al_key, PP_ALIGN.LEFT)
-        if base_lh:
+        # Office percentage spacing scales font metrics, CSS scales the em.
+        # Use exact points for plain body copy only. Preserve mixed-size rich runs.
+        exact = plain and base_style.get("lineHeightPx")
+        if exact:
+            p.line_spacing = Pt(float(exact))
+        elif base_lh:
             p.line_spacing = float(base_lh)
         if pi > 0:
-            p.space_before = Pt(3)
+            p.space_before = Pt(base_fs * .25 if exact else 3)
 
         prefix = "•  " if pinfo.get("list_marker") == "ul" else (f"{pi+1}.  " if pinfo.get("list_marker") == "ol" else "")
         runs = pinfo["runs"] or [{"text": "", "style": {}}]
@@ -560,9 +566,11 @@ def export_pptd_to_pptx(
                 st_ref = content.get("style")
                 if isinstance(st_ref, str) and st_ref.startswith("$"):
                     base.update(tstyles.get(st_ref[1:], {}))
-                for k in ("color", "fontSize", "fontFamily", "bold", "italic", "lineHeight", "letterSpacing"):
+                for k in ("color", "fontSize", "fontFamily", "bold", "italic", "lineHeight", "lineHeightPx", "letterSpacing"):
                     if k in content and content[k] is not None:
                         base[k] = content[k]
+                if st_ref == "$body" and content.get("wrap", True) and float(base.get("lineHeight") or 0) >= 1.3:
+                    base.setdefault("lineHeightPx", float(base.get("fontSize", 14)) * float(base["lineHeight"]))
                 tb = slide.shapes.add_textbox(Pt(bx), Pt(by), Pt(bw), Pt(bh))
                 _apply_morph_anchor_name(tb, el)
                 if el.get("rotation"):

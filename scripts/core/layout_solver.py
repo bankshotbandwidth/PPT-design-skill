@@ -10,6 +10,7 @@ elements (`[x, y, w, h]` bounds + native `line` polylines/curves).
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Callable
 
 
@@ -44,6 +45,42 @@ def _est_text_w(text: str, font_size: float) -> float:
         else:
             w += font_size * 0.56
     return w
+
+
+def estimate_block_height(text: str, width: float, size: float, leading: float) -> float:
+    """Cheap compile-time estimate. Keep Latin words together and honour hard breaks.
+    The existing real-font DOM pass is authoritative for the final fit.
+    """
+    plain = re.sub(r"<[^>]+>", "", re.sub(r"<(?:br|/p)\s*/?>", "\n", text, flags=re.I))
+    paragraphs = plain.rstrip("\n").split("\n")
+    lines = 0
+    for paragraph in paragraphs:
+        lines += 1
+        used = 0.0
+        for word in re.findall(r"[A-Za-z0-9_]+|.", paragraph):
+            span = _est_text_w(word, size)
+            if used and used + span > width:
+                lines += 1
+                used = 0.0
+            wraps = max(0, math.ceil(span / width) - 1)
+            lines += wraps
+            used += span - wraps * width
+    return math.ceil(lines * leading + (len(paragraphs) - 1) * size * .25)
+
+
+def fit_rows(available: float, minima: list[float]) -> list[float]:
+    """Keep equal rows when possible. Borrow only slack; let check flag infeasible fits."""
+    if not minima:
+        return []
+    equal = available / len(minima)
+    if max(minima) <= equal or sum(minima) > available:
+        return [equal] * len(minima)
+    heights = list(minima)
+    remaining = available
+    for count, index in enumerate(sorted(range(len(minima)), key=minima.__getitem__, reverse=True)):
+        heights[index] = max(minima[index], remaining / (len(minima) - count))
+        remaining -= heights[index]
+    return heights
 
 
 def _r1(v: float) -> float:

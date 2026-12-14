@@ -29,7 +29,7 @@
 
 ### 单页通用增强字段（适用于大多数内容页宏）
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
-- `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，自动动态缩放正文区零重叠）。
+- `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，多行时向上扩展，正文空间不足时根据 `check` 结果调整版式或分页）。
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
 > 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
@@ -58,7 +58,7 @@
 
 ## 四、 自由画布弹性布局与语义连线（复杂架构 / 泳道 / 复合看板推荐）
 当 20 套宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：
-- **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（含 `layout` 且提供 `title/section` 时默认开启，写 `chrome: false` 可关闭）。
+- **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（带 `title/section` 的布局页默认开启。仅写 `elements` 的普通内容页在上下留空、未自绘标题时也会继承。绝对坐标不会自动平移。特殊构图可设 `chrome: false` 关闭并跳过标题位置提醒）。
 - **`layout` 容器原语**（仅 3 种容器 + 1 种内容块，支持任意嵌套）：
   - `type: row | col | grid`：支持 `gap`、`padding`、`cols`（grid 专用）、子项权重 `flex` 或固定尺寸 `width` / `height`（pt）；容器也可带 `id / title / surface: card|surface|dark / accent_bar: top|left` 直接充当泳道或分层域；
   - `type: box`（缺省默认）：带 `id / shapeName / surface / accent_bar / icon / badge / metric / title / body / items` 的原生可编辑色块节点；
