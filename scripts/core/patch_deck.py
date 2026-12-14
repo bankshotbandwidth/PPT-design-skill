@@ -169,8 +169,16 @@ def patch_slide_element(
         target_el["fit"] = {"mode": fit_m}
         changed.append("fit")
     if fill is not None:
-        target_el["fill"] = {"type": "solid", "color": fill.strip()}
-        changed.append("fill")
+        if target_el.get("elementType") == "text":
+            target_el.setdefault("content", {})["color"] = fill.strip()
+            changed.append("color")
+        else:
+            existing_fill = target_el.get("fill")
+            new_fill: dict[str, Any] = {"type": "solid", "color": fill.strip()}
+            if isinstance(existing_fill, dict) and "alpha" in existing_fill:
+                new_fill["alpha"] = existing_fill["alpha"]
+            target_el["fill"] = new_fill
+            changed.append("fill")
 
     pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
     return {

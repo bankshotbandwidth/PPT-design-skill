@@ -271,13 +271,28 @@ def _validate_chart(
         if not isinstance(enc, dict):
             issues.append(CheckIssue("Error", "MissingField", file_rel, el_id, f"series[{s_idx}] missing encode"))
             continue
+        is_horiz_bar = (
+            stype == "bar"
+            and isinstance(el.get("yAxis"), dict)
+            and el["yAxis"].get("type") == "category"
+        )
+        horiz_val_ch = "y"
+        if is_horiz_bar and "x" in enc and "y" in enc and enc["x"] in col_index and enc["y"] in col_index:
+            xi_chk = col_index[enc["x"]]
+            yi_chk = col_index[enc["y"]]
+            x_nums = [_auto_coerce_num(r[xi_chk])[0] for r in rows if isinstance(r, list) and xi_chk < len(r) and r[xi_chk] is not None]
+            y_nums = [_auto_coerce_num(r[yi_chk])[0] for r in rows if isinstance(r, list) and yi_chk < len(r) and r[yi_chk] is not None]
+            if x_nums and all(v is not None for v in x_nums) and any(v is None for v in y_nums):
+                horiz_val_ch = "x"
+        numeric_channels = ("value", "open", "high", "low", "close", "size", "flow", horiz_val_ch)
+
         for ch, col_name in enc.items():
             if col_name not in col_index:
                 issues.append(CheckIssue(
                     "Error", "UnknownColumnError", file_rel, el_id,
                     f"series[{s_idx}].encode.{ch} references unknown column '{col_name}'"
                 ))
-            elif ch in ("y", "value", "open", "high", "low", "close", "size", "flow"):
+            elif ch in numeric_channels:
                 ci = col_index[col_name]
                 for r_idx, row in enumerate(rows):
                     if isinstance(row, list) and ci < len(row) and row[ci] is not None:

@@ -11,11 +11,11 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **核心 CLI**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" <subcommand>`
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（**有用户图片时先跑**）；
   - `media --recommend-deck --scenario 01..07 --query "关键词" [--tone light|dark]`：一键推荐整套配图方案（含封面 + 章节 + 4 个高匹配 3D 透明主体 `cutout` + 实证图 + 8 个推荐矢量图标）；也支持 `--category cover|chapter|inset|cutout --query "关键词"` 按类检索（内置业务同义词与零空载保底，**不要直接读取 32KB `manifest.json`**）；
-  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / copied_media / missing_media` 回执；
+  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / copied_media / missing_media / style_warnings / connector_warnings / truncated_warnings` 回执；
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG 与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
-  - `convert <in.pptx> -o <deck_dir>`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`；
+  - `convert <in.pptx> -o <deck_dir>`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`，返回含配色、尺寸、图表及转换损失的 `summary` 回执；
   - `patch <text|el|theme|delete|rollback> <deck_dir> ...`：单页秒级无损微调（`patch el` 可直接修改单个元素的 `bounds / fontSize / fit / fill`）。
 
 ---

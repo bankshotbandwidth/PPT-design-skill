@@ -465,16 +465,19 @@ def _sample_image_region_hex(
     try:
         raw_bytes = img_path.read_bytes()
         with Image.open(io.BytesIO(raw_bytes)) as im:
-            rgb_im = im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
+            rgba_im = im.convert("RGBA").resize((96, 54), Image.Resampling.BILINEAR)
             c0, r0 = int(u0 * 95), int(v0 * 53)
             c1, r1 = max(c0 + 1, int(u1 * 96)), max(r0 + 1, int(v1 * 54))
-            crop = rgb_im.crop((c0, r0, c1, r1))
+            crop = rgba_im.crop((c0, r0, c1, r1))
             px = list(crop.getdata())
             if not px:
                 return None
-            mr = int(sum(p[0] for p in px) / len(px))
-            mg = int(sum(p[1] for p in px) / len(px))
-            mb = int(sum(p[2] for p in px) / len(px))
+            opaque = [p for p in px if p[3] >= 32]
+            if len(opaque) / len(px) < 0.25:
+                return None
+            mr = int(sum(p[0] for p in opaque) / len(opaque))
+            mg = int(sum(p[1] for p in opaque) / len(opaque))
+            mb = int(sum(p[2] for p in opaque) / len(opaque))
             return f"#{mr:02X}{mg:02X}{mb:02X}"
     except Exception:
         return None
@@ -514,8 +517,8 @@ def _check_page_layout_and_image_contrast(
         cx, cy = bx + min(bw * 0.5, 60.0), by + bh * 0.5
 
         has_protective_shape = False
-        top_img_src: tuple[Path, tuple[float, float, float, float]] | None = (
-            (bg_img_path, (0.0, 0.0, w_canvas, h_canvas)) if bg_img_path else None
+        img_layers: list[tuple[Path, tuple[float, float, float, float]]] = (
+            [(bg_img_path, (0.0, 0.0, w_canvas, h_canvas))] if bg_img_path else []
         )
         for prev in els[:idx]:
             pid = str(prev.get("elementId") or "")
@@ -537,14 +540,20 @@ def _check_page_layout_and_image_contrast(
                         alpha *= hex_a
                     if alpha >= 0.45 or pfill.get("type") == "gradient":
                         has_protective_shape = True
+                        img_layers.clear()
             elif ptype_el == "image" and prev.get("src"):
                 resolved_prev = resolve_deck_media_path(deck_root, str(prev["src"]))
                 if resolved_prev is not None:
-                    top_img_src = (resolved_prev, (px, py, pw, ph))
+                    img_layers.append((resolved_prev, (px, py, pw, ph)))
                     has_protective_shape = False
 
-        if top_img_src and not has_protective_shape and not (el.get("content") or {}).get("backgroundColor"):
-            sampled_hex = _sample_image_region_hex(top_img_src[0], top_img_src[1], (bx, by, min(bw, 180.0), bh))
+        if img_layers and not has_protective_shape and not (el.get("content") or {}).get("backgroundColor"):
+            sampled_hex: str | None = None
+            sample_box = (bx, by, min(bw, 180.0), bh)
+            for layer_path, layer_bounds in reversed(img_layers):
+                sampled_hex = _sample_image_region_hex(layer_path, layer_bounds, sample_box)
+                if sampled_hex:
+                    break
             if sampled_hex:
                 t_hex = _resolve_text_hex(el, theme_colors, text_styles)
                 ratio = contrast_ratio(t_hex, sampled_hex)

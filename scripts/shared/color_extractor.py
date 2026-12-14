@@ -56,7 +56,11 @@ def extract_palette_from_image(image_path: str | Path, force_mode: str | None = 
     except ImportError:
         return {}
 
-    img = Image.open(p).convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
+    try:
+        with Image.open(p) as raw_im:
+            img = raw_im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
+    except Exception:
+        return {}
     pixels = list(img.getdata())
 
     # Overall luminance (sampled from bottom 40% where hero feathers into canvas + full average)

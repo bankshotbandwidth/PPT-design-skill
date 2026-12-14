@@ -548,22 +548,47 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         return
 
     # Track 1: Native editable Excel-backed OOXML Charts
+    def _safe_float(v: Any, default: float = 0.0) -> float:
+        try:
+            return float(v) if v is not None and str(v).strip() != "" else default
+        except (ValueError, TypeError):
+            return default
+
+    def _col_is_numeric(c_idx: int) -> bool:
+        seen = False
+        for row in rows:
+            if c_idx < len(row) and row[c_idx] is not None and str(row[c_idx]).strip() != "":
+                seen = True
+                try:
+                    float(row[c_idx])
+                except (ValueError, TypeError):
+                    return False
+        return seen
+
     if first_type in ("scatter", "bubble"):
-        enc0 = series[0].get("encode") or {}
-        xi = cidx.get(enc0.get("x"), 0)
-        yi = cidx.get(enc0.get("y"), 1)
         if first_type == "bubble":
-            si = cidx.get(enc0.get("size"), 2)
             cdata = BubbleChartData()
-            s_obj = cdata.add_series(str(series[0].get("name") or enc0.get("y") or "Series 1"))
-            for r in rows:
-                s_obj.add_data_point(float(r[xi] or 0), float(r[yi] or 0), float(r[si] or 1))
+            for s_i, s in enumerate(series):
+                enc = s.get("encode") or {}
+                xi = cidx.get(enc.get("x"), 0)
+                yi = cidx.get(enc.get("y"), 1)
+                si = cidx.get(enc.get("size"), 2)
+                s_obj = cdata.add_series(str(s.get("name") or enc.get("y") or f"Series {s_i+1}"))
+                for r in rows:
+                    if xi < len(r) and yi < len(r):
+                        sv = _safe_float(r[si], 1.0) if si < len(r) else 1.0
+                        s_obj.add_data_point(_safe_float(r[xi], 0.0), _safe_float(r[yi], 0.0), sv)
             ctype = XL_CHART_TYPE.BUBBLE
         else:
             cdata = XyChartData()
-            s_obj = cdata.add_series(str(series[0].get("name") or enc0.get("y") or "Series 1"))
-            for r in rows:
-                s_obj.add_data_point(float(r[xi] or 0), float(r[yi] or 0))
+            for s_i, s in enumerate(series):
+                enc = s.get("encode") or {}
+                xi = cidx.get(enc.get("x"), 0)
+                yi = cidx.get(enc.get("y"), 1)
+                s_obj = cdata.add_series(str(s.get("name") or enc.get("y") or f"Series {s_i+1}"))
+                for r in rows:
+                    if xi < len(r) and yi < len(r):
+                        s_obj.add_data_point(_safe_float(r[xi], 0.0), _safe_float(r[yi], 0.0))
             ctype = XL_CHART_TYPE.XY_SCATTER
         gb_raw = el.get("growth_bridge") or el.get("growthBridge")
         gb_cfg = gb_raw if isinstance(gb_raw, dict) else None
@@ -574,16 +599,34 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
     else:
         cdata = CategoryChartData()
         enc0 = series[0].get("encode") or {}
-        cat_col = enc0.get("category") if first_type in ("pie", "radar") else enc0.get("x")
-        ci = cidx.get(cat_col, 0)
-        cdata.categories = [str(r[ci]) for r in rows]
+        y_axis = el.get("yAxis")
+        is_horiz = (first_type == "bar") and isinstance(y_axis, dict) and y_axis.get("type") == "category"
+        if first_type in ("pie", "radar"):
+            cat_col = enc0.get("category")
+            ci = cidx.get(cat_col, 0)
+            val_key = "value" if first_type == "pie" else "y"
+        elif is_horiz:
+            x_idx0 = cidx.get(enc0.get("x"), 0)
+            y_idx0 = cidx.get(enc0.get("y"), 1)
+            if _col_is_numeric(x_idx0) and not _col_is_numeric(y_idx0):
+                ci = y_idx0
+                val_key = "x"
+            else:
+                ci = cidx.get(enc0.get("x") or enc0.get("y"), 0)
+                val_key = "y"
+        else:
+            cat_col = enc0.get("x")
+            ci = cidx.get(cat_col, 0)
+            val_key = "y"
+        default_vi = 1 if ci == 0 else 0
+        cdata.categories = [str(r[ci]) if ci < len(r) else "" for r in rows]
 
         for s_i, s in enumerate(series):
             enc = s.get("encode") or {}
-            val_col = enc.get("value") if first_type == "pie" else enc.get("y")
-            vi = cidx.get(val_col, 1)
+            val_col = enc.get(val_key)
+            vi = cidx.get(val_col, default_vi)
             sname = str(s.get("name") or val_col or f"Series {s_i+1}")
-            vals = [float(r[vi]) if r[vi] is not None else 0.0 for r in rows]
+            vals = [_safe_float(r[vi], 0.0) if vi < len(r) else 0.0 for r in rows]
             cdata.add_series(sname, vals)
 
         stack = series[0].get("stack")
@@ -592,13 +635,11 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         elif first_type == "line":
             ctype = XL_CHART_TYPE.LINE_MARKERS
         elif first_type == "area":
-            ctype = XL_CHART_TYPE.AREA_STACKED if stack == "value" else XL_CHART_TYPE.AREA
+            ctype = {"percent": XL_CHART_TYPE.AREA_STACKED_100, "value": XL_CHART_TYPE.AREA_STACKED}.get(stack, XL_CHART_TYPE.AREA)
         elif first_type == "radar":
             ctype = XL_CHART_TYPE.RADAR_MARKERS
         else:
             # Bar / Column
-            y_axis = el.get("yAxis")
-            is_horiz = isinstance(y_axis, dict) and y_axis.get("type") == "category"
             if is_horiz:
                 ctype = {"percent": XL_CHART_TYPE.BAR_STACKED_100, "value": XL_CHART_TYPE.BAR_STACKED}.get(stack, XL_CHART_TYPE.BAR_CLUSTERED)
             else:

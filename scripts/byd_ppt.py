@@ -184,6 +184,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "style-dna":
+        if args.image.suffix.lower() in (".pptx", ".potx"):
+            print(json.dumps({"ok": False, "error": "style-dna accepts images only. Use `convert` for PowerPoint (.pptx) templates."}, ensure_ascii=False))
+            return 1
         from scripts.shared.color_extractor import extract_style_dna
         dna = extract_style_dna(args.image)
         if not dna:

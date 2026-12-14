@@ -2152,6 +2152,248 @@ elements:
     print("  [V3 Template Reference: Theme Priority + Scheme Inheritance + Full OOXML Round-Trip + Polygon Contrast + Direct Curated Media]: PASS")
 
 
+def test_iss029_audit_regressions() -> None:
+    """Regression suite for ISS-029: horizontal bar encode roundtrip, multi-series scatter/bubble & area_100,
+    transparent PNG contrast sampling, duplicate-basename image localization, darkBg gradient sync,
+    patch el --fill on text/alpha-shape, and style-dna non-image graceful error."""
+    import yaml
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Pt
+    from PIL import Image
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+
+    tdir = WORK / "iss029_audit"
+    if tdir.exists():
+        shutil.rmtree(tdir)
+    tdir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Horizontal bar chart round-trip (convert -> check/HTML -> export) + ECharts reversed encode ({y: cat, x: val})
+    prs = Presentation()
+    prs.slide_width = Pt(960)
+    prs.slide_height = Pt(540)
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    cd = CategoryChartData()
+    cd.categories = ["华东", "华南", "华北"]
+    cd.add_series("销量", (120, 95, 80))
+    sl.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Pt(80), Pt(100), Pt(760), Pt(340), cd)
+    hbar_in = tdir / "hbar_in.pptx"
+    prs.save(str(hbar_in))
+
+    hbar_deck = tdir / "hbar_deck"
+    conv_r = run_cli("convert", str(hbar_in), "-o", str(hbar_deck))
+    assert conv_r.returncode == 0, f"convert horizontal bar failed: {conv_r.stderr}"
+    chk_r = run_cli("check", str(hbar_deck), "--json")
+    assert chk_r.returncode == 0, f"check horizontal bar crashed: {chk_r.stderr}\n{chk_r.stdout}"
+    hbar_out = tdir / "hbar_out.pptx"
+    exp_r = run_cli("export", str(hbar_deck), "-o", str(hbar_out))
+    assert exp_r.returncode == 0 and hbar_out.exists(), f"export horizontal bar failed: {exp_r.stderr}"
+    prs_back = Presentation(str(hbar_out))
+    assert prs_back.slides[0].shapes[0].chart.chart_type == XL_CHART_TYPE.BAR_CLUSTERED
+
+    # Reversed ECharts-style horizontal bar + multi-series scatter/bubble + 100% stacked area
+    adv_dir = tdir / "adv_charts_deck"
+    (adv_dir / "pages").mkdir(parents=True, exist_ok=True)
+    (adv_dir / "deck.pptd").write_text("""
+version: v2
+title: "高级图表回归验证"
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FFFFFF"
+    text: "#0F172A"
+    primary: "#1D4ED8"
+    accent: "#DC2626"
+pages:
+  - pages/page-1.page
+""", encoding="utf-8")
+    (adv_dir / "pages" / "page-1.page").write_text("""
+pageType: content
+background: {type: solid, color: "#FFFFFF"}
+elements:
+  - {elementId: t0, elementType: text, bounds: [48, 24, 600, 32], content: {text: "横柱与多系列散点气泡及百分比面积图", fontSize: 20, bold: true, color: "#0F172A"}}
+  - elementId: hbar_ec
+    elementType: chart
+    bounds: [48, 70, 420, 200]
+    yAxis: {type: category}
+    data:
+      cols: [region, sales]
+      rows: [["华东", 120], ["华南", 95], ["华北", 80]]
+    series:
+      - {type: bar, name: "销量", encode: {y: region, x: sales}}
+  - elementId: scat_2s
+    elementType: chart
+    bounds: [492, 70, 420, 200]
+    data:
+      cols: [x1, y1, x2, y2]
+      rows: [[10, 20, 15, 25], [30, 45, 35, 50]]
+    series:
+      - {type: scatter, name: "A组", encode: {x: x1, y: y1}}
+      - {type: scatter, name: "B组", encode: {x: x2, y: y2}}
+  - elementId: bub_2s
+    elementType: chart
+    bounds: [48, 290, 420, 210]
+    data:
+      cols: [x1, y1, s1, x2, y2, s2]
+      rows: [[10, 20, 5, 12, 24, 8], [30, 45, 12, 28, 40, 10]]
+    series:
+      - {type: bubble, name: "Q1", encode: {x: x1, y: y1, size: s1}}
+      - {type: bubble, name: "Q2", encode: {x: x2, y: y2, size: s2}}
+  - elementId: area_pct
+    elementType: chart
+    bounds: [492, 290, 420, 210]
+    data:
+      cols: [q, a, b]
+      rows: [["Q1", 40, 60], ["Q2", 55, 45], ["Q3", 70, 30]]
+    series:
+      - {type: area, name: "国内", stack: percent, encode: {x: q, y: a}}
+      - {type: area, name: "海外", stack: percent, encode: {x: q, y: b}}
+""", encoding="utf-8")
+    adv_chk = json.loads(run_cli("check", str(adv_dir), "--json").stdout)
+    assert adv_chk["ok"], f"adv charts check failed: {adv_chk['lines']}"
+    adv_pptx = tdir / "adv_charts.pptx"
+    adv_exp = json.loads(run_cli("export", str(adv_dir), "-o", str(adv_pptx)).stdout)
+    assert adv_exp["ok"]
+    prs_adv = Presentation(str(adv_pptx))
+    charts_adv = [sh.chart for sh in prs_adv.slides[0].shapes if sh.has_chart]
+    assert len(charts_adv) == 4
+    assert charts_adv[0].chart_type == XL_CHART_TYPE.BAR_CLUSTERED
+    assert len(charts_adv[1].series) == 2 and charts_adv[1].chart_type == XL_CHART_TYPE.XY_SCATTER
+    assert len(charts_adv[2].series) == 2 and charts_adv[2].chart_type == XL_CHART_TYPE.BUBBLE
+    assert charts_adv[3].chart_type == XL_CHART_TYPE.AREA_STACKED_100
+
+    # 2. Transparent PNG cutout margin must NOT trigger false LowContrast as solid #000000
+    tr_dir = tdir / "trans_png_deck"
+    (tr_dir / "pages").mkdir(parents=True, exist_ok=True)
+    (tr_dir / "media").mkdir(parents=True, exist_ok=True)
+    rgba_cut = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    for px_x in range(120, 200):
+        for px_y in range(120, 200):
+            rgba_cut.putpixel((px_x, px_y), (30, 120, 220, 255))
+    rgba_cut.save(tr_dir / "media" / "cutout.png")
+    dark_bg_img = Image.new("RGB", (960, 540), (15, 23, 42))
+    dark_bg_img.save(tr_dir / "media" / "dark_bg.png")
+
+    (tr_dir / "deck.pptd").write_text("""
+version: v2
+title: "透明PNG对比度回归"
+size: [960, 540]
+theme:
+  colors:
+    bg: "#F8FAFC"
+    text: "#0F172A"
+pages:
+  - pages/page-1.page
+  - pages/page-2.page
+""", encoding="utf-8")
+    # Page 1: light solid bg + transparent cutout margin behind dark text -> MUST NOT flag LowContrast
+    (tr_dir / "pages" / "page-1.page").write_text("""
+pageType: content
+background: {type: solid, color: "#F8FAFC"}
+elements:
+  - {elementId: t1, elementType: text, bounds: [48, 36, 520, 36], content: {text: "透明PNG边角不误报黑底对比度", fontSize: 22, bold: true, color: "#0F172A"}}
+  - {elementId: cut1, elementType: image, src: "media/cutout.png", bounds: [100, 120, 320, 320]}
+  - {elementId: over_transparent, elementType: text, bounds: [110, 130, 150, 40], content: {text: "透明边角上深色字", fontSize: 16, bold: true, color: "#0F172A"}}
+  - {elementId: balance_box, elementType: shape, shapeName: rect, bounds: [500, 120, 412, 320], fill: {type: solid, color: "#E2E8F0"}}
+""", encoding="utf-8")
+    # Page 2: dark image bg + transparent cutout margin + dark text -> MUST fall through to dark_bg and flag LowContrast
+    (tr_dir / "pages" / "page-2.page").write_text("""
+pageType: content
+background: {type: image, src: "media/dark_bg.png"}
+elements:
+  - {elementId: t2, elementType: text, bounds: [48, 36, 520, 36], content: {text: "穿透透明层仍检出深底暗字", fontSize: 22, bold: true, color: "#FFFFFF"}}
+  - {elementId: cut2, elementType: image, src: "media/cutout.png", bounds: [100, 120, 320, 320]}
+  - {elementId: dark_on_dark, elementType: text, bounds: [110, 130, 150, 40], content: {text: "暗底深字真缺陷", fontSize: 16, bold: true, color: "#0F172A"}}
+""", encoding="utf-8")
+    tr_p1 = json.loads(run_cli("check", str(tr_dir), "-p", "1", "--no-dom", "--json").stdout)
+    assert not any(i["type"] == "LowContrast" and i["elementId"] == "over_transparent" for i in tr_p1["issues"]), (
+        f"Transparent PNG corner falsely flagged LowContrast: {tr_p1['lines']}"
+    )
+    tr_p2 = json.loads(run_cli("check", str(tr_dir), "-p", "2", "--no-dom", "--json").stdout)
+    assert any(i["type"] == "LowContrast" and i["elementId"] == "dark_on_dark" for i in tr_p2["issues"]), (
+        f"Expected LowContrast falling through transparent PNG to dark_bg: {tr_p2['lines']}"
+    )
+
+    # 3. Duplicate-basename user images + stale cache refresh + darkBgLight/darkBgDeep sync
+    dir_a = tdir / "src_a"
+    dir_b = tdir / "src_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    Image.new("RGB", (120, 90), (220, 38, 38)).save(dir_a / "photo.png")
+    Image.new("RGB", (120, 90), (37, 99, 235)).save(dir_b / "photo.png")
+    dup_bp = tdir / "dup_bp.yaml"
+    dup_bp.write_text(f"""
+title: "同名图片去重与深色渐变同步"
+theme_id: cleanroom_optical_silver
+theme_override:
+  colors:
+    darkBg: "#1F0A14"
+slides:
+  - pageType: content
+    elements:
+      - {{elementId: t1, elementType: text, bounds: [48, 36, 400, 32], content: {{text: "图A", fontSize: 22, color: "$text"}}}}
+      - {{elementId: im1, elementType: image, src: "{dir_a.as_posix()}/photo.png", bounds: [48, 100, 360, 260]}}
+  - pageType: content
+    elements:
+      - {{elementId: t2, elementType: text, bounds: [48, 36, 400, 32], content: {{text: "图B", fontSize: 22, color: "$text"}}}}
+      - {{elementId: im2, elementType: image, src: "{dir_b.as_posix()}/photo.png", bounds: [48, 100, 360, 260]}}
+""", encoding="utf-8")
+    dup_deck = tdir / "dup_deck"
+    dup_comp = json.loads(run_cli("compile", str(dup_bp), "-o", str(dup_deck)).stdout)
+    assert dup_comp["ok"] and dup_comp["copied_media"] == 2, f"Expected 2 distinct media files, got {dup_comp}"
+    p1_src = yaml.safe_load((dup_deck / "pages" / "01_content.page").read_text(encoding="utf-8"))["elements"][1]["src"]
+    p2_src = yaml.safe_load((dup_deck / "pages" / "02_content.page").read_text(encoding="utf-8"))["elements"][1]["src"]
+    assert p1_src != p2_src, f"Duplicate basename images collided to same path: {p1_src}"
+    assert (dup_deck / p1_src).read_bytes() != (dup_deck / p2_src).read_bytes()
+
+    # Check darkBgLight/darkBgDeep synced to custom darkBg (#1F0A14)
+    pptd_dup = yaml.safe_load((dup_deck / "deck.pptd").read_text(encoding="utf-8"))
+    from scripts.core.skeleton_expander import derive_dark_gradient_stops
+    exp_top, _exp_mid, exp_bot = derive_dark_gradient_stops("#1F0A14")
+    assert pptd_dup["theme"]["colors"]["darkBgLight"] == exp_top
+    assert pptd_dup["theme"]["colors"]["darkBgDeep"] == exp_bot
+
+    # Modify dir_a/photo.png and recompile into same dup_deck -> must refresh bytes
+    Image.new("RGB", (120, 90), (22, 163, 74)).save(dir_a / "photo.png")
+    new_bytes = (dir_a / "photo.png").read_bytes()
+    run_cli("compile", str(dup_bp), "-o", str(dup_deck))
+    assert (dup_deck / "media" / "photo.png").read_bytes() == new_bytes, "Updated source image did not refresh media/photo.png"
+
+    # 4. patch el --fill on text vs alpha shape
+    patch_dir = tdir / "patch_fill_deck"
+    (patch_dir / "pages").mkdir(parents=True, exist_ok=True)
+    (patch_dir / "deck.pptd").write_text("version: v2\ntitle: t\nsize: [960, 540]\npages: [pages/p1.page]\n", encoding="utf-8")
+    (patch_dir / "pages" / "p1.page").write_text("""
+pageType: content
+background: {type: solid, color: "#FFFFFF"}
+elements:
+  - {elementId: txt1, elementType: text, bounds: [48, 36, 400, 36], content: {text: "标题", fontSize: 22, color: "#111111"}}
+  - {elementId: shp1, elementType: shape, shapeName: rect, bounds: [48, 120, 300, 120], fill: {type: solid, color: "#000000", alpha: 0.45}}
+""", encoding="utf-8")
+    r_pt = run_cli("patch", "el", str(patch_dir), "-p", "1", "--id", "txt1", "--fill", "#DC2626")
+    assert r_pt.returncode == 0
+    r_ps = run_cli("patch", "el", str(patch_dir), "-p", "1", "--id", "shp1", "--fill", "#1D4ED8")
+    assert r_ps.returncode == 0
+    p_after = yaml.safe_load((patch_dir / "pages" / "p1.page").read_text(encoding="utf-8"))
+    el_txt = p_after["elements"][0]
+    el_shp = p_after["elements"][1]
+    assert el_txt["content"]["color"] == "#DC2626" and "fill" not in el_txt
+    assert el_shp["fill"]["color"] == "#1D4ED8" and el_shp["fill"]["alpha"] == 0.45
+
+    # 5. style-dna on .pptx or invalid image file returns clean JSON error (no traceback)
+    r_sd1 = run_cli("style-dna", str(hbar_in))
+    assert r_sd1.returncode != 0 and json.loads(r_sd1.stdout)["ok"] is False
+    bad_file = tdir / "not_an_image.png"
+    bad_file.write_text("not really a png", encoding="utf-8")
+    r_sd2 = run_cli("style-dna", str(bad_file))
+    assert r_sd2.returncode != 0 and json.loads(r_sd2.stdout)["ok"] is False
+
+    print("  [ISS-029 Audit Regressions: HorizBar + MultiSeries/Area100 + TransparentPNG + DupMedia + DarkBgSync + PatchFill + StyleDNA]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -2167,6 +2409,7 @@ def main() -> None:
     test_route_b_phase2_layout_connectors_and_storytelling()
     test_patch_theme_dark_gradient_sync_and_legacy_migration()
     test_v3_template_reference_roundtrip_and_harness()
+    test_iss029_audit_regressions()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

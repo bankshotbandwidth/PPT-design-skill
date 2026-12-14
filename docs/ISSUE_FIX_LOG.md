@@ -40,7 +40,8 @@
 | `ISS-025` | 2026-12-14 | 2026-12-14 01:35 | V3 vs `ppt-master` v6.11.0 10 场景全量横评与离线可视化报告发布 | 完成 E1–E10 脱敏 10 大高频办公场景双边独立实测、LibreOffice 25 真实渲染盲审（BYD V3 9 胜 1 平 0 负，均耗时 70.6s vs 206.2s，102 页零重叠，48 张离线/实景配图 vs 8 张）并发布大白话 Markdown 报告、纯离线交互式对比 HTML 与 60 张实拍图，沉淀 3 项客观偷师改进点 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 | ISS-026 | 2026-12-14 | 2026-12-14 | 旧稿重排时标题偏移、结论条及分栏正文越界 | 复用页眉，按内容分配空间，校验实际文字边界 | 脱敏回归通过，待内网 WPS 复核 | `d2ce348` |
 | `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | `2baad0e` |
-| `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b15a328` |
+| `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -769,12 +770,54 @@
 
 ---
 
+### `ISS-029`：V3 全量代码与文档深度验收消缺（横柱图 P0 / 透明 PNG 采样 / 同名图片 / 图表与 Patch 边界 / 文档对齐）
+
+- **发现时间**：2026-12-15
+- **修复时间**：2026-12-15 01:50
+- **问题分类**：全链路渲染与导出一致性 / 静态与视觉质检精度 / 文档口径对齐（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+对 `feat/v3-visual-and-canvas` 最新版本全部文档、18 个运行脚本与 154 张资产索引开展系统验收，复现并定位出以下缺陷：
+1. **【P0】横柱图 `convert -> check/screenshot -> export` 往返崩溃**：`converter_pptx.py` 与 `chart_builder.py` 约定横柱图为 `yAxis: {type: category}` + `encode: {x: category, y: value}`，而 `renderer_html.py` 将其反读为 `y=category, x=value`，导致渲染时直接抛出 `ValueError: could not convert string to float`；而若按 ECharts 习惯写 `{y: category, x: value}`，`schema.py` 又误报 `NonNumericValueError` 且 `chart_builder.py` 导出崩溃。
+2. **【P1】透明 PNG 3D 主体边角被当成纯黑 `#000000` 误报 `LowContrast`**：`checker.py` 的 `_sample_image_region_hex()` 使用 `im.convert("RGB")`，透明像素 `(0,0,0,0)` 转成纯黑，导致深色文字略微靠近透明 3D 摆件包围盒即触发误报 Error。
+3. **【P1】同名用户图片静默覆盖与旧缓存不刷新**：`skeleton_expander.py` 的 `_localize_image_ref()` 直接以 `src_img.name` 落盘且 `if not dst_img.exists()` 跳过拷贝，不同目录含同名图（如 `a/photo.png` 与 `b/photo.png`）或原地更新源文件后重编会静默复用错误/陈旧文件。
+4. **【P1】多系列散点/气泡图丢失、`area` 缺 100% 堆叠、`darkBg` 渐变停靠点未同步、`patch el --fill` 失效及 `style-dna` 传 `.pptx` 抛堆栈**：
+   - `chart_builder.py` 导出 `scatter/bubble` 时仅处理 `series[0]`，且 `area` 仅处理 `stack == "value"` 未处理 `stack == "percent"`；
+   - `skeleton_expander.py` 在 `style_reference` 或 `theme_override` 修改 `darkBg` 后未重算 `darkBgLight/darkBgDeep`；
+   - `patch_deck.py` 的 `patch el --fill` 对 `text` 元素写了无效顶层 `fill`（未改 `content.color`），对半透明 `shape` 则直接抹掉了原 `fill.alpha`；
+   - `byd_ppt.py style-dna` 与 `color_extractor.py` 遇到 `.pptx` 或损坏图片时直接抛 `PIL.UnidentifiedImageError` 堆栈。
+5. **【P2】文档口径存在 3 处冲突**：`references/editorial-design-rules.md` 缺少“仅适用于无设计参考/未指定部分”的作用域声明，与 `SKILL.md` 参考模板模式口径冲突；`SKILL.md` 顶部 CLI 摘要漏写 `compile` 告警回执字段与 `convert` `summary` 回执；`references/pptd-spec.md` 第 1 章图片路径说明未同步内置图库短路径且图标数量写 `60+`（实际 66 款）。
+
+#### 2. 修复方案
+1. **`scripts/core/renderer_html.py` + `scripts/core/chart_builder.py` + `scripts/core/schema.py`**：
+   - 统一横柱图（`yAxis.type == "category"`）数值列自动识别逻辑，双向兼容 `{x: category, y: value}` 与 `{y: category, x: value}`，在 `schema` 校验、`renderer_html` 预览与 `chart_builder` 导出三端彻底消除崩溃与误报；
+   - `chart_builder.py` 遍历导出 `scatter` / `bubble` 全量 `series`，并为 `area` 补齐 `stack == "percent"` -> `XL_CHART_TYPE.AREA_STACKED_100`。
+2. **`scripts/core/checker.py`**：
+   - `_sample_image_region_hex()` 改为 `RGBA` 采样，仅统计不透明像素（`alpha >= 32`），若区域不透明占比 `< 25%` 返回 `None`；并支持沿图片叠层栈向下穿透检测（透明层不误报，且不掩盖下方真实深色底图的低对比度缺陷）。
+3. **`scripts/core/skeleton_expander.py`**：
+   - `_localize_image_ref()` 引入 `sha256` 内容校验与编译期去重表：相同内容直接复用、源文件更新自动刷新、不同目录同名文件自动加 8 位哈希后缀防静默覆盖；
+   - 在 `style_reference` / `theme_override` 合并完成后，若 `darkBg` 变更且未显式覆盖 `darkBgLight / darkBgDeep`，自动调用 `derive_dark_gradient_stops()` 同步更新深色渐变停靠点。
+4. **`scripts/core/patch_deck.py` + `scripts/byd_ppt.py` + `scripts/shared/color_extractor.py`**：
+   - `patch el --fill` 对 `text` 元素更新 `content.color`，对 `shape/icon` 保留原 `fill.alpha` 仅替换颜色为实色填充；
+   - `style-dna` 拦截 `.pptx/.potx` 并返回指路 `convert` 的 JSON 错误，`extract_palette_from_image` 捕获图像解码异常返回 `{}`。
+5. **`references/editorial-design-rules.md` + `SKILL.md` + `references/pptd-spec.md`**：
+   - 补齐 `editorial-design-rules.md` 顶部适用范围说明，对齐 `SKILL.md` CLI 回执清单与 `pptd-spec.md` 第 1 章内置短路径/66 款图标口径。
+6. **`tests/test_unit_and_edge_cases.py`**：
+   - 新增 `test_iss029_audit_regressions()` 完整覆盖上述 7 类脚本修复项。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
+- 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。
+
+---
+
 ### `ISS-028`：参考模板模式直引离线精选视觉资产（零拷贝回退解析）与克制点睛边界
 
 - **发现时间**：2026-12-15
 - **修复时间**：2026-12-15 01:25
 - **问题分类**：视觉资产唤醒 / 物理路径透明打通 / 审美品味边界（`feat/v3-visual-and-canvas` 分支）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`b15a328`
 
 #### 1. 问题现象与根因
 1. **参考用户模板新建 PPT 时内置 154 张精选视觉与 3D 主体利用率为 0**：
@@ -792,4 +835,46 @@
 
 #### 3. 验证结果
 - `test_unit_and_edge_cases.py`（12/12 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
+- 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。
+
+---
+
+### `ISS-029`：V3 全量代码与文档深度验收消缺（横柱图 P0 / 透明 PNG 采样 / 同名图片 / 图表与 Patch 边界 / 文档对齐）
+
+- **发现时间**：2026-12-15
+- **修复时间**：2026-12-15 01:50
+- **问题分类**：全链路渲染与导出一致性 / 静态与视觉质检精度 / 文档口径对齐（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+对 `feat/v3-visual-and-canvas` 最新版本全部文档、18 个运行脚本与 154 张资产索引开展系统验收，复现并定位出以下缺陷：
+1. **【P0】横柱图 `convert -> check/screenshot -> export` 往返崩溃**：`converter_pptx.py` 与 `chart_builder.py` 约定横柱图为 `yAxis: {type: category}` + `encode: {x: category, y: value}`，而 `renderer_html.py` 将其反读为 `y=category, x=value`，导致渲染时直接抛出 `ValueError: could not convert string to float`；而若按 ECharts 习惯写 `{y: category, x: value}`，`schema.py` 又误报 `NonNumericValueError` 且 `chart_builder.py` 导出崩溃。
+2. **【P1】透明 PNG 3D 主体边角被当成纯黑 `#000000` 误报 `LowContrast`**：`checker.py` 的 `_sample_image_region_hex()` 使用 `im.convert("RGB")`，透明像素 `(0,0,0,0)` 转成纯黑，导致深色文字略微靠近透明 3D 摆件包围盒即触发误报 Error。
+3. **【P1】同名用户图片静默覆盖与旧缓存不刷新**：`skeleton_expander.py` 的 `_localize_image_ref()` 直接以 `src_img.name` 落盘且 `if not dst_img.exists()` 跳过拷贝，不同目录含同名图（如 `a/photo.png` 与 `b/photo.png`）或原地更新源文件后重编会静默复用错误/陈旧文件。
+4. **【P1】多系列散点/气泡图丢失、`area` 缺 100% 堆叠、`darkBg` 渐变停靠点未同步、`patch el --fill` 失效及 `style-dna` 传 `.pptx` 抛堆栈**：
+   - `chart_builder.py` 导出 `scatter/bubble` 时仅处理 `series[0]`，且 `area` 仅处理 `stack == "value"` 未处理 `stack == "percent"`；
+   - `skeleton_expander.py` 在 `style_reference` 或 `theme_override` 修改 `darkBg` 后未重算 `darkBgLight/darkBgDeep`；
+   - `patch_deck.py` 的 `patch el --fill` 对 `text` 元素写了无效顶层 `fill`（未改 `content.color`），对半透明 `shape` 则直接抹掉了原 `fill.alpha`；
+   - `byd_ppt.py style-dna` 与 `color_extractor.py` 遇到 `.pptx` 或损坏图片时直接抛 `PIL.UnidentifiedImageError` 堆栈。
+5. **【P2】文档口径存在 3 处冲突**：`references/editorial-design-rules.md` 缺少“仅适用于无设计参考/未指定部分”的作用域声明，与 `SKILL.md` 参考模板模式口径冲突；`SKILL.md` 顶部 CLI 摘要漏写 `compile` 告警回执字段与 `convert` `summary` 回执；`references/pptd-spec.md` 第 1 章图片路径说明未同步内置图库短路径且图标数量写 `60+`（实际 66 款）。
+
+#### 2. 修复方案
+1. **`scripts/core/renderer_html.py` + `scripts/core/chart_builder.py` + `scripts/core/schema.py`**：
+   - 统一横柱图（`yAxis.type == "category"`）数值列自动识别逻辑，双向兼容 `{x: category, y: value}` 与 `{y: category, x: value}`，在 `schema` 校验、`renderer_html` 预览与 `chart_builder` 导出三端彻底消除崩溃与误报；
+   - `chart_builder.py` 遍历导出 `scatter` / `bubble` 全量 `series`，并为 `area` 补齐 `stack == "percent"` -> `XL_CHART_TYPE.AREA_STACKED_100`。
+2. **`scripts/core/checker.py`**：
+   - `_sample_image_region_hex()` 改为 `RGBA` 采样，仅统计不透明像素（`alpha >= 32`），若区域不透明占比 `< 25%` 返回 `None`；并支持沿图片叠层栈向下穿透检测（透明层不误报，且不掩盖下方真实深色底图的低对比度缺陷）。
+3. **`scripts/core/skeleton_expander.py`**：
+   - `_localize_image_ref()` 引入 `sha256` 内容校验与编译期去重表：相同内容直接复用、源文件更新自动刷新、不同目录同名文件自动加 8 位哈希后缀防静默覆盖；
+   - 在 `style_reference` / `theme_override` 合并完成后，若 `darkBg` 变更且未显式覆盖 `darkBgLight / darkBgDeep`，自动调用 `derive_dark_gradient_stops()` 同步更新深色渐变停靠点。
+4. **`scripts/core/patch_deck.py` + `scripts/byd_ppt.py` + `scripts/shared/color_extractor.py`**：
+   - `patch el --fill` 对 `text` 元素更新 `content.color`，对 `shape/icon` 保留原 `fill.alpha` 仅替换颜色为实色填充；
+   - `style-dna` 拦截 `.pptx/.potx` 并返回指路 `convert` 的 JSON 错误，`extract_palette_from_image` 捕获图像解码异常返回 `{}`。
+5. **`references/editorial-design-rules.md` + `SKILL.md` + `references/pptd-spec.md`**：
+   - 补齐 `editorial-design-rules.md` 顶部适用范围说明，对齐 `SKILL.md` CLI 回执清单与 `pptd-spec.md` 第 1 章内置短路径/66 款图标口径。
+6. **`tests/test_unit_and_edge_cases.py`**：
+   - 新增 `test_iss029_audit_regressions()` 完整覆盖上述 7 类脚本修复项。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
 - 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。

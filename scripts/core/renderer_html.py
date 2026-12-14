@@ -805,18 +805,44 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     pass
     elif is_horiz_bar:
         # Horizontal bar chart (yAxis.type == "category")
+        def _col_is_numeric(c_idx: int) -> bool:
+            seen = False
+            for row in rows:
+                if c_idx < len(row) and row[c_idx] is not None and str(row[c_idx]).strip() != "":
+                    seen = True
+                    try:
+                        float(row[c_idx])
+                    except (ValueError, TypeError):
+                        return False
+            return seen
+
+        def _safe_float(v: Any) -> float:
+            try:
+                return float(v) if v is not None and str(v).strip() != "" else 0.0
+            except (ValueError, TypeError):
+                return 0.0
+
         enc0 = series[0].get("encode") or {}
-        ci_idx = col_idx.get(enc0.get("y") or enc0.get("x"), 0)
-        cats = [str(r[ci_idx]) for r in rows]
+        x_idx0 = col_idx.get(enc0.get("x"), 0)
+        y_idx0 = col_idx.get(enc0.get("y"), 1)
+        if _col_is_numeric(x_idx0) and not _col_is_numeric(y_idx0):
+            cat_key, val_key = "y", "x"
+            ci_idx = y_idx0
+        else:
+            cat_key, val_key = "x", "y"
+            ci_idx = col_idx.get(enc0.get("x") or enc0.get("y"), 0)
+        default_vi = 1 if ci_idx == 0 else 0
+        cats = [str(r[ci_idx]) if ci_idx < len(r) else "" for r in rows]
         ncat = max(1, len(cats))
         lbl_pad = min(130.0, max(58.0, max((len(c) * 10.5 for c in cats), default=58.0)))
         h_plot_w = max(60.0, bw - lbl_pad - 36.0)
         vals_h = [0.0]
         for s in series:
-            vi = col_idx.get((s.get("encode") or {}).get("x") or (s.get("encode") or {}).get("y"), 1)
+            s_enc = s.get("encode") or {}
+            vi = col_idx.get(s_enc.get(val_key) or s_enc.get(cat_key), default_vi)
             for r in rows:
                 if vi < len(r) and r[vi] is not None:
-                    vals_h.append(float(r[vi]))
+                    vals_h.append(_safe_float(r[vi]))
         vmax_h = max(vals_h) * 1.15 if max(vals_h) > 0 else 10.0
         slot_h = plot_h / ncat
         dim_css = _hex_to_css(dim_color_ref, tc, "#CBD5E1")
@@ -832,13 +858,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             is_hl_cat = bool(hl_cats) and cat in hl_cats
             parts.append(f'<text x="{lbl_pad - 8:.1f}" y="{cy_mid + 3.5:.1f}" font-size="10.5"{" font-weight=\"700\"" if is_hl_cat else ""} text-anchor="end" fill="{text_col if is_hl_cat else muted_col}">{html_lib.escape(cat)}</text>')
         for s_idx, s in enumerate(series):
-            vi = col_idx.get((s.get("encode") or {}).get("x") or (s.get("encode") or {}).get("y"), 1)
+            s_enc = s.get("encode") or {}
+            vi = col_idx.get(s_enc.get(val_key) or s_enc.get(cat_key), default_vi)
             col = _hex_to_css(s.get("fill") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
             hl_css = _hex_to_css(hl_color_ref, tc, col) if hl_color_ref else col
             gh = slot_h * 0.64
             bh_i = gh / nb
             for ci, r in enumerate(rows):
-                val = float(r[vi] or 0)
+                val = _safe_float(r[vi]) if vi < len(r) else 0.0
                 cat_name = cats[ci] if ci < len(cats) else ""
                 y0 = top_pad + ci * slot_h + (slot_h - gh) / 2.0 + s_idx * bh_i
                 bar_w = max(2.0, (max(0.0, val) / vmax_h) * h_plot_w)

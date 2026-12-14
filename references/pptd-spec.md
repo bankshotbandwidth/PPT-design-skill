@@ -2,7 +2,7 @@
 
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
-- **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），严禁外网 HTTP URL。
+- **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），或直接使用 `media` CLI 返回的内置图库短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库），严禁外网 HTTP URL。
   - 在 `blueprint.yaml` 中支持直接填写**用户本地图片绝对路径**或 `assets/curated_media/` 相对路径（如 `covers_16x9/cov_warm_01.jpg`、`cutouts_png/cut_02_battery.png`），`compile` 会自动拷贝进 `deck/media/`（含宏图片、背景图及自由 `elements` 图片）。
 - **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
 
@@ -12,7 +12,7 @@
 2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
 4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill}`、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
-5. `icon`：`iconName: "fas:microchip"`（内置 60+ 离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
+5. `icon`：`iconName: "fas:microchip"`（内置 66 款离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
    - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`；

@@ -10,6 +10,7 @@ asymmetric 12-column grids, oversized typography, and zero rounded-card clutter.
 from __future__ import annotations
 
 import colorsys
+import hashlib
 import json
 import math
 import re
@@ -3100,6 +3101,7 @@ def compile_blueprint_to_pptd(
 
     theme_id = resolve_theme_id(bp.get("theme_id") or "cleanroom_optical_silver")
     theme_block = build_pptd_theme_block(theme_id)
+    orig_dark_bg = str((theme_block.get("colors") or {}).get("darkBg") or "")
     themes_all = load_themes()
     is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
 
@@ -3145,6 +3147,10 @@ def compile_blueprint_to_pptd(
             if c_path.exists():
                 _apply_auto_palette_from_cover(c_path, theme_block, is_dark_theme)
 
+    override_colors = bp.get("theme_override", {}).get("colors") if isinstance(bp.get("theme_override"), dict) else {}
+    if not isinstance(override_colors, dict):
+        override_colors = {}
+
     if isinstance(bp.get("theme_override"), dict):
         for k, v in bp["theme_override"].items():
             if isinstance(v, dict) and isinstance(theme_block.get(k), dict):
@@ -3153,6 +3159,15 @@ def compile_blueprint_to_pptd(
                 if not isinstance(v, list) or not v or not all(isinstance(c, str) and c.strip() for c in v):
                     raise ValueError("theme_override.chartPalette requires a non-empty color list")
                 theme_block[k] = list(v)
+
+    final_colors = theme_block.setdefault("colors", {})
+    final_dark_bg = str(final_colors.get("darkBg") or "").strip()
+    if final_dark_bg and final_dark_bg.upper() != orig_dark_bg.upper():
+        top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(final_dark_bg)
+        if "darkBgLight" not in override_colors:
+            final_colors["darkBgLight"] = top_hex
+        if "darkBgDeep" not in override_colors:
+            final_colors["darkBgDeep"] = bot_hex
 
     deck_meta: dict[str, Any] = {
         "footer_text": str(bp.get("footer_text") or "").strip(),
@@ -3182,6 +3197,8 @@ def compile_blueprint_to_pptd(
     copied_media: list[str] = []
     missing_media: list[str] = []
 
+    claimed_media: dict[str, str] = {}
+
     def _localize_image_ref(ref_str: Any) -> str:
         s = str(ref_str or "").strip()
         if not s or s.startswith(("http://", "https://", "media/")):
@@ -3192,9 +3209,22 @@ def compile_blueprint_to_pptd(
             c2 = SKILL_ROOT / "assets" / "curated_media" / src_img
             src_img = c1 if c1.exists() else c2
         if src_img.exists() and src_img.is_file():
-            dst_img = media_dir / src_img.name
-            if not dst_img.exists():
+            src_bytes = src_img.read_bytes()
+            src_hash = hashlib.sha256(src_bytes).hexdigest()
+            dst_name = src_img.name
+            if dst_name in claimed_media and claimed_media[dst_name] != src_hash:
+                dst_name = f"{src_img.stem}_{src_hash[:8]}{src_img.suffix}"
+            dst_img = media_dir / dst_name
+            need_copy = True
+            if dst_img.exists():
+                try:
+                    if hashlib.sha256(dst_img.read_bytes()).hexdigest() == src_hash:
+                        need_copy = False
+                except OSError:
+                    need_copy = True
+            if need_copy:
                 shutil.copy2(src_img, dst_img)
+            claimed_media[dst_name] = src_hash
             rel_media = f"media/{dst_img.name}"
             if rel_media not in copied_media:
                 copied_media.append(rel_media)
