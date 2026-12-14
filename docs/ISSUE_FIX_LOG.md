@@ -39,7 +39,8 @@
 | `ISS-024` | 2026-12-14 | 2026-12-14 00:45 | 原生矢量图标多段相对路径 `m` 坐标漂移修复 + 发布包瘦身至 <50MB | 修复 `icons.py` 拼接多段 `<path d="m..."/>` 时未将独立子路径开头小写 `m` 归一化为绝对 `M ... l`，导致 `circle-check` 对勾飞出圆外、`list-check` 出现斜线劈穿的问题；新增全部 66 款图标 OOXML 边界回归断言；`package_skillhub.py` 排除研发期拼图预览使 `byd-ppt-maker-v3.zip` 降至 50MB 以下 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b5d7002` |
 | `ISS-025` | 2026-12-14 | 2026-12-14 01:35 | V3 vs `ppt-master` v6.11.0 10 场景全量横评与离线可视化报告发布 | 完成 E1–E10 脱敏 10 大高频办公场景双边独立实测、LibreOffice 25 真实渲染盲审（BYD V3 9 胜 1 平 0 负，均耗时 70.6s vs 206.2s，102 页零重叠，48 张离线/实景配图 vs 8 张）并发布大白话 Markdown 报告、纯离线交互式对比 HTML 与 60 张实拍图，沉淀 3 项客观偷师改进点 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 | ISS-026 | 2026-12-14 | 2026-12-14 | 旧稿重排时标题偏移、结论条及分栏正文越界 | 复用页眉，按内容分配空间，校验实际文字边界 | 脱敏回归通过，待内网 WPS 复核 | `d2ce348` |
-| `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | 本次提交 |
+| `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | `2baad0e` |
+| `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -740,7 +741,7 @@
 - **发现时间**：2026-12-14
 - **修复时间**：2026-12-15 00:42
 - **问题分类**：意图路由 / 反向解析与预览导出一致性 / 质量门禁消误报（`feat/v3-visual-and-canvas` 分支）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`2baad0e`
 
 #### 1. 问题现象与根因
 1. **参考模板新建时易退回内置主题与默认素材**：`SKILL.md` 新建分支要求“已明确风格偏好就匹配 16 套内置主题”，并在第二步无条件推荐内置全幅底图、3D 主体与骨架宏，与用户“按上传 PPTX 模板做新内容”的意图冲突。
@@ -764,4 +765,31 @@
 
 #### 3. 验证结果
 - 新增脱敏合成往返与主题/多边形对比度测试、`test_unit_and_edge_cases.py`（12/12 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）、`run_e2e_7scenarios_benchmark.py`（7/7 场景）：**100% PASS**；
+- 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。
+
+---
+
+### `ISS-028`：参考模板模式直引离线精选视觉资产（零拷贝回退解析）与克制点睛边界
+
+- **发现时间**：2026-12-15
+- **修复时间**：2026-12-15 01:25
+- **问题分类**：视觉资产唤醒 / 物理路径透明打通 / 审美品味边界（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+1. **参考用户模板新建 PPT 时内置 154 张精选视觉与 3D 主体利用率为 0**：
+   - **指令层阻断**：`SKILL.md` 第二步开头将素材推荐一并归入“仅用于用户未指定的设计部分”，导致模型在参考 PPTX 模式下直接跳过 `byd_ppt.py media --recommend-deck` 领料，删掉旧模板业务图后页面干瘪缺图；
+   - **物理底座断层**：`convert` 生成并复用的 `.page` 图纸不经过宏编译器 `compile`，而 `schema.py`（`check`）、`checker.py`、`renderer_html.py`（`screenshot`）与 `exporter_pptx.py`（`export`）仅在 `deck_root` 下查找 `src`，未回退查找 `SKILL_ROOT/assets/curated_media/`，导致 `.page` 直接填写 `media` 返回的 `"cutouts_png/..."` 或 `"insets_4x3/..."` 会触发 `SrcNotFound` 报错。
+
+#### 2. 修复方案
+1. **`scripts/core/schema.py` + `checker.py` + `renderer_html.py` + `exporter_pptx.py`**：
+   - 新增统一安全解析函数 `resolve_deck_media_path(deck_root, src)`：优先解析 `deck_root` 本地媒体，不存在时自动回退匹配 `SKILL_ROOT/assets/curated_media/` 与 `SKILL_ROOT/assets/`，同时保持 `is_relative_to` 目录边界校验拦截任意越界路径读取。
+2. **`SKILL.md` + `references/pptd-spec.md`**：
+   - 明确无用户自带配图时统一执行 `byd_ppt.py media --recommend-deck`（耗时 ~0.38s）获取候选视觉包，且 `.page` 可直接填写短路径免拷贝；
+   - 划定**「守骨架、补视觉、禁滥用」**边界：原稿封面/章节已有鲜明几何造型或专属主视觉时严禁强铺全屏摄影底图覆盖；在原稿旧配图/示意图占位框、新延展页面及重点页留白区，积极点缀匹配的 `insets_4x3` 实景图、透明底 `cutouts_png` 3D 主体（整套 2~4 处、单页 ≤ 1 个，图表/表格/满字页不塞装饰图，画风层级一致）与同色系 `fas:*` 图标。
+3. **`tests/test_unit_and_edge_cases.py`**：
+   - 在 `test_v3_template_reference_roundtrip_and_harness()` 中新增无 `media/` 目录的纯 `.page` 图纸直接引用 `covers_16x9` / `insets_4x3` / `cutouts_png` 的 `check + export` 端到端断言，以及 `../../SKILL.md` 越界路径拦截回归断言。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（12/12 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
 - 重新打包 `dist/byd-ppt-maker-v3.zip`（安全扫描 0 命中）并同步本机验证环境。

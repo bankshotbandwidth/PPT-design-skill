@@ -2097,7 +2097,59 @@ elements:
     assert not any(iss["type"] == "RhythmWarning" for iss in poly_chk["issues"]), (
         f"Unknown free-canvas pages should not trigger false RhythmWarning: {poly_chk['lines']}"
     )
-    print("  [V3 Template Reference: Theme Priority + Scheme Inheritance + Full OOXML Round-Trip + Polygon Contrast]: PASS")
+
+    # 4. Raw .page direct curated_media resolution (zero manual file copying) + path-traversal block
+    direct_dir = tdir / "direct_curated_deck"
+    (direct_dir / "pages").mkdir(parents=True, exist_ok=True)
+    (direct_dir / "deck.pptd").write_text("""
+version: v2
+title: "参考模板页直引内置图库测试"
+size: [960, 540]
+theme:
+  colors:
+    bg: "#F7F7FB"
+    text: "#2D3436"
+    primary: "#6C5CE7"
+pages:
+  - pages/page-1.page
+""", encoding="utf-8")
+    (direct_dir / "pages" / "page-1.page").write_text("""
+pageType: content
+background: {type: image, src: "covers_16x9/cov_02_tech_01.jpg"}
+elements:
+  - {elementId: scrim, elementType: shape, shapeName: rect, bounds: [0, 0, 960, 540], fill: {type: solid, color: "#F7F7FB", alpha: 0.88}}
+  - {elementId: hdr_ic, elementType: icon, iconName: "fas:microchip", bounds: [48, 40, 28, 28], fill: {color: "$primary"}}
+  - {elementId: hdr_t, elementType: text, bounds: [86, 36, 620, 38], content: {text: "参考模板页零拷贝直引 3D 主体与实景配图", fontSize: 24, bold: true, color: "#2D3436"}}
+  - {elementId: slot_inset, elementType: image, src: "insets_4x3/ins_04.jpg", bounds: [48, 120, 420, 320], fit: {mode: "cover"}}
+  - {elementId: hero_3d, elementType: image, src: "cutouts_png/cut_03_ai_chip.png", bounds: [620, 140, 240, 240], fit: {mode: "contain"}}
+  - {elementId: cap_t, elementType: text, bounds: [560, 400, 340, 36], content: {text: "内置 3D 透明主体与实景图直通校验与导出", fontSize: 14, color: "#2D3436", align: [center, middle]}}
+""", encoding="utf-8")
+    dir_chk = json.loads(run_cli("check", str(direct_dir), "--json").stdout)
+    assert dir_chk["ok"] and not any(iss["type"] == "SrcNotFound" for iss in dir_chk["issues"]), (
+        f"Direct curated_media reference failed check: {dir_chk['lines']}"
+    )
+    dir_pptx = tdir / "direct_curated.pptx"
+    dir_exp = json.loads(run_cli("export", str(direct_dir), "-o", str(dir_pptx)).stdout)
+    assert dir_exp["ok"] and dir_exp["media_count"] == 3 and dir_exp["skipped_images"] == [], (
+        f"Expected 3 curated media images exported directly without manual copy, got: {dir_exp}"
+    )
+
+    # Path traversal outside deck_root and SKILL_ROOT/assets must still be blocked
+    (direct_dir / "pages" / "page-1.page").write_text("""
+pageType: content
+background: {type: solid, color: "#F7F7FB"}
+elements:
+  - {elementId: hdr_t, elementType: text, bounds: [48, 36, 620, 38], content: {text: "越界路径安全拦截", fontSize: 24, bold: true, color: "#2D3436"}}
+  - {elementId: bad_img, elementType: image, src: "../../SKILL.md", bounds: [48, 120, 300, 200]}
+""", encoding="utf-8")
+    bad_chk = json.loads(run_cli("check", str(direct_dir), "--no-dom", "--json").stdout)
+    assert any(iss["type"] == "SrcNotFound" and iss["elementId"] == "bad_img" for iss in bad_chk["issues"]), (
+        f"Traversal outside allowed roots must fail check: {bad_chk['lines']}"
+    )
+    bad_exp = json.loads(run_cli("export", str(direct_dir), "-o", str(tdir / "bad_trav.pptx")).stdout)
+    assert "../../SKILL.md" in bad_exp["skipped_images"]
+
+    print("  [V3 Template Reference: Theme Priority + Scheme Inheritance + Full OOXML Round-Trip + Polygon Contrast + Direct Curated Media]: PASS")
 
 
 def main() -> None:

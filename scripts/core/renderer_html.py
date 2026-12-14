@@ -24,7 +24,15 @@ from ..shared.browser_engine import (
     make_intranet_route_blocker,
 )
 from ..shared.icons import get_icon_svg
-from .schema import DEFAULT_CHART_PALETTE, chart_hole_percent, find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
+from .schema import (
+    DEFAULT_CHART_PALETTE,
+    chart_hole_percent,
+    find_pptd_entry,
+    parse_hex_rgba,
+    resolve_color,
+    resolve_deck_media_path,
+    validate_deck_static,
+)
 
 def _hex_to_css(color: str, theme_colors: dict[str, str], default: str = "#000000") -> str:
     c = resolve_color(color, theme_colors, default)
@@ -81,8 +89,8 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
         return f"linear-gradient({angle:.1f}deg, {', '.join(stop_parts)})"
     if ftype == "image":
         src = str(fill.get("src") or "")
-        p = (deck_root / src).resolve()
-        if p.exists():
+        p = resolve_deck_media_path(deck_root, src)
+        if p is not None:
             fit = (fill.get("fit") or {}).get("mode", "cover")
             sz = "100% 100%" if fit == "fill" else fit
             return f"url('{p.as_uri()}') center / {sz} no-repeat"
@@ -445,8 +453,8 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     el_id = html_lib.escape(str(el.get("elementId", "")))
     tc = theme.get("colors") or {}
     src = str(el.get("src") or "")
-    p = (deck_root / src).resolve()
-    uri = p.as_uri() if p.exists() else src
+    p = resolve_deck_media_path(deck_root, src)
+    uri = p.as_uri() if p is not None else src
     fit = (el.get("fit") or {}).get("mode", "cover")
     op = float(el.get("opacity", 1.0))
     rot = float(el.get("rotation", 0))

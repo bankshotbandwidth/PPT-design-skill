@@ -24,7 +24,7 @@
 - `theme_id`：主题 ID 或 `1~16` 编号；
 - `auto_palette_from_cover: true`：自动从封面图提取 WCAG-AA 主色并派生整套色板；
 - `style_reference: "<本地参考图路径>"`：仅从图片推导配色。参考 PPTX 用 `convert`，从回执查看实际颜色、图表与解析局限，按需查看相关页。`summary` 只列常用颜色与已识别的损失，`loss_count: 0` 不代表无损。转换预览可能与原稿有差异。
-- 往新目录复制所选 `.page` 时，独立命名并更新 `.pptd` 的页面引用和所需媒体。仅带入本次需要的对象，核对图表数据、表格和备注。原页自带标题区时，自由页编译可设 `chrome: false`。
+- 往新目录复制所选 `.page` 时，独立命名并更新 `.pptd` 的页面引用和所需媒体。仅带入本次需要的对象，核对图表数据、表格和备注；删除旧配图后，可直接在 `.page` 的 `image.src` / `background.src` 中填写 `media` CLI 返回的内置短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库无需手拷），或添加 `icon` 元素（`iconName: "fas:*"`）。原页自带标题区时，自由页编译可设 `chrome: false`。
 - `theme_override.colors` 按键覆盖，`theme_override.chartPalette` 用非空色值列表整体覆盖。显式覆盖优先于图片推色，已指定的对象颜色优先于主题。图表 `type: pie` 默认实心，环形图用 `innerRadius` 比例（如 0.55）。
 - `morph: true`：整套开启 OOXML 原生平滑切换（也可单页写 `transition: morph`）；
 - `brand_id` + `use_brand_logo: true`：Opt-In 启用 7 大品牌官方矢量 Logo。

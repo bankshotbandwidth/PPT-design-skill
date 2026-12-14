@@ -28,7 +28,7 @@ from pptx.util import Pt
 from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args
 from ..shared.icons import get_icon_vector_path
 from .chart_builder import export_chart_to_slide
-from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, validate_deck_static
+from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, resolve_deck_media_path, validate_deck_static
 from .shape_ooxml import (
     apply_border_ooxml,
     apply_cell_borders_ooxml,
@@ -321,12 +321,14 @@ def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
     """Resolve an image path and ensure it stays within deck_root or SKILL_ROOT/assets."""
     if not src:
         return None
+    resolved = resolve_deck_media_path(deck_root, src)
+    if resolved is not None:
+        return resolved
     cand = (deck_root / src).resolve()
     allowed_roots = (deck_root.resolve(), (SKILL_ROOT / "assets").resolve())
     if not any(cand.is_relative_to(root) for root in allowed_roots):
         print(f"[byd-ppt-maker] Warning: skipped image outside allowed directories: {src}", file=sys.stderr)
-        return None
-    return cand if cand.is_file() else None
+    return None
 
 
 def _prepare_image_bytes(

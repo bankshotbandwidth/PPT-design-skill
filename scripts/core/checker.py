@@ -26,6 +26,7 @@ from .schema import (
     find_pptd_entry,
     parse_hex_rgba,
     resolve_color,
+    resolve_deck_media_path,
     validate_deck_static,
 )
 
@@ -495,7 +496,7 @@ def _check_page_layout_and_image_contrast(
 
     # 1. Raw image-to-text contrast when text sits directly over an image without an intervening scrim shape
     bg = pdata.get("background") or {}
-    bg_img_path = (deck_root / str(bg["src"])).resolve() if (isinstance(bg, dict) and bg.get("type") == "image" and bg.get("src")) else None
+    bg_img_path = resolve_deck_media_path(deck_root, str(bg["src"])) if (isinstance(bg, dict) and bg.get("type") == "image" and bg.get("src")) else None
 
     for idx, el in enumerate(els):
         if el.get("elementType") != "text":
@@ -537,8 +538,10 @@ def _check_page_layout_and_image_contrast(
                     if alpha >= 0.45 or pfill.get("type") == "gradient":
                         has_protective_shape = True
             elif ptype_el == "image" and prev.get("src"):
-                top_img_src = ((deck_root / str(prev["src"])).resolve(), (px, py, pw, ph))
-                has_protective_shape = False
+                resolved_prev = resolve_deck_media_path(deck_root, str(prev["src"]))
+                if resolved_prev is not None:
+                    top_img_src = (resolved_prev, (px, py, pw, ph))
+                    has_protective_shape = False
 
         if top_img_src and not has_protective_shape and not (el.get("content") or {}).get("backgroundColor"):
             sampled_hex = _sample_image_region_hex(top_img_src[0], top_img_src[1], (bx, by, min(bw, 180.0), bh))

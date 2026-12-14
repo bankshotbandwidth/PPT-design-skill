@@ -37,7 +37,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **分支 1（多轮微调）**：仅当用户明确要求修改已有 PPT 且对应 `workspace/<session_id>/deck.pptd` 存在 → 直接跳至 **第五步（Patch）**，不推翻重写。
 - **分支 2（改既有 `.pptx`）**：执行 `convert` 转为 `.pptd v2` → `screenshot` 理解原风格 → 按要求局改或重排，按第三、四步检查导出。保留原文时先调整空间，必要时分页，勿删减。
 - **分支 3（新建 PPT）**：
-  - **用户指定设计参考时优先遵循其范围**。区分内容来源与设计来源。参考 PPTX 先在独立目录 `convert`，看原稿预览或结合转换回执与 `screenshot` 观察代表页。选用相符的 `.page` 构图，按新材料替换内容，缺少的页型沿用其设计自由排版。仅参考配色时不照搬布局。清除旧署名、备注、示例数据和无关素材，保留原生编辑能力。
+  - **用户指定设计参考时优先遵循其范围**。区分内容来源与设计来源。参考 PPTX 先在独立目录 `convert`，看原稿预览或结合转换回执与 `screenshot` 观察代表页。选用相符的 `.page` 构图，按新材料替换内容，缺少的页型沿用其设计自由排版；仅参考配色时不照搬布局。清除旧署名、备注、示例数据和旧业务图，保留原生编辑能力，并按第二步用内置精选视觉克制补位点睛。
   - **信息不齐全（需求极度模糊，缺核心主题/事实/材料）**：先**一次性追问**核心主题、关键结论/文档材料、汇报对象与期望页数（绝不连环追问）。补齐后沿用已指定的设计参考，否则按下方风格路由执行。
   - **信息齐全且没有设计参考时的风格路由**：
     - **未说明风格偏好**（如仅说“帮我做个 PPT”）：先简短复述理解到的核心主题与建议结构，**必须展示 `assets/themes/themes_picker.png`（16 套真实成品主题模板速览墙）**并附带 1~2 个贴合场景的推荐编号，请用户看图回复编号 `1~16`（同时提示可指定 7 大品牌官方 Logo、贴参考图配色或直接回复“用推荐的”），切勿在用户未看过主题墙时私自拍板开做。
@@ -45,10 +45,11 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
-以下素材、骨架和页眉偏好仅用于用户未指定的设计部分，不覆盖参考稿。
-
-1. **素材匹配优先级**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 一键获取整套匹配的 16:9 封面底图、章节底图、48 款 3D 透明主体（`cutout`）与 66 款矢量图标（`fas:*`）——**封面与章节转折页优先选用全幅质感底图（`cover_split_image` / `chapter_divider` + `image`）营造电影感与呼吸节奏，避免千篇一律“纯色+右侧 3D 摆件”；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）** → ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
-2. **双轨生成**：常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（最稳最快，核对 `missing_media / style_warnings / connector_warnings / truncated_warnings` 为空）；**遇到多层泳道+侧边栏架构、左图右表复合看板或非常规版式时，用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或用 `elements` 自由排布。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置**。
+1. **素材匹配与克制点睛**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 无用户现成配图时，**统一先跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 领料**（返回 `covers_16x9 / chapters_16x9 / insets_4x3 / cutouts_png` 短路径与 66 款 `fas:*` 图标，`.page` 可直接填 `src` 免拷贝）：
+   - **无参考稿新建**：封面与章节转折页优先选用全幅质感底图（`cover_split_image` / `chapter_divider` + `image`）营造电影感与呼吸节奏；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）。
+   - **参考 PPTX 新建（守骨架、补视觉、禁滥用）**：原稿封面/章节若已有鲜明几何造型或专属主视觉，**严禁强铺全屏底图覆盖**（仅原稿本为照片底图需换旧图或仅参考配色时才用 `covers_16x9 / chapters_16x9`）；在**原稿旧配图/示意图占位框、新延展页面及重点页大片留白区**，用匹配的 `insets_4x3` 实景图、透明底 `cutouts_png` 3D 主体（**整套控制在 2~4 处、单页 ≤ 1 个，图表/表格/满字页不塞装饰图，画风层级一致**）及同色系 `fas:*` 图标补位升级。
+   - ③ 仅当用户明确要求定制具象图时调用 `text2img-drawer`（失败即回退离线库）。
+2. **双轨生成**：内置骨架与默认页眉仅用于用户未指定版式的部分。无参考稿常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（核对 `missing_media / style_warnings / connector_warnings / truncated_warnings` 为空）；**复杂看板或非常规版式用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或 `elements` 自由排布（参考稿已有标题区时设 `chrome: false` 或直接组织 `.page`）。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置**。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
 ```

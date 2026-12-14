@@ -37,6 +37,39 @@ VALID_H_ALIGN = {"left", "center", "right", "justify", "distributed"}
 VALID_V_ALIGN = {"top", "middle", "bottom"}
 
 HEX_RE = re.compile(r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+SKILL_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_deck_media_path(deck_root: Path, src: str) -> Path | None:
+    """
+    Resolve a slide media reference safely within deck_root or SKILL_ROOT/assets.
+    Enables raw .page files (including converted reference templates) to directly
+    reference curated offline assets like 'cutouts_png/cut_03_ai_chip.png' or
+    'insets_4x3/ins_04.jpg' without manual file copying, while blocking path traversal.
+    """
+    if not src or src.startswith(("http://", "https://")):
+        return None
+    deck_resolved = deck_root.resolve()
+    skill_resolved = SKILL_ROOT.resolve()
+    assets_resolved = (skill_resolved / "assets").resolve()
+    curated_resolved = (assets_resolved / "curated_media").resolve()
+    allowed_roots = (deck_resolved, assets_resolved)
+
+    raw_p = Path(src)
+    candidates = [raw_p] if raw_p.is_absolute() else [
+        deck_resolved / src,
+        curated_resolved / src,
+        assets_resolved / src,
+        skill_resolved / src,
+    ]
+    for cand_raw in candidates:
+        try:
+            cand = cand_raw.resolve()
+        except OSError:
+            continue
+        if any(cand.is_relative_to(r) for r in allowed_roots) and cand.is_file():
+            return cand
+    return None
 
 
 @dataclass
@@ -405,7 +438,7 @@ def validate_deck_static(
                         _check_color_ref(st_obj["color"], theme_colors, issues, rel, "background", f"background.stops[{st_i}].color")
             elif bg.get("type") == "image" and "src" in bg:
                 src = str(bg["src"])
-                if not src.startswith(("http://", "https://")) and not (root / src).exists():
+                if not src.startswith(("http://", "https://")) and resolve_deck_media_path(root, src) is None:
                     issues.append(CheckIssue("Error", "SrcNotFound", rel, "background", f"Background image '{src}' not found"))
 
         elements = pdata.get("elements")
@@ -509,7 +542,7 @@ def validate_deck_static(
                     issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Image missing src"))
                 elif src.startswith(("http://", "https://")):
                     issues.append(CheckIssue("Error", "ExternalUrlBlocked", rel, el_id, f"Intranet mode forbids external URL '{src}'"))
-                elif not (root / src).exists():
+                elif resolve_deck_media_path(root, src) is None:
                     issues.append(CheckIssue("Error", "SrcNotFound", rel, el_id, f"Image src '{src}' not found"))
 
             elif etype == "table":
