@@ -1,0 +1,485 @@
+{
+  "assets_dir": "docs/eval_assets/v3_vs_ppt_master_r3",
+  "reference_templates": {
+    "E7_ref_orange": {
+      "source_pptx": "橙光活力.pptx",
+      "pages": 16,
+      "cover": {
+        "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_ref_orange_cover.jpg",
+        "width": 960,
+        "height": 540,
+        "size_kb": 38.0
+      },
+      "sheet": {
+        "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_ref_orange_sheet.jpg",
+        "width": 1500,
+        "height": 1882,
+        "size_kb": 245.1
+      }
+    }
+  },
+  "cases": {
+    "E1": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1571,
+          "size_kb": 254.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.9
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 65.0,
+          "page": 11,
+          "description": "原生柱状图与 65 分核心权重洞察页（瑞士深蓝黄铜主题，零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1571,
+          "size_kb": 311.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 50.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E1_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 61.4,
+          "page": 10,
+          "description": "原生横向评分柱图与四维度权重拆解页"
+        }
+      }
+    },
+    "E2": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 224.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 51.6
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 58.9,
+          "page": 7,
+          "description": "深色松绿代码改造前后同屏对比焦点页（$darkMuted 动态配色，1.5:1 原比例零裁切）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 251.5
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 50.3
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E2_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 54.8,
+          "page": 7,
+          "description": "深色终端正例代码焦点页（<400 Tokens，1.5:1 原比例零裁切）"
+        }
+      }
+    },
+    "E3": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 237.1
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 79.6
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 70.9,
+          "page": 6,
+          "description": "自由画布第二张原生分组柱图页（四大产线利用率与良率对比，零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 208.1
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 52.6
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E3_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 58.6,
+          "page": 5,
+          "description": "深绿鎏金风四大产线产能利用率原生横向条形图页"
+        }
+      }
+    },
+    "E4": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 218.9
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 68.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 80.1,
+          "page": 6,
+          "description": "自由画布 layout+connectors 四层解耦目标架构图（语义磁吸连线与零重叠标签）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 243.5
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 68.7
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E4_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 95.7,
+          "page": 6,
+          "description": "四层物理隔离与背压防御工程架构图（工业直角极简风）"
+        }
+      }
+    },
+    "E5": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 199.9
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 71.6
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 72.6,
+          "page": 3,
+          "description": "平台稳定性 99.95% 核心页（3D 透明云节点主体 + 诚实 [待补充] 留白，零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 175.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 50.4
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E5_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.9,
+          "page": 4,
+          "description": "批处理耗时相对基线原生柱图页（100→68，不虚构绝对时长）"
+        }
+      }
+    },
+    "E6": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 240.7
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 81.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 65.7,
+          "page": 3,
+          "description": "CLI Patch 局部改标题 + 腾势蓝主题无损联动核心指标页（零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 215.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 56.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E6_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 62.2,
+          "page": 5,
+          "description": "局部换肤腾势深蓝 + 原生矢量 DENZA 标识与产线横向条形图页"
+        }
+      }
+    },
+    "E7": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 1260,
+          "size_kb": 187.7
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 45.5
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 54.0,
+          "page": 5,
+          "description": "《橙光活力》模板高保真原生环形图（holeSize=55）与首字耗时压降 66.1% 洞察页"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 156.5
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 43.5
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E7_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 42.7,
+          "page": 4,
+          "description": "《橙光活力》Roundtrip 重建原生柱状图与核心准确率实测解读页"
+        }
+      }
+    },
+    "E8": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 163.5
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.2
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.7,
+          "page": 3,
+          "description": "旧稿重构后的四大作业环节原生极简三线对比表（0 丢字，25/25 数字 100% 保留）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 638,
+          "size_kb": 139.6
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 48.3
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E8_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 55.1,
+          "page": 3,
+          "description": "旧稿重构后的四大作业环节原生极简三线对比表（0 丢字）"
+        }
+      }
+    },
+    "E9": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 221.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 56.0
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 68.3,
+          "page": 6,
+          "description": "四大制造基地异常停线时长原生横向条形图（barDir=bar，红灰聚焦 7.2h 短板）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 949,
+          "size_kb": 218.2
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 57.8
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E9_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 76.3,
+          "page": 6,
+          "description": "四大制造基地双原生图表并排页（横向交付柱图 + 异常停线柱图，底部卡片文字轻度溢出）"
+        }
+      }
+    },
+    "E10": {
+      "byd_v3": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_byd_v3_sheet.jpg",
+          "width": 1500,
+          "height": 2193,
+          "size_kb": 408.1
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_byd_v3_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 77.1
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_byd_v3_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 72.0,
+          "page": 11,
+          "description": "9:16 竖屏手机驾驶舱零裁切与双指标混排页（零重叠）"
+        }
+      },
+      "ppt_master": {
+        "sheet": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_ppt_master_sheet.jpg",
+          "width": 1500,
+          "height": 1882,
+          "size_kb": 427.4
+        },
+        "cover": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_ppt_master_cover.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 61.8
+        },
+        "highlight": {
+          "path": "docs/eval_assets/v3_vs_ppt_master_r3/E10_ppt_master_highlight.jpg",
+          "width": 960,
+          "height": 540,
+          "size_kb": 66.4,
+          "page": 9,
+          "description": "12:7 深黑终端日志极简窗口框与 R&D <10ms / 11/16–11/22 验证页"
+        }
+      }
+    }
+  },
+  "total_images": 62,
+  "total_size_mb": 7.29
+}

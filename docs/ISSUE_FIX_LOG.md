@@ -50,7 +50,8 @@
 | `ISS-035` | 2026-12-15 | 2026-12-15 | 浏览器检查异常吞没整稿结果 | 隔离异常、记录覆盖范围和 CLI 耗时 | 本地验证 | V3 |
 | `ISS-036` | 2026-12-15 | 2026-12-15 | 旧稿与参考稿核对困难、重复截图 | 只读成品对照与会话内预览复用 | 本地验证 | V3 |
 | `ISS-037` | 2026-12-15 | 2026-12-15 | SkillHub 打包自检与解压验证 | 调整列表局部变量名，复核标准包与 V3 包 | 本地验证通过 | `118cdf2` |
-| `ISS-038` | 2026-12-16 | 2026-12-16 00:45 | V3 全链路逻辑消缺（YAML 逗号截断拦截 / 变体保内容与告警 / `$darkMuted` / 往返巡检 / CLI 懒加载与局部截图） | 阻断行内 `{...}` YAML 未加引号英文逗号导致的空值键静默截断与未知宏名；治理 `layout_variants.py` 与 `layout_profile` 静默丢内容、`split_panel` 副标题重复渲染、`center_poster` Logo 撞框及 `resolved_variants` 真实性，补齐 20 套宏与变体未消费字段告警；清零深底 25 处硬编码冷灰改动态 `$darkMuted`；修复 `convert` 默认 `cover` 裁边与 `audit` 同页相似匹配/拆分形状误报并新增 `--outline` 与 `number_coverage`；CLI 按子命令懒加载与缺包友好 JSON 提示、`-p` 局部截图不覆写全套九宫格及预览字体优先对齐 `Microsoft YaHei` | 已修复（5 套全量回归 100% PASS） | 本次提交 |
+| `ISS-038` | 2026-12-16 | 2026-12-16 00:45 | V3 全链路逻辑消缺（YAML 逗号截断拦截 / 变体保内容与告警 / `$darkMuted` / 往返巡检 / CLI 懒加载与局部截图） | 阻断行内 `{...}` YAML 未加引号英文逗号导致的空值键静默截断与未知宏名；治理 `layout_variants.py` 与 `layout_profile` 静默丢内容、`split_panel` 副标题重复渲染、`center_poster` Logo 撞框及 `resolved_variants` 真实性，补齐 20 套宏与变体未消费字段告警；清零深底 25 处硬编码冷灰改动态 `$darkMuted`；修复 `convert` 默认 `cover` 裁边与 `audit` 同页相似匹配/拆分形状误报并新增 `--outline` 与 `number_coverage`；CLI 按子命令懒加载与缺包友好 JSON 提示、`-p` 局部截图不覆写全套九宫格及预览字体优先对齐 `Microsoft YaHei` | 已修复（5 套全量回归 100% PASS） | `a1f5d92` |
+| `ISS-039` | 2026-12-16 | 2026-12-16 01:40 | Round 3 10 场景全量复测与 `ISS-031`–`ISS-038` 实战验收报告发布 | 基于 Commit `a1f5d92` 开展 BYD PPT Maker V3 vs `ppt-master` v6.11.0 10 场景全量复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，6 维 Rubric `118/120` vs `91/120`，104/104 页零重叠 vs 24/100 页重叠/出框，均耗时 156.8s vs 233.2s 快 1.49×，公平审计 10/10 vs 9/10）；实证 `ISS-031`–`ISS-038` 全部 VERIFIED PASS 且彻底闭环 E8 `R2-EDGE-01`，发布三轮纵向对比 Markdown 报告、纯离线零外链交互 HTML 及 62 张实拍图，并诚实登记 `R3-EDGE-01`–`05` 物理底座优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
 
 ---
 
@@ -1039,3 +1040,48 @@
 - `python -m compileall -q scripts`：0 错误；
 - `test_feedback_regression.py`：**13/13 PASS**；`test_core_pipeline.py`：**6/6 PASS**（`0 error / 0 warning`）；`test_layout_regression.py`：**6/6 PASS**；`test_unit_and_edge_cases.py`：**15/15 组 PASS**；`run_e2e_7scenarios_benchmark.py`：**7/7 场景（39 页）PASS**（全量 `0 Error`）；
 - 重新打包 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v3.zip`（安全特征自检 0 命中）并同步本机验证环境。
+
+---
+
+### `ISS-039`：Round 3 10 场景全量复测与 `ISS-031`–`ISS-038` 实战验收报告发布
+
+- **发现/评测日期**：2026-12-16
+- **发布时间**：2026-12-16 01:40
+- **问题分类**：端到端实战基准评测 / 6 维 Rubric 盲评 / `ISS-031`–`038` 回归验收 / 离线可视化报告（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 评测背景与核心验收目标
+在 `ISS-031`（清零 `exec(` 扫描误报 & Python 3.9–3.11 兼容）、`ISS-032`（`pptd-spec.md` 清零 `@` 防桌面端脱敏吞宏 & 点号锚点）、`ISS-033`（5 大门面 13 套变体 + 16 主题 `layout_profile` + 自由画布松绑）、`ISS-034`–`ISS-037`（编译/转换容错、浏览器检查异常隔离、只读 `audit` 与增量截图复用、打包安全自检）以及 `ISS-038`（YAML 逗号截断拦截、变体保内容、动态 `$darkMuted`、往返巡检与 `Microsoft YaHei` 预览优先对齐）连续落地至 Commit `a1f5d92` 后，开展 **Round 3 10 场景全量复测**（BYD PPT Maker V3 vs `ppt-master` v6.11.0）：
+1. 全部 20 套成稿 + 原版《橙光活力.pptx》模板统一经 **LibreOffice 25 无头渲染为 PDF → 130 DPI PNG 真实画面**；
+2. 由独立验证官执行底层 OOXML 审计（Raw & Fair 双口径）、逐页视觉盲审、**`EVAL_GUIDE.md` 6 维质量 Rubric（满分 120）逐项打分**及 4 套全量回归单测复核；
+3. 形成 R1 vs R2 vs R3 三轮纵向趋势分析，并逐条验收 `ISS-031`–`ISS-038` 与 `R2-EDGE-01/02/03`。
+
+#### 2. 核心实测结果与验收摘要
+1. **综合战绩与 6 维 Rubric**：
+   - **BYD PPT Maker V3 `10 胜 0 平 0 负`**，6 维 Rubric 总分 **`118 / 120`（均 `11.8 / 12`）** vs `ppt-master` **`91 / 120`（均 `9.1 / 12`）**；
+   - 分维度（每维满分 20）：D1 事实忠实度 `20 vs 20`、D2 叙事标题 `20 vs 20`、D3 版式克制 `20 vs 20`、D4 图文适配 **`20 vs 12`**、D5 渲染洁净度 **`19 vs 2`**（核心分水岭）、D6 交互遵循 **`19 vs 17`**。
+2. **三轮纵向演进（R1 → R2 → R3）**：
+   - 渲染重叠率：BYD V3 `0/102p → 1/104p（微擦）→ 0/104p*`（彻底闭环 `R2-EDGE-01`；客观注明 E4 P01 单字孤行「级」无碰撞扣 1 分），`ppt-master` `6/10 套 → 15/96p → 24/100p（9/10 套）`；
+   - 原生图表密度：BYD V3 `7 → 9 → 12` 张（9 表格、32 配图含 21 枚 RGBA 0 误报），`ppt-master` `8 → 11 → 19` 张（12 表格、8 配图、8/10 套 0 配图、字密飙升至 `356.8 字/页`）；
+   - 端到端耗时：BYD V3 总 **1568.0s**（均 **156.8s**） vs `ppt-master` 总 **2331.6s**（均 **233.2s**），BYD 仍快 **1.49×** 且 10/10 全场景更快，但三轮均耗时由 `70.6s → 121.6s → 156.8s` 走高（记入 `R3-EDGE-05`）；
+   - 公平审计：BYD V3 **10/10 PASS**（Raw 10/10） vs `ppt-master` **9/10 PASS**（Raw 0/10；E7 残留 `MiSans / 得意黑` 真实 FAIL）；双边均保持 0 隐式阴影、0 重复媒体块。
+3. **`ISS-031`–`ISS-038` 全项 `VERIFIED PASS`**：
+   - `ISS-031`：`checker.py` `\bexec\(` 0 命中，4 套回归单测 100% PASS（unit 15/15、core 6/6、feedback 13/13、layout 6/6）；
+   - `ISS-032`：`pptd-spec.md` `@` 计数 = 0，E4 自由画布点号锚点连线稳定；
+   - `ISS-033`：自然触发 12 种宏/变体组合 + E3 P06 / E4 P04&P06 自由画布实拍清晰零重叠 + 盘古空格整洁；
+   - `ISS-034`：E7《橙光活力》与 E8 旧稿 `convert` 均实现 `loss_count=0`；
+   - `ISS-035`：DOM `check` 覆盖全 104/104 页且输出 `elapsed_ms` 遥测，0 崩溃；
+   - `ISS-036`：E7 `audit --reference` 10/10 通过（331.9ms）、E8 `audit --source` 机验 25/25 数字 100% 覆盖、增量截图复用 E1 12/13 页与 E3 7/9 页；
+   - `ISS-037` / `ISS-038`：9/9 主题化套稿注入动态 `$darkMuted`、0 静默截断、`Microsoft YaHei` 预览对齐助力 104 页 0 重叠；`R2-EDGE-01` 在 E8 P01 彻底闭环，`R2-EDGE-02` 导出端红灰主次分明。
+4. **不护短新登记边角（`R3-EDGE-01`–`05`）**：
+   - `R3-EDGE-01`（Medium）：`patch theme --brand denza --brand-logo` 未传 `--theme` 时未联动 `themeId` 导致深底残留旧墨绿（E6 D6 扣 1 分）；
+   - `R3-EDGE-02`（Medium）：自由画布 `layout` 容器 `surface: dark` + `title` 默认用深色 `$primary` 触发低对比度（DOM `check` 已拦截，应自动切 `$darkText`）；
+   - `R3-EDGE-03`（Low）：E4 P01 `cover_editorial` 21 字长标题在微软雅黑下折 3 行产生单字孤行「级」且距副标题约 4px（无碰撞，E4 D5 扣 1 分）；
+   - `R3-EDGE-04`（Low）：E9 P06 HTML SVG 预览端对 6 字中文横柱 Y 轴标签左距仍偏紧；
+   - `R3-EDGE-05`（Info）：BYD V3 三轮均耗时上升趋势（`70.6s → 121.6s → 156.8s`）及 E4/E10 图表密度偏保守。
+
+#### 3. 新增交付物与验证
+- 新增中文白话横评报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND3.md`；
+- 新增纯离线零外链交互报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND3.html`（含 R1/R2/R3 三轮演进看板、6 维 Rubric 对比条、`ISS-031`–`038` & `R2-EDGE` 验收卡片、E1–E10 三视角交互切换与 E7 原版《橙光活力》三方同屏 Lightbox）；
+- 新增 62 张脱敏实拍资产与索引：`docs/eval_assets/v3_vs_ppt_master_r3/*`（7.29 MB，0 缺失）；
+- 运行 `python byd-ppt-maker/package_skillhub.py` 校验干净发布包（安全特征自检 0 命中，且 `docs/`、`workspace/` 均未打入 zip）。

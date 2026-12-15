@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BYD PPT Maker V3 vs ppt-master v6.11.0 — Round 3 实战横评与 ISS-031~038 验收</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --byd: #0f62fe;
+    --byd-dark: #0043ce;
+    --byd-soft: #edf5ff;
+    --win: #059669;
+    --win-soft: #ecfdf5;
+    --warn: #d97706;
+    --warn-soft: #fffbeb;
+    --orange: #ea580c;
+    --orange-soft: #fff7ed;
+    --pm: #475569;
+    --pm-bar: #94a3b8;
+    --pm-soft: #f1f5f9;
+    --danger: #dc2626;
+    --danger-soft: #fef2f2;
+    --indigo: #4f46e5;
+    --indigo-soft: #eef2ff;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --font: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Segoe UI", "Consolas", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #071324 0%, #0d2240 50%, #10375c 100%);
+    color: #fff;
+    padding: 40px 24px 46px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 82% 16%, rgba(15, 98, 254, 0.32), transparent 46%),
+                radial-gradient(circle at 14% 86%, rgba(16, 185, 129, 0.22), transparent 44%),
+                radial-gradient(circle at 52% 92%, rgba(234, 88, 12, 0.18), transparent 40%);
+    pointer-events: none;
+  }
+  .container {
+    max-width: 1340px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 1;
+  }
+  .hero-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #e2e8f0;
+    letter-spacing: 0.2px;
+  }
+  .pill.highlight {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(52, 211, 153, 0.50);
+    color: #a7f3d0;
+  }
+  .pill.orange {
+    background: rgba(251, 146, 60, 0.22);
+    border-color: rgba(251, 146, 60, 0.50);
+    color: #fed7aa;
+  }
+  .pill.indigo {
+    background: rgba(99, 102, 241, 0.24);
+    border-color: rgba(129, 140, 248, 0.50);
+    color: #c7d2fe;
+  }
+  .hero h1 {
+    font-size: clamp(24px, 3vw, 37px);
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    line-height: 1.25;
+    margin-bottom: 12px;
+  }
+  .hero-sub {
+    font-size: 15px;
+    color: #cbd5e1;
+    max-width: 1040px;
+    margin-bottom: 26px;
+  }
+  .hero-sub strong { color: #ffffff; }
+  .hero-sub code {
+    background: rgba(255,255,255,0.12);
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    color: #f8fafc;
+  }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 1080px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } }
+  .kpi-card {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: var(--radius);
+    padding: 15px 17px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: #94a3b8;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+    font-family: var(--mono);
+    line-height: 1.22;
+  }
+  .kpi-val .accent { color: #34d399; }
+  .kpi-val .vs { font-size: 13px; font-weight: 600; color: #94a3b8; margin: 0 4px; }
+  .kpi-desc {
+    font-size: 12px;
+    color: #cbd5e1;
+    margin-top: 6px;
+    line-height: 1.45;
+  }
+
+  /* Main layout */
+  .main { padding: 30px 24px 64px; }
+  .section { margin-bottom: 38px; }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .section-kicker {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--byd);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 3px;
+  }
+  .section-title { font-size: 21px; font-weight: 800; color: var(--ink); }
+  .section-note { font-size: 13px; color: var(--muted); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+  }
+  .card + .card { margin-top: 18px; }
+
+  /* Fairness banner */
+  .fair-banner {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-left: 4px solid var(--byd);
+    border-radius: var(--radius-sm);
+    padding: 13px 16px;
+    font-size: 13.5px;
+    color: #1e3a8a;
+    margin-bottom: 24px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .fair-banner strong { color: #0f172a; }
+  .fair-banner code {
+    background: rgba(15, 98, 254, 0.1);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+
+  /* R1 / R2 / R3 Longitudinal Strip */
+  .round-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 960px) { .round-grid { grid-template-columns: 1fr; } }
+  .round-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--line-strong);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .round-card.r2 { border-top-color: var(--byd); }
+  .round-card.r3 { border-top-color: var(--win); background: linear-gradient(180deg, #ffffff 0%, #f8fdfb 100%); }
+  .round-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .round-tag {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    padding: 2px 9px;
+    border-radius: 6px;
+    background: var(--pm-soft);
+    color: var(--ink-2);
+  }
+  .round-card.r2 .round-tag { background: var(--byd-soft); color: var(--byd-dark); }
+  .round-card.r3 .round-tag { background: var(--win-soft); color: var(--win); }
+  .round-date { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .round-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .rs-item {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .rs-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .rs-val { font-family: var(--mono); font-weight: 800; font-size: 13px; color: var(--ink); margin-top: 2px; }
+  .rs-val.good { color: var(--win); }
+  .rs-val.warn { color: var(--warn); }
+
+  /* Charts 2-col */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 980px) { .charts-grid { grid-template-columns: 1fr; } }
+  .chart-title { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
+  .chart-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    margin-bottom: 10px;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: -1px;
+  }
+  .svg-wrap { width: 100%; overflow-x: auto; }
+  .svg-wrap svg { display: block; width: 100%; height: auto; }
+
+  /* Rubric 6-Dim Bars */
+  .rubric-layout {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 980px) { .rubric-layout { grid-template-columns: 1fr; } }
+  .rubric-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rubric-row {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 14px;
+  }
+  .rubric-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+  .rubric-dim-name { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+  .rubric-score-pair { font-family: var(--mono); font-size: 12.5px; font-weight: 800; }
+  .rubric-score-pair .byd-s { color: var(--byd-dark); }
+  .rubric-score-pair .pm-s { color: var(--pm); }
+  .rubric-score-pair .delta {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--win-soft);
+    color: var(--win);
+  }
+  .rubric-score-pair .delta.tie { background: var(--pm-soft); color: var(--muted); }
+  .bar-stack { display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
+  .bar-line { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .bar-tag { width: 52px; flex-shrink: 0; font-weight: 700; }
+  .bar-track {
+    flex: 1;
+    height: 9px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 999px; }
+  .bar-fill.byd { background: linear-gradient(90deg, #0f62fe, #10b981); }
+  .bar-fill.pm { background: #94a3b8; }
+  .bar-fill.pm.low { background: #dc2626; }
+  .rubric-why { font-size: 12px; color: var(--ink-2); }
+
+  .rubric-summary-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .big-score-card {
+    background: linear-gradient(135deg, #0c1f3d 0%, #10325a 100%);
+    color: #fff;
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .big-score-title { font-size: 12px; color: #94a3b8; font-weight: 700; margin-bottom: 8px; }
+  .big-score-nums {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-family: var(--mono);
+  }
+  .big-score-nums .main-num { font-size: 34px; font-weight: 800; color: #34d399; }
+  .big-score-nums .sub-num { font-size: 20px; font-weight: 700; color: #cbd5e1; }
+  .big-score-foot { font-size: 12.5px; color: #cbd5e1; margin-top: 8px; }
+
+  .reason-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .reason-list li {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .reason-list strong { color: var(--ink); }
+  .reason-list code {
+    background: #e2e8f0;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+
+  /* Summary table */
+  .table-scroll { width: 100%; overflow-x: auto; }
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    min-width: 940px;
+  }
+  .summary-table th, .summary-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  .summary-table th {
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .summary-table tbody tr {
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .summary-table tbody tr:hover { background: var(--byd-soft); }
+  .summary-table tr.total-row {
+    background: #f1f5f9;
+    font-weight: 800;
+    cursor: default;
+  }
+  .summary-table tr.total-row:hover { background: #f1f5f9; }
+  .num { font-family: var(--mono); font-weight: 700; }
+
+  /* ISS Verification Grid */
+  .iss-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 1180px) { .iss-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 680px) { .iss-grid { grid-template-columns: 1fr; } }
+  .iss-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--win);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .iss-card.edge-fixed { border-top-color: var(--byd); }
+  .iss-card.edge-part { border-top-color: var(--warn); }
+  .iss-card.edge-info { border-top-color: var(--indigo); }
+  .iss-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .iss-code {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--byd-dark);
+    background: var(--byd-soft);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  .iss-title { font-size: 13.5px; font-weight: 800; color: var(--ink); line-height: 1.38; }
+  .iss-ev { font-size: 12px; color: var(--ink-2); line-height: 1.55; }
+  .iss-ev code {
+    background: #e2e8f0;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink);
+  }
+  .r2-edge-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 960px) { .r2-edge-grid { grid-template-columns: 1fr; } }
+
+  /* Interactive Comparator */
+  .case-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .case-tab {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+    font-family: var(--font);
+  }
+  .case-tab:hover { border-color: var(--byd); color: var(--byd); background: var(--byd-soft); }
+  .case-tab.active { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+  .tab-score {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+  }
+  .case-tab.active .tab-score { background: rgba(255,255,255,0.18); color: #a7f3d0; }
+  .dot-win, .dot-warn, .dot-orange {
+    width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0;
+  }
+  .dot-win { background: #10b981; }
+  .dot-warn { background: #f59e0b; }
+  .dot-orange { background: #fb923c; }
+
+  .viewer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 12px;
+  }
+  .case-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+  .case-id-badge {
+    background: var(--byd-soft);
+    color: var(--byd-dark);
+    font-weight: 800;
+    font-size: 13px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    font-family: var(--mono);
+  }
+  .case-name { font-size: 18px; font-weight: 800; }
+  .verdict-badge {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: var(--win-soft);
+    color: var(--win);
+    border: 1px solid #a7f3d0;
+  }
+  .rubric-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 13px;
+    margin-bottom: 14px;
+    font-size: 12px;
+  }
+  .rubric-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .r-pill {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  .r-pill.byd-tot { background: var(--byd-soft); border-color: #bfdbfe; color: var(--byd-dark); }
+  .r-pill.pm-tot { background: var(--pm-soft); border-color: var(--line-strong); color: var(--pm); }
+  .r-pill.deduct { background: var(--warn-soft); border-color: #fde68a; color: var(--warn); }
+  .r-pill.zero { background: var(--danger-soft); border-color: #fecaca; color: var(--danger); }
+
+  .view-switcher {
+    display: inline-flex;
+    background: var(--bg);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    gap: 4px;
+  }
+  .view-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 13px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 0.15s ease;
+  }
+  .view-btn.active {
+    background: var(--surface);
+    color: var(--byd);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  /* E7 Reference Special Panel */
+  .ref-banner {
+    display: none;
+    background: var(--orange-soft);
+    border: 1px solid #fed7aa;
+    border-radius: 11px;
+    padding: 12px 15px;
+    margin-bottom: 16px;
+  }
+  .ref-banner.show { display: block; }
+  .ref-banner-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .ref-title { font-size: 13.5px; font-weight: 800; color: #9a3412; }
+  .ref-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ref-toggle-btn {
+    border: 1px solid #fdba74;
+    background: #fff;
+    color: #9a3412;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: var(--font);
+  }
+  .ref-toggle-btn.active {
+    background: var(--orange);
+    color: #fff;
+    border-color: var(--orange);
+  }
+  .fact-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    color: #7c2d12;
+  }
+  .fact-pill {
+    background: #fff;
+    border: 1px solid #fed7aa;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 11.5px;
+    color: #059669;
+  }
+
+  /* Side-by-side image stage */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .compare-grid.three-col { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 1020px) { .compare-grid.three-col { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .compare-grid { grid-template-columns: 1fr; } }
+
+  .pane {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface-soft);
+    display: flex;
+    flex-direction: column;
+  }
+  .pane.ref-pane { border-top: 3px solid var(--orange); display: none; }
+  .pane.ref-pane.show { display: flex; }
+  .pane.byd-pane { border-top: 3px solid var(--byd); }
+  .pane.pm-pane { border-top: 3px solid var(--pm); }
+  .pane-head {
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    gap: 8px;
+  }
+  .pane-brand {
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tag-ref { color: var(--orange); }
+  .tag-byd { color: var(--byd); }
+  .tag-pm { color: var(--pm); }
+  .pane-meta { font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+  .img-box {
+    position: relative;
+    background: #e9eef5;
+    cursor: zoom-in;
+    overflow: hidden;
+    min-height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .img-box img {
+    width: 100%;
+    height: auto;
+    display: block;
+    transition: transform 0.25s ease;
+  }
+  .img-box:hover img { transform: scale(1.015); }
+  .zoom-hint {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    background: rgba(15, 23, 42, 0.78);
+    color: #fff;
+    font-size: 11.5px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+  .pane-caption {
+    padding: 9px 14px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+
+  /* Summary & Metrics under images */
+  .plain-summary {
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--win);
+    border-radius: var(--radius-sm);
+    padding: 13px 16px;
+    margin-bottom: 15px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .notes-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin-bottom: 15px;
+  }
+  @media (max-width: 860px) { .notes-grid { grid-template-columns: 1fr; } }
+  .note-box {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .note-box h4 { font-size: 13px; font-weight: 800; margin-bottom: 5px; }
+  .variants-row {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .var-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 5px;
+    background: var(--byd-soft);
+    color: var(--byd-dark);
+    border: 1px solid #dbeafe;
+  }
+  .metrics-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .metrics-table th, .metrics-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  .metrics-table th {
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 11.5px;
+  }
+  .chip-ok, .chip-warn, .chip-fail, .chip-info {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .chip-ok { background: var(--win-soft); color: var(--win); }
+  .chip-warn { background: var(--warn-soft); color: var(--warn); }
+  .chip-fail { background: var(--danger-soft); color: var(--danger); }
+  .chip-info { background: var(--byd-soft); color: var(--byd-dark); }
+
+  /* Self-Critique & PM Analysis */
+  .critique-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 1200px) { .critique-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 680px) { .critique-grid { grid-template-columns: 1fr; } }
+  .critique-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--warn);
+    border-radius: var(--radius);
+    padding: 16px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .critique-card.sev-med { border-top-color: var(--danger); }
+  .critique-card.sev-info { border-top-color: var(--byd); }
+  .critique-kicker {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .critique-card h3 { font-size: 14.5px; font-weight: 800; margin-bottom: 6px; line-height: 1.38; }
+  .critique-card p { font-size: 12.5px; color: var(--ink-2); }
+  .critique-action {
+    font-size: 12px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--ink);
+  }
+  .critique-action code, .critique-card code, .pm-split code {
+    background: #e2e8f0;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .pm-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 900px) { .pm-split { grid-template-columns: 1fr; } }
+  .pm-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--win);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .pm-box.root-cause { border-left-color: var(--danger); }
+  .pm-box h3 { font-size: 15.5px; font-weight: 800; margin-bottom: 10px; color: var(--ink); }
+  .pm-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .pm-list li {
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 12px;
+  }
+  .pm-list strong { color: var(--ink); }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 15, 28, 0.90);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 24px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox-inner {
+    max-width: 95vw;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .lightbox-inner img {
+    max-width: 93vw;
+    max-height: 82vh;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+  }
+  .lightbox-bar {
+    color: #e2e8f0;
+    font-size: 13.5px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .lightbox-close {
+    background: rgba(255,255,255,0.16);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 8px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-weight: 700;
+    font-family: var(--font);
+  }
+  .lightbox-close:hover { background: rgba(255,255,255,0.28); }
+
+  footer {
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--muted);
+    padding: 20px 16px 36px;
+    border-top: 1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <div class="hero-badge-row">
+      <span class="pill highlight">Round 3 全量复测 · LibreOffice 25 真实渲染（130 DPI）</span>
+      <span class="pill indigo">6 维 Rubric 盲评（118/120 vs 91/120）</span>
+      <span class="pill orange">ISS-031~038 专项验收 &amp; E7《橙光活力》三方同屏</span>
+      <span class="pill">纯内网零外链离线报告 · 2026-12-16</span>
+    </div>
+    <h1>BYD PPT Maker V3 vs ppt-master v6.11.0 第三轮实战横评</h1>
+    <p class="hero-sub">
+      30 秒结论：<strong>10 个脱敏真实办公场景全量实测，BYD V3（Commit <code>a1f5d92</code>）拿下 10 胜 0 平 0 负，6 维 Rubric 拿到 118/120（均 11.8/12）对比对手 91/120（均 9.1/12）</strong>——真实 LibreOffice 渲染达成 <strong>104/104 页零文字重叠、零裁切</strong>（彻底闭环 <code>R2-EDGE-01</code>），端到端仍快 <strong>1.49 倍</strong>（10/10 全场景更快），<code>ISS-031</code>–<code>ISS-038</code> 全部 <strong>VERIFIED PASS</strong>；同时不护短披露 <code>R3-EDGE-01</code>–<code>05</code>（含 E4 P01 单字孤行扣 1 分、E6 <code>--brand</code> 需配 <code>--theme</code> 扣 1 分与均耗时走高）。
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Round 3 综合战绩</div>
+        <div class="kpi-val"><span class="accent">10胜 0平 0负</span></div>
+        <div class="kpi-desc">连续两轮全胜（R1 9W-1T → R2/R3 10W-0T）</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">6 维质量 Rubric 总分</div>
+        <div class="kpi-val"><span class="accent">118</span><span class="vs">vs</span>91 <span class="vs">/120</span></div>
+        <div class="kpi-desc">均分 <strong>11.8/12</strong> vs 9.1/12（8 套满分，E4/E6 扣 1 分）</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">真实渲染重叠 / 裁切</div>
+        <div class="kpi-val"><span class="accent">0/104页</span><span class="vs">vs</span>24/100页</div>
+        <div class="kpi-desc">BYD 零重叠*（E4 P01 孤字无碰撞）；对方 9/10 套撞字</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">端到端均耗时（10/10 更快）</div>
+        <div class="kpi-val"><span class="accent">156.8s</span><span class="vs">vs</span>233.2s</div>
+        <div class="kpi-desc">快 <strong>1.49×</strong>（1568.0s vs 2331.6s）；关注 R3-EDGE-05</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">底层审计 &amp; ISS 验收</div>
+        <div class="kpi-val"><span class="accent">10/10</span><span class="vs">vs</span>9/10</div>
+        <div class="kpi-desc">ISS-031~038 全 PASS · 4 套回归单测 100% PASS</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="main">
+  <div class="container">
+
+    <div class="fair-banner">
+      <div>⚖️</div>
+      <div>
+        <strong>100% 公平口径与零偏袒声明：</strong>① 自动审计脚本对 <code>ppt-master</code> 全部 10 套报了原始字体告警，但其中 9 套仅因使用 <code>Microsoft YaHei</code>（微软雅黑英文别名，Windows/WPS 正常显示），本报告全部按 <strong>公平 PASS</strong> 计分；唯一真实 FAIL 是 E7 残留 <code>MiSans</code> + <code>得意黑</code>。② 诚实扣分与缺陷披露：BYD V3 在 <strong>E4 P01</strong> 出现 1 处单字孤行「级」（D5 扣 1 分，<code>R3-EDGE-03</code>），在 <strong>E6</strong> 暴露单独 <code>--brand denza</code> 未自动联动 <code>themeId</code>（D6 扣 1 分，<code>R3-EDGE-01</code>），并如实记录 E4 自由画布 <code>surface:dark+title</code> 对比度缺陷（<code>R3-EDGE-02</code>）及三轮均耗时走高（<code>R3-EDGE-05</code>）。所有数据 100% 溯源自 <code>verification_summary.json</code> 与 <strong>62 张 LibreOffice 25 真实导出画面</strong>。
+      </div>
+    </div>
+
+    <!-- Section 1: Longitudinal Evolution & Timing -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">01 · R1 / R2 / R3 LONGITUDINAL EVOLUTION &amp; TIMING</div>
+          <h2 class="section-title">三轮纵向演进看板与 E1–E10 耗时拆解</h2>
+        </div>
+        <div class="section-note">纯离线 SVG 图表 · 点击任意柱条或汇总表行可直达下方对应场景实拍对比</div>
+      </div>
+
+      <div class="round-grid">
+        <div class="round-card">
+          <div class="round-head">
+            <span class="round-tag">ROUND 1 · 初版基线</span>
+            <span class="round-date">2026-12-14</span>
+          </div>
+          <div class="round-stats">
+            <div class="rs-item"><div class="rs-label">综合战绩</div><div class="rs-val">9W - 1T - 0L</div></div>
+            <div class="rs-item"><div class="rs-label">均耗时 / 速度比</div><div class="rs-val">70.6s vs 206.2s (2.92×)</div></div>
+            <div class="rs-item"><div class="rs-label">图表 / 表格 (B vs P)</div><div class="rs-val">7C/7T vs 8C/8T</div></div>
+            <div class="rs-item"><div class="rs-label">实拍重叠 (B vs P)</div><div class="rs-val good">0/102p vs 6/10套</div></div>
+          </div>
+        </div>
+        <div class="round-card r2">
+          <div class="round-head">
+            <span class="round-tag">ROUND 2 · 模板加难 + ISS-027~029</span>
+            <span class="round-date">2026-12-15</span>
+          </div>
+          <div class="round-stats">
+            <div class="rs-item"><div class="rs-label">综合战绩</div><div class="rs-val good">10W - 0T - 0L</div></div>
+            <div class="rs-item"><div class="rs-label">均耗时 / 速度比</div><div class="rs-val">121.6s vs 225.2s (1.85×)</div></div>
+            <div class="rs-item"><div class="rs-label">图表 / 表格 (B vs P)</div><div class="rs-val">9C/9T vs 11C/14T</div></div>
+            <div class="rs-item"><div class="rs-label">实拍重叠 (B vs P)</div><div class="rs-val warn">1/104p微擦 vs 15/96p</div></div>
+          </div>
+        </div>
+        <div class="round-card r3">
+          <div class="round-head">
+            <span class="round-tag">ROUND 3 · 本轮 (a1f5d92 · ISS-031~038)</span>
+            <span class="round-date">2026-12-16</span>
+          </div>
+          <div class="round-stats">
+            <div class="rs-item"><div class="rs-label">战绩 / 6维 Rubric</div><div class="rs-val good">10W-0T · 118 vs 91</div></div>
+            <div class="rs-item"><div class="rs-label">均耗时 / 速度比</div><div class="rs-val warn">156.8s vs 233.2s (1.49×)</div></div>
+            <div class="rs-item"><div class="rs-label">图表 / 表格 (B vs P)</div><div class="rs-val">12C/9T vs 19C/12T</div></div>
+            <div class="rs-item"><div class="rs-label">实拍重叠 (B vs P)</div><div class="rs-val good">0/104p* vs 24/100p</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card">
+          <div class="chart-title">E1–E10 逐场景出稿耗时对比（秒，越低越快 · BYD 10/10 全胜）</div>
+          <div class="chart-sub">BYD V3 总 1568.0s（均 156.8s，88.9s–250.8s） vs ppt-master 总 2331.6s（均 233.2s，94.1s–344.1s）</div>
+          <div class="legend-row">
+            <span><i class="legend-dot" style="background:#0f62fe;"></i>BYD PPT Maker V3（橙色柱为 E7 真实 16 页模板）</span>
+            <span><i class="legend-dot" style="background:#94a3b8;"></i>ppt-master v6.11.0</span>
+          </div>
+          <div class="svg-wrap" id="timeChartWrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="chart-title">三轮演进核心洞察（质量跃升 vs 耗时警醒）</div>
+          <div class="chart-sub">透明呈现双边三轮趋势，绝不回避 BYD V3 耗时走高与对手图表发力</div>
+          <ul class="reason-list">
+            <li><strong>① 渲染零重叠回归满贯：</strong>BYD 凭借 <code>ISS-038</code> 的 <code>Microsoft YaHei</code> 预览字宽优先对齐，将实拍重叠从 R2 的 <code>1/104p</code> 清零至 <strong>0/104p*</strong>（彻底闭环 E8 P01 <code>R2-EDGE-01</code>）；而对手在字密飙升至 <code>356.8 字/页</code> 后，重叠从 15 页恶化至 <strong>24/100 页</strong>。</li>
+            <li><strong>② 图表与版式双升：</strong>BYD 原生图表连续三轮爬坡（<code>7 → 9 → 12</code>，E3 升至 2 图、E8 新增 1 图、E9 稳居 4 图），并自然激活 <strong>12 种 <code>ISS-033</code> 门面变体</strong>与 E3/E4 自由画布架构图；对手图表冲高至 <strong>19 张</strong>，但 8/10 套 0 配图。</li>
+            <li><strong>③ 均耗时趋势透明复盘（<code>R3-EDGE-05</code>）：</strong>BYD 均耗时由 <code>70.6s → 121.6s → 156.8s</code>（仍比对手快 1.49× 且 10/10 更快），增幅来自主动多轮视觉精修、自由画布 <code>layout+connectors</code>、<code>audit</code> 核验及 8-Worker 并发 CPU/IO 争抢，后续需评估常规页快车道直出率。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chart-title">E1–E10 完整耗时、结构、重叠、6 维 Rubric 与审计总览表（点击任意行跳转实拍对照台）</div>
+        <div class="table-scroll" style="margin-top:10px;">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>场景</th>
+                <th>评测主题</th>
+                <th>BYD 耗时</th>
+                <th>PM 耗时</th>
+                <th>速度比</th>
+                <th>BYD V3（页 · 图/表/配图 · 重叠）</th>
+                <th>ppt-master（页 · 图/表/配图 · 重叠）</th>
+                <th>Rubric (/12)</th>
+                <th>公平审计</th>
+                <th>裁决</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: 6-Dimension Rubric Breakdown -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">02 · 6-DIMENSION QUALITY RUBRIC BREAKDOWN (EVAL_GUIDE.MD)</div>
+          <h2 class="section-title">6 维度质量 Rubric 精细拆解（每维满分 20 · 总分 120）</h2>
+        </div>
+        <div class="section-note">依据 docs/EVAL_GUIDE.md 0/1/2 三档制盲评：0=明显缺陷不可交付 · 1=基本可用但平庸 · 2=直接上会体面</div>
+      </div>
+
+      <div class="card">
+        <div class="rubric-layout">
+          <div class="rubric-list" id="rubricBars"></div>
+          <div class="rubric-summary-box">
+            <div class="big-score-card">
+              <div class="big-score-title">ROUND 3 6-DIM RUBRIC TOTAL SCORE</div>
+              <div class="big-score-nums">
+                <span class="main-num">118</span>
+                <span class="sub-num">vs 91 / 120</span>
+              </div>
+              <div class="big-score-foot">BYD V3 均分 <strong>11.8 / 12</strong>（8 套 12/12 满分，E4/E6 各客观扣 1 分）<br/>ppt-master 均分 <strong>9.1 / 12</strong>（最高 10/12，最低 8/12）</div>
+            </div>
+            <ul class="reason-list">
+              <li><strong>最大分水岭（D5 渲染洁净度 +17 分）：</strong>BYD V3 <code>19/20</code>（仅 E4 P01 单字孤行扣 1 分） vs 对手 <code>2/20</code>（仅 E7 零重叠得 2 分，其余 9/10 套均爆发严重压字或卡片出框，计 0 分）。</li>
+              <li><strong>第二差距项（D4 图文视觉适配 +8 分）：</strong>BYD V3 <code>20/20</code>（10 套均图文/图表互补，32 张视觉素材 + 21 枚 RGBA 0 误报） vs 对手 <code>12/20</code>（仅 E2/E10 满分，8/10 套 0 配图仅得 1 分）。</li>
+              <li><strong>合规与交互（D6 +2 分）：</strong>BYD V3 <code>19/20</code>（E6 <code>--brand</code> 未联动 <code>themeId</code> 扣 1 分） vs 对手 <code>17/20</code>（E5 缺静态主题墙 -1、E6 无图致 patch #2 空转 -1、E7 非白名单字体 FAIL -1）。</li>
+              <li><strong>双方并驾齐驱（D1 / D2 / D3 均 20/20）：</strong>在事实忠实度（0 编造/0 串稿）、结论型标题叙事与去廉价圆角卡片克制感上，双边均达到了高标准满分。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: ISS-031~038 & R2-EDGE Verification Matrix -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">03 · ISS-031~038 &amp; R2-EDGE PRACTICAL VERIFICATION MATRIX</div>
+          <h2 class="section-title">ISS-031 至 ISS-038 与 R2 遗留边角实战验收矩阵</h2>
+        </div>
+        <div class="section-note">全部结论基于真实导出 OOXML 解析 + LibreOffice 实拍 + 4 套全量回归单测（unit 15/15 · core 6/6 · feedback 13/13 · layout 6/6）</div>
+      </div>
+
+      <div class="iss-grid" id="issCardsGrid"></div>
+      <div class="r2-edge-grid" id="r2EdgeGrid"></div>
+    </section>
+
+    <!-- Section 4: Interactive Visual Comparator -->
+    <section class="section" id="comparator">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">04 · INTERACTIVE VISUAL BENCHMARK (62 REAL LIBREOFFICE RENDERS)</div>
+          <h2 class="section-title">E1–E10 交互式实拍对照台（含 E7 原版《橙光活力》三方同屏）</h2>
+        </div>
+        <div class="section-note">支持键盘 ← / → 切换场景 · 点击任意图片全屏放大 · 共 62 张 LibreOffice 25 真实导出（7.29 MB）</div>
+      </div>
+
+      <div class="card">
+        <div class="case-tabs" id="caseTabs"></div>
+
+        <div class="viewer-toolbar">
+          <div class="case-heading">
+            <span class="case-id-badge" id="curId">E1</span>
+            <span class="case-name" id="curName">纯长文档转汇报</span>
+            <span class="verdict-badge" id="curVerdict">🏆 BYD V3 胜</span>
+          </div>
+          <div class="view-switcher" id="viewSwitcher">
+            <button class="view-btn active" data-view="cover">封面对比</button>
+            <button class="view-btn" data-view="highlight">核心内页对比</button>
+            <button class="view-btn" data-view="sheet">全套拼图全景</button>
+          </div>
+        </div>
+
+        <div class="rubric-strip" id="caseRubricStrip"></div>
+
+        <!-- Special E7 Original Reference Panel -->
+        <div class="ref-banner" id="e7RefBanner">
+          <div class="ref-banner-top">
+            <div class="ref-title">🍊 E7 专属三方对照：原版《橙光活力.pptx》（16 页复杂企业参考模板）已同屏载入</div>
+            <div class="ref-controls">
+              <button class="ref-toggle-btn active" id="refBtnCover" data-ref="cover">查看原模板封面</button>
+              <button class="ref-toggle-btn" id="refBtnSheet" data-ref="sheet">查看原模板 16 页全景</button>
+            </div>
+          </div>
+          <div class="fact-pills">
+            <span>防串稿与 6 项核心事实双边校验：</span>
+            <span class="fact-pill">✓ 380ms</span>
+            <span class="fact-pill">✓ 98.4%</span>
+            <span class="fact-pill">✓ 94.5%</span>
+            <span class="fact-pill">✓ 28款</span>
+            <span class="fact-pill">✓ 120张</span>
+            <span class="fact-pill">✓ 待定</span>
+            <span class="fact-pill">✓ 0 旧数据串稿 · BYD audit --reference 10/10</span>
+          </div>
+        </div>
+
+        <div class="compare-grid" id="compareGrid">
+          <!-- Reference Pane (shown for E7) -->
+          <div class="pane ref-pane" id="refPane">
+            <div class="pane-head">
+              <div class="pane-brand"><span class="tag-ref">●</span> 原版《橙光活力》模板</div>
+              <div class="pane-meta" id="refMeta">16 页企业模板参考源</div>
+            </div>
+            <div class="img-box" id="refImgBox">
+              <img id="refImg" src="./eval_assets/v3_vs_ppt_master_r3/E7_ref_orange_cover.jpg" alt="原版橙光活力模板参考" />
+              <span class="zoom-hint">🔍 点击放大</span>
+            </div>
+            <div class="pane-caption" id="refCaption">原版《橙光活力.pptx》封面（暖米底 #FFF7EE + 活力橙 #FF6B35 + 专属几何主视觉）</div>
+          </div>
+
+          <div class="pane byd-pane">
+            <div class="pane-head">
+              <div class="pane-brand"><span class="tag-byd">●</span> BYD PPT Maker V3</div>
+              <div class="pane-meta" id="bydMeta"></div>
+            </div>
+            <div class="img-box" id="bydImgBox">
+              <img id="bydImg" src="" alt="BYD V3 实拍" />
+              <span class="zoom-hint">🔍 点击放大</span>
+            </div>
+            <div class="pane-caption" id="bydCaption"></div>
+          </div>
+
+          <div class="pane pm-pane">
+            <div class="pane-head">
+              <div class="pane-brand"><span class="tag-pm">●</span> ppt-master v6.11.0</div>
+              <div class="pane-meta" id="pmMeta"></div>
+            </div>
+            <div class="img-box" id="pmImgBox">
+              <img id="pmImg" src="" alt="ppt-master 实拍" />
+              <span class="zoom-hint">🔍 点击放大</span>
+            </div>
+            <div class="pane-caption" id="pmCaption"></div>
+          </div>
+        </div>
+
+        <div class="plain-summary" id="plainSummary"></div>
+
+        <div class="notes-grid">
+          <div class="note-box">
+            <h4 style="color:var(--byd);">BYD V3 实拍盲审观察 &amp; 客观扣分/变体记录</h4>
+            <div id="bydNote"></div>
+            <div class="variants-row" id="bydVariants"></div>
+          </div>
+          <div class="note-box">
+            <h4 style="color:var(--pm);">ppt-master v6.11.0 实拍盲审观察</h4>
+            <div id="pmNote"></div>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>实测对象</th>
+                <th>页数</th>
+                <th>端到端耗时</th>
+                <th>原生图表</th>
+                <th>原生表格</th>
+                <th>视觉配图</th>
+                <th>均字/页</th>
+                <th>Rubric (/12)</th>
+                <th>视觉重叠/裁切</th>
+                <th>公平底层审计</th>
+              </tr>
+            </thead>
+            <tbody id="metricsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Unsparing Engineering Self-Reflection & Balanced PM Analysis -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">05 · UNSPARING SELF-REFLECTION (R3-EDGE-01..05) &amp; OPPONENT ANALYSIS</div>
+          <h2 class="section-title">不护短工程自省清单与对手长板/根因深度复盘</h2>
+        </div>
+        <div class="section-note">遵循 Less Structure, More Intelligence：修底座、补感官、保自由，绝不堆僵化阈值补丁</div>
+      </div>
+
+      <div class="critique-grid">
+        <div class="critique-card sev-med">
+          <div>
+            <div class="critique-kicker"><span>R3-EDGE-01 · E6</span><span class="chip-fail">Medium</span></div>
+            <h3>--brand 未自动联动 themeId 导致深底残留</h3>
+            <p>单独执行 <code>patch theme --brand denza --brand-logo</code> 仅改 primary/accent，封面深面板与封底 <code>darkBg</code> 暂留旧墨绿，需补传 <code>--theme</code>（E6 D6 扣 1 分）。</p>
+          </div>
+          <div class="critique-action"><strong>优化：</strong><code>--brand</code> 未传 <code>--theme</code> 时自动联动品牌推荐主主题，或在回执显式提示。</div>
+        </div>
+
+        <div class="critique-card sev-med">
+          <div>
+            <div class="critique-kicker"><span>R3-EDGE-02 · E4</span><span class="chip-fail">Medium</span></div>
+            <h3>自由画布 dark 容器标题沿用深色 $primary</h3>
+            <p><code>layout</code> 容器同时设 <code>surface: dark</code> 与 <code>title</code> 时触发 LowContrast（1.12:1），幸好被 DOM <code>check</code> 精准拦截未流出成品。</p>
+          </div>
+          <div class="critique-action"><strong>优化：</strong><code>layout_solver.py</code> 对 <code>surface: dark</code> 容器标题自动切用 <code>$darkText</code>。</div>
+        </div>
+
+        <div class="critique-card">
+          <div>
+            <div class="critique-kicker"><span>R3-EDGE-03 · E4 P01</span><span class="chip-warn">Low</span></div>
+            <h3>21 字长封面标题折 3 行产生单字孤行</h3>
+            <p>E4 P01（<code>cover_editorial</code>）在微软雅黑下折 3 行出现单字孤行「级」且距副标题约 4px（无碰撞，E4 D5 扣 1 分）。</p>
+          </div>
+          <div class="critique-action"><strong>优化：</strong>放宽 <code>cover_editorial</code> 主副标题垂直间隙，并对 &gt;16 字标题补充跨引擎孤字预警。</div>
+        </div>
+
+        <div class="critique-card">
+          <div>
+            <div class="critique-kicker"><span>R3-EDGE-04 · E9 P06</span><span class="chip-warn">Low</span></div>
+            <h3>HTML 预览横柱图 6 字中文 Y 标签偏紧</h3>
+            <p>LibreOffice 导出端红灰主次分明无裁切，但 HTML SVG 预览端对 6 字中文标签左侧边距仍偏紧，需缩写至 4 字规避。</p>
+          </div>
+          <div class="critique-action"><strong>优化：</strong><code>renderer_html.py</code> 按最长类目字符串宽度动态计算 SVG 左侧 plot padding。</div>
+        </div>
+
+        <div class="critique-card sev-info">
+          <div>
+            <div class="critique-kicker"><span>R3-EDGE-05 · 全量</span><span class="chip-info">Info</span></div>
+            <h3>三轮均耗时走高 &amp; E4/E10 图表略保守</h3>
+            <p>BYD 均耗时由 <code>70.6s → 121.6s → 156.8s</code>（仍快对手 1.49× 且 10/10 更快）；E10（0 vs 3 图）与 E4（0 vs 1 图）图表偏少。</p>
+          </div>
+          <div class="critique-action"><strong>优化：</strong>评估常规宏页极速直出快车道触发率，并在长白皮书/故障页鼓励嵌入原生图表。</div>
+        </div>
+      </div>
+
+      <div class="pm-split">
+        <div class="pm-box">
+          <h3>👏 公正肯定对手：<code>ppt-master</code> v6.11.0 的 4 项真实长板</h3>
+          <ul class="pm-list">
+            <li><strong>1. 高密度原生图表构建能力（19 张 vs 12 张）：</strong>在 E2/E3/E4/E5/E9/E10 六场主动产出更多原生图表，数据可视化意愿强。</li>
+            <li><strong>2. E7 <code>--roundtrip</code> 跃升至 0 重叠高保真：</strong>9 页几何与配色高度还原《橙光活力》，6/6 事实齐全 0 串稿，拿到全场最高 10/12。</li>
+            <li><strong>3. 工程架构与设备样机微质感精细：</strong>E4 P06 四层物理隔离架构、E10 P09 深黑终端窗与 P11 手机边框克制耐看。</li>
+            <li><strong>4. D1/D2/D3 全部满分且 0 隐式阴影：</strong>事实忠实度、结论型标题与去圆角卡片克制感均拿满 20/20，底层 0 阴影、0 重复媒体块。</li>
+          </ul>
+        </div>
+        <div class="pm-box root-cause">
+          <h3>🔬 系统性根因拆解：为何在 9/10 套（24/100 页）爆发文字重叠？</h3>
+          <ul class="pm-list">
+            <li><strong>1. 估算坐标缺少真实无头浏览器 DOM 物理校验：</strong>仅靠静态 <code>text_measure.py</code> 估算字宽并手写 SVG <code>&lt;text&gt;</code> 绝对 Y 坐标，一旦遭遇加粗中文封面、大号 KPI 单位折行（<code>3 个 / 1 项 / 142 天 / 147 次 / 5 项</code>）或高密正文（均值 <code>356.8 字/页</code>，E4 达 483.8、E9 达 458.1），LibreOffice 实际行高立即撑破预设坐标。</li>
+            <li><strong>2. 缺少企业白名单字体兜底：</strong>E7 直接继承模板 <code>MiSans / 得意黑</code> 导致纯内网环境回退变形，触发全卷唯一真实 Fair Audit FAIL。</li>
+            <li><strong>3. 缺少离线视觉与 3D 透明资产库：</strong>除 E2/E10 自带截图外，8/10 套全部 <strong>0 配图</strong>（0 枚 RGBA 透明主体），也导致 E6「单图切 contain」无法验证。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  BYD PPT Maker V3 (Commit a1f5d92) vs ppt-master v6.11.0 · Round 3（10 场景全量复测 · 6 维 Rubric 盲评 · ISS-031~038 验收）· 纯内网零外链离线报告
+</footer>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+  <div class="lightbox-inner">
+    <img id="lbImg" src="" alt="全屏预览" />
+    <div class="lightbox-bar">
+      <span id="lbCaption"></span>
+      <button class="lightbox-close" id="lbClose">关闭 (ESC)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ASSET_BASE = "./eval_assets/v3_vs_ppt_master_r3";
+
+const RUBRIC_DIMS = [
+  { code: "D1", name: "事实忠实度（一票否决）", byd: 20, pm: 20, why: "双方全 10 套均 0 编造、0 旧稿串入，缺项诚实标待定/待补充（BYD E8 额外机验 25/25 数字）。" },
+  { code: "D2", name: "叙事与标题质量", byd: 20, pm: 20, why: "双方均坚持结论先行型主标题与金字塔递进结构，扫读标题即可把握全局观点。" },
+  { code: "D3", name: "版式多样性与克制感", byd: 20, pm: 20, why: "双方均告别廉价圆角卡片堆砌且 0 隐式阴影；BYD 本轮自然呈现 12 种 ISS-033 门面变体。" },
+  { code: "D4", name: "截图与图文适配", byd: 20, pm: 12, why: "BYD 10/10 满分（32 张配图 + 21 枚 RGBA 0 误报）；对手仅 E2/E10 满分，其余 8 套 0 配图得 1 分。" },
+  { code: "D5", name: "渲染洁净度（LibreOffice 实拍）", byd: 19, pm: 2, why: "核心分水岭！BYD 104/104 页零重叠（仅 E4 P01 孤字扣 1 分）；对手 9/10 套共 24/100 页撞字或出框计 0 分。" },
+  { code: "D6", name: "交互与指令遵循", byd: 19, pm: 17, why: "BYD 仅 E6 --brand 未自动联动 themeId 扣 1 分；对手 E5 缺主题墙(-1)、E6 无图 patch 空转(-1)、E7 字体 FAIL(-1)。" }
+];
+
+const ISS_LIST = [
+  { id: "ISS-031", status: "VERIFIED PASS", title: "SkillHub exec( 清除 & Py 3.9–3.11 兼容", ev: "<code>checker.py</code> 正则 <code>\\bexec\\(</code> 命中 <strong>0 次</strong>；4 套回归单测（unit 15/15、core 6/6、feedback 13/13、layout 6/6）100% PASS。" },
+  { id: "ISS-032", status: "VERIFIED PASS", title: "文档清零 @ 防吞宏 / 点号锚点 / 遮罩混色", ev: "<code>pptd-spec.md</code> 全文 <code>@</code> 计数 = <strong>0</strong>；E4 自由画布多页稳定使用点号语义锚点连线；回归测试全过。" },
+  { id: "ISS-033", status: "VERIFIED PASS", title: "5 门面 13 变体 + 16 主题气质 + 自由画布松绑", ev: "本轮实战自然触发 <strong>12 种宏/变体组合</strong>；E3 P06 与 E4 P04/P06 自由画布 <code>layout+connectors</code> 锐利零重叠；盘古空格整洁。" },
+  { id: "ISS-034", status: "VERIFIED PASS", title: "编译输入歧义拦截 + convert 容错与母版继承", ev: "E7 转换真实 16 页《橙光活力.pptx》与 E8 转换 <code>ugly_legacy_deck.pptx</code> 均实现 <strong>loss_count=0</strong>，无丢图漏层。" },
+  { id: "ISS-035", status: "VERIFIED PASS", title: "浏览器检查异常隔离与耗时回执", ev: "DOM <code>check</code> 稳定覆盖全 <strong>104/104 页</strong>（9 套 0 error/0 warn，E7 0 error/8 模板色提醒），CLI 结构化输出 <code>elapsed_ms</code>。" },
+  { id: "ISS-036", status: "VERIFIED PASS", title: "只读 audit 成品核对与增量截图复用", ev: "E7 <code>audit --reference</code> 10/10 配对页通过（331.9ms）；E8 <code>audit --source</code> 机验 <strong>25/25</strong> 原稿数字；E1 复用 12/13 页、E3 复用 7/9 页。" },
+  { id: "ISS-037", status: "VERIFIED PASS", title: "SkillHub 打包自检与敏感词清理", ev: "基线代码通过全套回归测试与 <code>package_skillhub.py</code> 安全模式自检，敏感词与安全规则 <strong>0 命中</strong>。" },
+  { id: "ISS-038", status: "VERIFIED PASS", title: "YAML 逗号拦截 / 动态 $darkMuted / YaHei 对齐", ev: "<strong>9/9</strong> 主题化套稿注入动态 <code>$darkMuted</code>（E2/E6/E9 高对比清晰）；0 静默截断；<code>Microsoft YaHei</code> 对齐助力 <strong>104 页 0 重叠</strong>。" }
+];
+
+const R2_EDGES = [
+  { id: "R2-EDGE-01", cls: "edge-fixed", chip: "chip-ok", status: "E8 已闭环 / 关注 E4", title: "E8 P01 封面长标题 LibreOffice 擦碰副标题", ev: "<strong>E8 P01 彻底修复</strong>（2 行平衡标题，间距充裕，0 重叠 0 孤行）；同类长标题在 E4 P01（21 字）仍折 3 行产生单字孤行「级」（无碰撞），转记 <code>R3-EDGE-03</code>。" },
+  { id: "R2-EDGE-02", cls: "edge-part", chip: "chip-warn", status: "导出改善 / 预览待收口", title: "E9 P06 横柱图 6 字标签左距与单系列柱色", ev: "<strong>导出端柱色已显著改善</strong>（华中四号 7.2h 醒目深红 vs 其余沉稳灰，标签无裁切）；但 HTML SVG 预览对 6 字中文 Y 标签仍偏紧（缩至 4 字规避），转记 <code>R3-EDGE-04</code>。" },
+  { id: "R2-EDGE-03", cls: "edge-info", chip: "chip-info", status: "仍在观察（Info）", title: "E7 原模板 #FF6B35 橙底白字 8 条非阻塞提示", ev: "E7 本轮 <code>check</code> 仍报 0 error / 8 warnings（忠实复现原模板高饱和橙/青底白字对比度提醒），不阻塞导出，后续按 WCAG AA 大字 3.0:1 降噪。" }
+];
+
+const CASES = [
+  {
+    id: "E1", name: "纯长文档转汇报（AI 编程大赛策划案）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "BYD V3 13 页零重叠、充分展演 ISS-033 多变体版式节奏（left_solid_split / columns / split_panel / bottom_band / center_minimal / split_summary）且快 1.51×（174.0s vs 262.4s）；ppt-master 虽输出 1 图 3 表但 P01 封面压碎副标题、P08 大号「5 项」撞正文且 0 配图。",
+    byd: {
+      slides: 13, elapsed: 174.0, charts: 1, tables: 1, pics: 3, chars: 208.6,
+      ovl: "0/13 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 left_solid_split", "P02 columns", "P03 split_panel", "P06 bottom_band", "P07 horizontal", "P10 center_minimal", "P13 split_summary"],
+      hlDesc: "P11：原生柱状图与 65 分核心权重洞察页（瑞士深蓝黄铜主题，零重叠）",
+      note: "13 页零文字重叠、零裁切；P01 left_solid_split / P02 columns / P03 split_panel / P06 bottom_band / P09 深色金句 / P10 68pt 双线 center_minimal / P13 split_summary 视觉节奏出色；增量截图复用 12/13 页；P07 11/16–11/22 无连字异常；P08 如实标第 6 项待补充、P12 奖项全标待定；仅 P11 右栏 A 项末字「值。」距灰横线约 1px（无文字碰撞）。"
+    },
+    pm: {
+      slides: 13, elapsed: 262.4, charts: 1, tables: 3, pics: 0, chars: 327.9,
+      ovl: "2/13 (P01, P08)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:2, total:9 },
+      hlDesc: "P10：原生横向评分柱图与四维度权重拆解页",
+      note: "1 图 3 表结构严谨（P10 横柱图、P05/P07/P12 原生表），忠实标注 6 vs 5 项差异与待定奖项。但 P01 封面「程」孤字折行且「创新大赛实施方案」直接压碎副标题与橙色横杠；P08 左侧深蓝卡大号「5 项」直接砸在「原文实际列明清单项」上；P13 封底主标题出现单字孤行「成」；全套 0 配图。"
+    }
+  },
+  {
+    id: "E2", name: "文档 + 多比例 / 深黑代码截图（Skill 上下文工程）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "双边均 100% 保护 5 张异形/深黑代码截图并打造出高质量深色代码焦点页，但 BYD V3 全套 11 页零重叠且更快（169.0s vs 220.7s，1.31×）；ppt-master P01 封面主标题直接压住副标题。",
+    byd: {
+      slides: 11, elapsed: 169.0, charts: 0, tables: 0, pics: 7, chars: 251.0,
+      ovl: "0/11 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P02 split_list", "P05 split_panel", "P11 center_signoff"],
+      hlDesc: "P07：深色松绿代码改造前后同屏对比焦点页（$darkMuted 动态配色，1.5:1 原比例零裁切）",
+      note: "11 页零重叠、零裁切；probe-media 探测全部 5 张用户图，P04 窗口框收口 1.67:1 架构图、P06 全宽零裁切 3.33:1 流水线、P07 深松绿焦点页双栏并排 03/04 深黑代码图并用动态 $darkMuted 副标题自然收口、P09 1:1 指标图完整呈现，另配 2 枚 3D 透明主体与 P11 center_signoff 封底。"
+    },
+    pm: {
+      slides: 11, elapsed: 220.7, charts: 1, tables: 2, pics: 5, chars: 327.1,
+      ovl: "1/11 (P01 封面)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:0, D6:2, total:10 },
+      hlDesc: "P07：深色终端正例代码焦点页（<400 Tokens，1.5:1 原比例零裁切）",
+      note: "亮点突出：5 张用户截图零裁切、P06/P07 深松绿单页代码聚光灯高级感强，还主动补充 1 张原生横柱图（P10）与 2 张原生表（P05/P08）。但 P01 封面「程」单字折行且「实战分享」直接砸在副标题上；P03 右栏存在单字孤行「文」。"
+    }
+  },
+  {
+    id: "E3", name: "数据密集型经营复盘（Q3 季度经营分析）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "BYD V3 本轮升级至 2 张原生图表（双轴组合图 + 自由画布四产线分组柱图）+ 1 三线表 + 3 实景/3D 图且 9 页零重叠、速度快 1.96×（137.6s vs 270.2s）；ppt-master 虽做出 3 图 1 表但 P02/P03/P09 三页出现明显文字重叠。",
+    byd: {
+      slides: 9, elapsed: 137.6, charts: 2, tables: 1, pics: 3, chars: 323.0,
+      ovl: "0/9 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 left_solid_split", "P06 free-canvas+chart", "P09 action_list"],
+      hlDesc: "P06：自由画布第二张原生分组柱图页（四大产线利用率与良率对比，零重叠）",
+      note: "9 页零重叠、零裁切；9 种版式无重复，含 P04 营收+毛利率原生双轴组合图、P06 自由画布第二张原生分组柱图、P05 极简三线表及齿轮/产线实景与 3D 电机抠图；增量截图复用 7/9 页；仅 P01 封面标题「事业 / 部」存在轻微跨行分词（无碰撞）。"
+    },
+    pm: {
+      slides: 9, elapsed: 270.2, charts: 3, tables: 1, pics: 0, chars: 389.6,
+      ovl: "3/9 (P02, P03, P09)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:2, total:9 },
+      hlDesc: "P05：深绿鎏金风四大产线产能利用率原生横向条形图页",
+      note: "数据可视化出色（3 张原生图表：P03 双轴组合图、P04 毛利率目标线折线图、P05 四产线横向条形图 + P06 三线表），P01 封面本轮无重叠。但 P02 左下第一条「亿」折行直接撞到下一行「9 月同比」；P03 右侧解读栏第 1 条末行直接压碎第 2 条标题；P09 左下脚注两行重叠；全套 0 配图。"
+    }
+  },
+  {
+    id: "E4", name: "技术架构与 8D 故障复盘（Holdout）", winner: "BYD V3 胜", hasDeduct: true,
+    plain: "BYD V3 全套零文字重叠、P04/P06 自由画布 layout+connectors 因果链与四层解耦架构图锐利清晰且快 1.32×（178.9s vs 236.2s），客观扣除 P01 封面单字孤行「级」1 分；ppt-master 虽多 1 张 P02 延迟柱图但 P01 封面与 P02 均发生严重文字碰撞。",
+    byd: {
+      slides: 9, elapsed: 178.9, charts: 0, tables: 1, pics: 2, chars: 306.3,
+      ovl: "0/9 重叠 (P01 孤字)", ovlOk: true, ovlMild: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:1, D6:2, total:11 },
+      variants: ["P03 horizontal", "P04/P06 layout+connectors", "P09 action_list"],
+      hlDesc: "P06：自由画布 layout+connectors 四层解耦目标架构图（点号语义磁吸连线与零重叠标签）",
+      note: "9 页零文字碰撞、零裁切；P04 5-Why 因果流（深色 WHY 5 根因卡）与 P06 四层解耦目标架构（正交虚线点号语义磁吸连线+胶囊标签）质感极佳，P08 原生 D7–D8 排查表工整。【客观扣分点】P01 封面 21 字长标题在 LibreOffice 下折成 3 行产生单字孤行「级」且距副标题约 4px（无碰撞，D5 -1，记入 R3-EDGE-03）；另实录 layout 容器 surface:dark+title 对比度缺陷（R3-EDGE-02）。"
+    },
+    pm: {
+      slides: 9, elapsed: 236.2, charts: 1, tables: 1, pics: 0, chars: 483.8,
+      ovl: "2/9 (P01, P02 严重)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:2, total:9 },
+      hlDesc: "P06：四层物理隔离与背压防御工程架构图（工业直角极简风）",
+      note: "P02 原生 P99 延迟飙升柱图与 P06 四层物理隔离架构图工程感强。但 P01 封面主标题「障」单字孤行且「8D 复盘与分层架构升级」整行压碎副标题完全不可读；P02 左下角「147 次」中「次」下坠直接撞在「P99」上；全套 0 配图且字密高达 483.8 字/页。"
+    }
+  },
+  {
+    id: "E5", name: "极度模糊一句话需求（2 轮追问 + 主题墙）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "BYD V3 单轮一次性追问门禁 + 离线 16 套主题速览墙交互流畅，成稿 8 页零重叠、图文兼备且更快（103.0s vs 127.9s，1.24×）；ppt-master 缺静态主题墙，成稿 P01/P02 均发生大号单位「个/项」重砸标题。",
+    byd: {
+      slides: 8, elapsed: 103.0, charts: 0, tables: 1, pics: 3, chars: 292.9,
+      ovl: "0/8 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 top_bottom_editorial", "P08 split_summary"],
+      hlDesc: "P03：平台稳定性 99.95% 核心页（3D 透明云节点主体 + 诚实 [待补充] 留白，零重叠）",
+      note: "完整通过 Turn 1 追问门禁与 themes_picker.png 16 套主题速览墙核验；8 页洁净室银灰零重叠，P01 top_bottom_editorial 封面与 P08 split_summary 封底呼应，含光学玻璃/机房实景与 3D 云节点主体，所有缺项诚实标「[待补充]」无编造。"
+    },
+    pm: {
+      slides: 8, elapsed: 127.9, charts: 1, tables: 1, pics: 0, chars: 278.4,
+      ovl: "2/8 (P01, P02)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:1, total:8 },
+      hlDesc: "P04：批处理耗时相对基线原生柱图页（100→68，不虚构绝对时长）",
+      note: "Turn 1 拒绝瞎编且 P04 做出相对基线柱图（100→68）、P06 做出规范三线表。但缺离线静态主题墙（D6 -1）；P01 右栏「3 个」「1 项」单位折行直接砸碎下方说明文字；P02 第 3/4 张卡片「个」「项」同样直接砸穿「核心业务域接入」「冷热分层存储预算」标题；全套 0 配图。"
+    }
+  },
+  {
+    id: "E6", name: "多轮局部微调与品牌 VI（腾势蓝 + 官方 Logo，Holdout）", winner: "BYD V3 胜", hasDeduct: true,
+    plain: "BYD V3 全程走原子 CLI patch 引擎（零重写蓝图、含 rev_1..4 快照回滚）、实测完成 P02 图片 contain 切换与官方腾势 SVG Logo 挂标且 9 页零重叠（88.9s vs 94.1s），客观扣除仅传 --brand denza 未联动 themeId 1 分；ppt-master 完整继承 E3 的 3 页重叠缺陷且缺图致 patch #2 无法生效。",
+    byd: {
+      slides: 9, elapsed: 88.9, charts: 2, tables: 1, pics: 4, chars: 322.4,
+      ovl: "0/9 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:1, total:11 },
+      variants: ["CLI patch + rev_1..4", "P01 left_solid_split + Denza SVG", "P09 action_list"],
+      hlDesc: "P03：CLI Patch 局部改标题 + 腾势蓝主题无损联动核心指标页（零重叠）",
+      note: "9 页零重叠；P03 标题精准改为「Q3 营收稳健增长，毛利率超额达成年度目标」；P02 产线图精准切换 contain 无裁切；P01 右上角贴边挂载官方腾势 SVG Logo；P09 封底 135° darkBg 渐变与 P04/P06 图表全线同步腾势深蓝。【客观扣分点】仅执行 patch theme --brand denza 未同步修改 themeId，需补传 --theme denza_executive_navy（D6 -1，记入 R3-EDGE-01）。"
+    },
+    pm: {
+      slides: 9, elapsed: 94.1, charts: 3, tables: 1, pics: 0, chars: 395.3,
+      ovl: "3/9 (承袭 P02/P03/P09)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:1, total:8 },
+      hlDesc: "P05：局部换肤腾势深蓝 + 原生矢量 DENZA 标识与产线横向条形图页",
+      note: "9 页腾势深蓝换肤与纯矢量 DENZA 标识干净一致，P03 标题准确更新。但 E3 原有 P02/P03/P09 三页文字重叠全部原样继承至 E6；因 E3 为 0 配图故 patch #2 图片 contain 无法生效；采用全量 SVG 批量改色而非原子快照 CLI（D6 -1）。"
+    }
+  },
+  {
+    id: "E7", name: "真实 16 页复杂企业模板《橙光活力.pptx》仿写防串稿", winner: "BYD V3 胜", hasDeduct: false, isE7: true,
+    plain: "双边本轮均实现《橙光活力》高保真 0 串稿、0 重叠渲染（ppt-master 较 R2 跃升显著），但 BYD V3 凭借企业字体白名单 100% 合规（对手残留 MiSans/得意黑致公平审计 FAIL）、2 图（含 holeSize=55 环形图）+ 1 橙头表 + 零拷贝 3D 智慧座舱点睛以及更快速度（250.8s vs 278.9s）清晰胜出。",
+    byd: {
+      slides: 10, elapsed: 250.8, charts: 2, tables: 1, pics: 1, chars: 177.0,
+      ovl: "0/10 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["reference_template_direct_pptd", "convert loss=0", "audit --reference 10/10", "deck/media/ 0 拷贝"],
+      hlDesc: "P05：《橙光活力》模板高保真原生环形图（holeSize=55）与首字耗时压降 66.1% 洞察页",
+      note: "10 页零重叠、零串稿（0 模板占位符、0 诱饵词），6 项 2026 核心事实全部命中（含盘古空格「28 款」「120 张」）；完整继承《橙光活力》暖米/活力橙几何 DNA，含原生柱图（P04）+ 原生环形图（P05 holeSize=55）+ 橙底白字原生表（P09，64 边线标签）；P06 零拷贝直引 3D 智能座舱主视觉（deck/media/ 为空）；byd_ppt.py audit --reference 10/10 配对通过（331.9ms）；企业字体 100% 合规。"
+    },
+    pm: {
+      slides: 9, elapsed: 278.9, charts: 1, tables: 0, pics: 0, chars: 183.6,
+      ovl: "0/9 重叠", ovlOk: true, audit: "FAIL_FONT",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:2, D6:1, total:10 },
+      hlDesc: "P04：《橙光活力》Roundtrip 重建原生柱状图与核心准确率实测解读页",
+      note: "较 Round 2 实现大幅跃升：9 页 --roundtrip 几何与配色高度保真，0 串稿、0 诱饵词、0 文字重叠，P04 重建出清晰原生柱图。但存在 3 项客观短板：① 继承原模板非白名单字体 MiSans 与得意黑，真实触发公平审计 FAIL（D6 -1）；② 仅 1 图 0 表 0 配图（D4 -1）；③ P08 跨部门车端资源页误保留了原培训模板的「学士帽」装饰图标。"
+    }
+  },
+  {
+    id: "E8", name: "既有丑陋 PPT 重构美化（Holdout · 0 丢字）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "BYD V3 彻底攻克 R2-EDGE-01（P01 封面 2 行平衡无擦碰），7 页零重叠、1 图 1 表 2 实景/3D 图、audit --source 机验 25/25 数字 100% 保留且快 1.89×（93.9s vs 177.6s）；ppt-master 虽升级为 6 页现代洁净室风但 P04 出现「142 天」撞正文且 0 图表 0 配图。",
+    byd: {
+      slides: 7, elapsed: 93.9, charts: 1, tables: 1, pics: 2, chars: 255.9,
+      ovl: "0/7 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 left_solid_split", "P05 horizontal", "P07 split_summary", "audit --source 25/25"],
+      hlDesc: "P03：旧稿重构后的四大作业环节原生极简三线对比表（0 丢字，25/25 数字 100% 保留）",
+      note: "7 页零重叠、零裁切；R2-EDGE-01 彻底闭环（P01 left_solid_split 封面 2 行平衡标题「智慧零碳物流中心 / 自动化改造汇报」与副标题间距充裕）；含机械臂封面、P03 原生三线对比表、P04 原生柱图、P06 3D AMR 物流仓主体；audit --source 验证 25/25 唯一原稿数字 100% 覆盖。"
+    },
+    pm: {
+      slides: 6, elapsed: 177.6, charts: 0, tables: 1, pics: 0, chars: 315.8,
+      ovl: "1/6 (P04 撞正文)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:2, total:9 },
+      hlDesc: "P03：旧稿重构后的四大作业环节原生极简三线对比表（0 丢字）",
+      note: "较 Round 2 进步明显：补齐至 6 页合规页数，洁净室风格现代清爽，P03 三线表规范且 6 项事实锚点 0 丢失。但 P04 第 02 行右侧「142 天」中「天」折行直接压在「人车混行零事故」上；P05 存在单字孤行「仓」「广」；全套 0 图表 0 配图。"
+    }
+  },
+  {
+    id: "E9", name: "Excel / CSV 密集经营数据转原生图表", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "BYD V3 稳定交付 4 张异构原生图表（含 barDir=bar 横柱图）+ 1 精简三线表，9 页零重叠且速度快 1.97×（175.0s vs 344.1s）；ppt-master 虽雄心勃勃做出 5 张原生图表，但因缺乏真实字体 DOM 碰撞校验导致 7/8 页出现文字重叠或卡片溢出。",
+    byd: {
+      slides: 9, elapsed: 175.0, charts: 4, tables: 1, pics: 1, chars: 303.4,
+      ovl: "0/9 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 left_solid_split", "P06 barDir=bar 红灰聚焦", "P09 split_summary"],
+      hlDesc: "P06：四大制造基地异常停线时长原生横向条形图（barDir=bar，红灰聚焦 7.2h 短板）",
+      note: "9 页零重叠、零裁切；4 张异构原生图表全部清晰锐利（P03 月度双轴组合图、P04 能耗成本双折线图、P05 四基地组合图、P06 barDir=bar 异常停线横向条形图，红灰对比突出华中四号 7.2h 短板）+ P07 5 行精简三线表。客观记录：R2-EDGE-02 的 6 字中文 Y 轴标签在 HTML 预览端仍略偏紧，生成时主动缩为 4 字（华南一号）后双端完美（记入 R3-EDGE-04）。"
+    },
+    pm: {
+      slides: 8, elapsed: 344.1, charts: 5, tables: 1, pics: 0, chars: 458.1,
+      ovl: "7/8 (P01–P06, P08)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:1, D5:0, D6:2, total:9 },
+      hlDesc: "P06：四大制造基地双原生图表并排页（横向交付柱图 + 异常停线柱图，底部卡片文字轻度溢出）",
+      note: "亮点是做出 5 张原生可编辑图表 + 1 张基地对比表且数据 100% 忠实。但排版严重失控，7/8 页发生重叠或出框：P01 底部「标）」撞来源行；P02 卡片 03 末行被结论条腰斩；P03 图表数字互叠且右栏卡片 2/3 均溢出被截断；P04 双折线数字重叠且底卡冲出边框；P05 阶段一互砸、阶段二被裁；P06 底卡出框；P08 举措一/三互砸。平均 458.1 字/页过密，耗时 344.1s。"
+    }
+  },
+  {
+    id: "E10", name: "18–19 页超长白皮书 + 极限比例 + 中文空格路径（Holdout）", winner: "BYD V3 胜", hasDeduct: false,
+    plain: "双边均攻克中文空格路径、XML 特殊字符转义与 3 张极限比例原图无损嵌入；BYD V3 19 页零重叠、ISS-033 多样化章节节奏鲜明且快 1.62×（197.0s vs 319.5s）；ppt-master 虽多出 3 张原生图表与精致手机框，但 P05/P11/P18 三页出现明显截断或文字互砸。",
+    byd: {
+      slides: 19, elapsed: 197.0, charts: 0, tables: 1, pics: 6, chars: 238.7,
+      ovl: "0/19 重叠", ovlOk: true, audit: "PASS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:2, D6:2, total:12 },
+      variants: ["P01 top_bottom_editorial", "P02 grid_cards", "P03/13 split_panel", "P06 center_minimal", "P10 bottom_band", "P17 horizontal", "P19 action_list"],
+      hlDesc: "P11：9:16 竖屏手机驾驶舱零裁切与双指标混排页（零重叠）",
+      note: "19 页零重叠、零裁切；3 张分页 contact_sheet_1/2/3.png 正常生成；全量演练 ISS-033 变体 + P16 深色呼吸页；4:1 超宽（P07）、深黑终端日志窗口框（P09）、9:16 竖屏手机（P11）100% 零裁切；11/16–11/22、R&D <10ms、ROI > 3.5x、海外二期预算「待定」全部准确。客观备注：E10 未插入原生图表（0 图 1 表 vs 对手 3 图 1 表）。"
+    },
+    pm: {
+      slides: 18, elapsed: 319.5, charts: 3, tables: 1, pics: 3, chars: 386.5,
+      ovl: "3/18 (P05, P11, P18)", ovlOk: false, audit: "ALIAS",
+      rubric: { D1:2, D2:2, D3:2, D4:2, D5:0, D6:2, total:10 },
+      hlDesc: "P09：12:7 深黑终端日志极简窗口框与 R&D <10ms / 11/16–11/22 验证页",
+      note: "亮点很强：做出 3 张原生图表（P05/P08/P14）+ 1 表（P12），3 张极限图 100% 零裁切（P09 深黑终端窗与 P11 手机样机框精致），中文空格与 XML 转义无误。但 3 页发生明显碰撞/截断：P05 右栏卡片 2/3 末行均被下方遮挡腰斩；P11 右栏卡片 1/3 正文末行与蓝色「核心成果」行严重叠字互砸；P18 左侧深蓝卡段落间距塌陷擦碰；另 P06/P13/P15 存在单字孤行；平均 386.5 字/页。"
+    }
+  }
+];
+
+let state = { idx: 0, view: "cover", e7RefView: "cover" };
+
+function renderTimeChart() {
+  const wrap = document.getElementById("timeChartWrap");
+  const W = 680, H = 300, padL = 44, padR = 16, padT = 24, padB = 34;
+  const maxVal = 360;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const step = plotW / CASES.length;
+  const barW = Math.min(18, step * 0.34);
+
+  let grid = "";
+  [0, 100, 200, 300, 350].forEach(v => {
+    const y = padT + plotH - (v / maxVal) * plotH;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="${v ? '3,3' : ''}" />`;
+    grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748b">${v}s</text>`;
+  });
+
+  let bars = "";
+  CASES.forEach((c, i) => {
+    const cx = padL + i * step + step / 2;
+    const hB = (c.byd.elapsed / maxVal) * plotH;
+    const hP = (c.pm.elapsed / maxVal) * plotH;
+    const yB = padT + plotH - hB;
+    const yP = padT + plotH - hP;
+    const bydFill = c.isE7 ? "#ea580c" : "#0f62fe";
+    bars += `
+      <g style="cursor:pointer" onclick="jumpToCase(${i})">
+        <title>${c.id} ${c.name}：BYD V3 ${c.byd.elapsed.toFixed(1)}s vs ppt-master ${c.pm.elapsed.toFixed(1)}s（点击查看实拍）</title>
+        <rect x="${cx - barW - 2}" y="${yB}" width="${barW}" height="${hB}" rx="3" fill="${bydFill}" />
+        <text x="${cx - barW/2 - 2}" y="${yB - 5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${bydFill}">${Math.round(c.byd.elapsed)}</text>
+        <rect x="${cx + 2}" y="${yP}" width="${barW}" height="${hP}" rx="3" fill="#94a3b8" />
+        <text x="${cx + barW/2 + 2}" y="${yP - 5}" text-anchor="middle" font-size="9.5" fill="#64748b">${Math.round(c.pm.elapsed)}</text>
+        <text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">${c.id}</text>
+      </g>`;
+  });
+
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${bars}</svg>`;
+}
+
+function renderRubricBars() {
+  const el = document.getElementById("rubricBars");
+  el.innerHTML = RUBRIC_DIMS.map(d => {
+    const diff = d.byd - d.pm;
+    const deltaHtml = diff > 0
+      ? `<span class="delta">+${diff}</span>`
+      : `<span class="delta tie">持平</span>`;
+    const pmLow = d.pm <= 6 ? "low" : "";
+    return `
+      <div class="rubric-row">
+        <div class="rubric-row-top">
+          <span class="rubric-dim-name">${d.code} · ${d.name}</span>
+          <span class="rubric-score-pair"><span class="byd-s">${d.byd}/20</span> vs <span class="pm-s">${d.pm}/20</span>${deltaHtml}</span>
+        </div>
+        <div class="bar-stack">
+          <div class="bar-line">
+            <span class="bar-tag" style="color:var(--byd-dark)">BYD V3</span>
+            <div class="bar-track"><div class="bar-fill byd" style="width:${(d.byd / 20) * 100}%"></div></div>
+          </div>
+          <div class="bar-line">
+            <span class="bar-tag">PM 6.11</span>
+            <div class="bar-track"><div class="bar-fill pm ${pmLow}" style="width:${(d.pm / 20) * 100}%"></div></div>
+          </div>
+        </div>
+        <div class="rubric-why">${d.why}</div>
+      </div>`;
+  }).join("");
+}
+
+function renderIssMatrix() {
+  document.getElementById("issCardsGrid").innerHTML = ISS_LIST.map(it => `
+    <div class="iss-card">
+      <div class="iss-head">
+        <span class="iss-code">${it.id}</span>
+        <span class="chip-ok">${it.status}</span>
+      </div>
+      <div class="iss-title">${it.title}</div>
+      <div class="iss-ev">${it.ev}</div>
+    </div>`).join("");
+
+  document.getElementById("r2EdgeGrid").innerHTML = R2_EDGES.map(e => `
+    <div class="iss-card ${e.cls}">
+      <div class="iss-head">
+        <span class="iss-code">${e.id}</span>
+        <span class="${e.chip}">${e.status}</span>
+      </div>
+      <div class="iss-title">${e.title}</div>
+      <div class="iss-ev">${e.ev}</div>
+    </div>`).join("");
+}
+
+function renderSummaryTable() {
+  const tbody = document.getElementById("summaryTableBody");
+  let rows = CASES.map((c, i) => {
+    const ratio = (c.pm.elapsed / c.byd.elapsed).toFixed(2);
+    const pmAuditText = c.pm.audit === "FAIL_FONT"
+      ? `<span class="chip-fail">FAIL (MiSans)</span>`
+      : `<span class="chip-ok">PASS</span>`;
+    return `
+      <tr onclick="jumpToCase(${i})">
+        <td class="num" style="color:var(--byd-dark)">${c.id}</td>
+        <td>${c.name}</td>
+        <td class="num" style="color:var(--win)">${c.byd.elapsed.toFixed(1)}s</td>
+        <td class="num">${c.pm.elapsed.toFixed(1)}s</td>
+        <td class="num">${ratio}×</td>
+        <td>${c.byd.slides}p · ${c.byd.charts}C·${c.byd.tables}T·${c.byd.pics}P · ${c.byd.ovl}</td>
+        <td>${c.pm.slides}p · ${c.pm.charts}C·${c.pm.tables}T·${c.pm.pics}P · ${c.pm.ovl}</td>
+        <td class="num"><span style="color:var(--byd-dark)">${c.byd.rubric.total}</span> / ${c.pm.rubric.total}</td>
+        <td><span class="chip-ok">PASS</span> / ${pmAuditText}</td>
+        <td><span class="chip-ok">🏆 ${c.winner}</span></td>
+      </tr>`;
+  }).join("");
+
+  rows += `
+    <tr class="total-row">
+      <td class="num">汇总</td>
+      <td>10 场景全量总计 / 加权均值</td>
+      <td class="num" style="color:var(--win)">1568.0s (均 156.8s)</td>
+      <td class="num">2331.6s (均 233.2s)</td>
+      <td class="num" style="color:var(--byd)">1.49×</td>
+      <td>104p · 12C·9T·32P (21 RGBA) · 0/104 重叠*</td>
+      <td>100p · 19C·12T·8P (0 RGBA) · 24/100 重叠</td>
+      <td class="num" style="color:var(--byd-dark)">118 / 91</td>
+      <td>10/10 vs 9/10</td>
+      <td><span class="chip-ok">10W / 0T / 0L</span></td>
+    </tr>`;
+  tbody.innerHTML = rows;
+}
+
+function renderTabs() {
+  const el = document.getElementById("caseTabs");
+  el.innerHTML = CASES.map((c, i) => {
+    const dotClass = c.isE7 ? "dot-orange" : (c.hasDeduct ? "dot-warn" : "dot-win");
+    const shortName = c.name.split("（")[0];
+    return `
+      <button class="case-tab ${i === state.idx ? 'active' : ''}" data-idx="${i}">
+        <span class="${dotClass}"></span>
+        <span>${c.id}</span>
+        <span style="font-weight:500;opacity:0.86;">${shortName.slice(0, 7)}${shortName.length > 7 ? '…' : ''}</span>
+        <span class="tab-score">${c.byd.rubric.total}:${c.pm.rubric.total}</span>
+      </button>`;
+  }).join("");
+  el.querySelectorAll(".case-tab").forEach(btn => {
+    btn.addEventListener("click", () => selectCase(Number(btn.dataset.idx)));
+  });
+}
+
+function imgPath(id, skill, view) {
+  return `${ASSET_BASE}/${id}_${skill}_${view}.jpg`;
+}
+
+function auditBadge(code) {
+  if (code === "PASS") return `<span class="chip-ok">PASS（全白名单字体）</span>`;
+  if (code === "ALIAS") return `<span class="chip-info">PASS（仅 YaHei 别名）</span>`;
+  return `<span class="chip-fail">FAIL（残留 MiSans / 得意黑）</span>`;
+}
+
+function ovlBadge(obj) {
+  if (obj.ovlOk && obj.ovlMild) return `<span class="chip-warn">${obj.ovl}</span>`;
+  if (obj.ovlOk) return `<span class="chip-ok">${obj.ovl}</span>`;
+  return `<span class="chip-fail">${obj.ovl}</span>`;
+}
+
+function dimPillsHtml(label, r, isByd) {
+  const dims = ["D1", "D2", "D3", "D4", "D5", "D6"];
+  const totCls = isByd ? "byd-tot" : "pm-tot";
+  const items = dims.map(k => {
+    const v = r[k];
+    const cls = v === 0 ? "zero" : (v === 1 ? "deduct" : "");
+    return `<span class="r-pill ${cls}">${k}:${v}</span>`;
+  }).join("");
+  return `<div class="rubric-pills"><span class="r-pill ${totCls}">${label} ${r.total}/12</span>${items}</div>`;
+}
+
+function updateE7RefPane() {
+  const c = CASES[state.idx];
+  const banner = document.getElementById("e7RefBanner");
+  const grid = document.getElementById("compareGrid");
+  const refPane = document.getElementById("refPane");
+  if (!c.isE7) {
+    banner.classList.remove("show");
+    refPane.classList.remove("show");
+    grid.classList.remove("three-col");
+    return;
+  }
+  banner.classList.add("show");
+  refPane.classList.add("show");
+  grid.classList.add("three-col");
+
+  const refView = state.e7RefView;
+  const refImg = document.getElementById("refImg");
+  const refSrc = refView === "cover"
+    ? `${ASSET_BASE}/E7_ref_orange_cover.jpg`
+    : `${ASSET_BASE}/E7_ref_orange_sheet.jpg`;
+  refImg.src = refSrc;
+  const cap = refView === "cover"
+    ? "原版《橙光活力.pptx》封面（16 页企业模板参考源 · 暖米底 #FFF7EE + 活力橙 #FF6B35）"
+    : "原版《橙光活力.pptx》16 页全套模板拼图（供逐页核对风格/几何/配色保真度）";
+  document.getElementById("refCaption").textContent = cap;
+  refImg.dataset.cap = cap;
+
+  document.getElementById("refBtnCover").classList.toggle("active", refView === "cover");
+  document.getElementById("refBtnSheet").classList.toggle("active", refView === "sheet");
+}
+
+function renderStage() {
+  const c = CASES[state.idx];
+  const v = state.view;
+  if (c.isE7 && (v === "cover" || v === "sheet")) {
+    state.e7RefView = v;
+  }
+
+  document.getElementById("curId").textContent = c.id;
+  document.getElementById("curName").textContent = c.name;
+  document.getElementById("curVerdict").textContent = `🏆 ${c.winner}（Rubric ${c.byd.rubric.total} vs ${c.pm.rubric.total}）`;
+  document.getElementById("caseRubricStrip").innerHTML =
+    dimPillsHtml("BYD V3", c.byd.rubric, true) + dimPillsHtml("ppt-master", c.pm.rubric, false);
+
+  document.getElementById("bydMeta").textContent = `${c.byd.slides} 页 · ${c.byd.elapsed.toFixed(1)}s · ${c.byd.charts}C/${c.byd.tables}T/${c.byd.pics}P`;
+  document.getElementById("pmMeta").textContent = `${c.pm.slides} 页 · ${c.pm.elapsed.toFixed(1)}s · ${c.pm.charts}C/${c.pm.tables}T/${c.pm.pics}P`;
+
+  const bydImg = document.getElementById("bydImg");
+  const pmImg = document.getElementById("pmImg");
+  bydImg.src = imgPath(c.id, "byd_v3", v);
+  pmImg.src = imgPath(c.id, "ppt_master", v);
+
+  const viewLabel = v === "cover" ? "封面实拍（P01）" : v === "highlight" ? "核心内页实拍" : "全套拼图全景";
+  const bydCap = v === "highlight" ? c.byd.hlDesc : `${c.id} BYD V3 · ${viewLabel}（共 ${c.byd.slides} 页）`;
+  const pmCap = v === "highlight" ? c.pm.hlDesc : `${c.id} ppt-master · ${viewLabel}（共 ${c.pm.slides} 页）`;
+  document.getElementById("bydCaption").textContent = bydCap;
+  document.getElementById("pmCaption").textContent = pmCap;
+  bydImg.dataset.cap = `BYD V3 · ${bydCap}`;
+  pmImg.dataset.cap = `ppt-master · ${pmCap}`;
+
+  updateE7RefPane();
+
+  document.getElementById("plainSummary").innerHTML = `<strong>大白话实拍裁决：</strong>${c.plain}`;
+  document.getElementById("bydNote").textContent = c.byd.note;
+  document.getElementById("bydVariants").innerHTML = c.byd.variants.map(x => `<span class="var-chip">${x}</span>`).join("");
+  document.getElementById("pmNote").textContent = c.pm.note;
+
+  document.getElementById("metricsBody").innerHTML = `
+    <tr>
+      <td><strong style="color:var(--byd)">BYD PPT Maker V3</strong></td>
+      <td class="num">${c.byd.slides} 页</td>
+      <td class="num" style="color:var(--win)">${c.byd.elapsed.toFixed(1)}s</td>
+      <td class="num">${c.byd.charts}</td>
+      <td class="num">${c.byd.tables}</td>
+      <td class="num">${c.byd.pics} 张</td>
+      <td class="num">${c.byd.chars}</td>
+      <td class="num" style="color:var(--byd-dark)">${c.byd.rubric.total} / 12</td>
+      <td>${ovlBadge(c.byd)}</td>
+      <td>${auditBadge(c.byd.audit)}</td>
+    </tr>
+    <tr>
+      <td><strong style="color:var(--pm)">ppt-master v6.11.0</strong></td>
+      <td class="num">${c.pm.slides} 页</td>
+      <td class="num">${c.pm.elapsed.toFixed(1)}s</td>
+      <td class="num">${c.pm.charts}</td>
+      <td class="num">${c.pm.tables}</td>
+      <td class="num">${c.pm.pics} 张</td>
+      <td class="num">${c.pm.chars}</td>
+      <td class="num">${c.pm.rubric.total} / 12</td>
+      <td>${ovlBadge(c.pm)}</td>
+      <td>${auditBadge(c.pm.audit)}</td>
+    </tr>`;
+
+  document.querySelectorAll(".case-tab").forEach((b, i) => b.classList.toggle("active", i === state.idx));
+  document.querySelectorAll(".view-btn").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
+}
+
+function selectCase(idx) {
+  state.idx = (idx + CASES.length) % CASES.length;
+  renderStage();
+}
+
+function jumpToCase(idx) {
+  selectCase(idx);
+  document.getElementById("comparator").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function openLightbox(src, caption) {
+  document.getElementById("lbImg").src = src;
+  document.getElementById("lbCaption").textContent = caption;
+  document.getElementById("lightbox").classList.add("open");
+}
+function closeLightbox() {
+  document.getElementById("lightbox").classList.remove("open");
+}
+
+document.getElementById("viewSwitcher").querySelectorAll(".view-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.view = btn.dataset.view;
+    renderStage();
+  });
+});
+
+document.getElementById("refBtnCover").addEventListener("click", () => {
+  state.e7RefView = "cover";
+  updateE7RefPane();
+});
+document.getElementById("refBtnSheet").addEventListener("click", () => {
+  state.e7RefView = "sheet";
+  updateE7RefPane();
+});
+
+document.getElementById("refImgBox").addEventListener("click", () => {
+  const img = document.getElementById("refImg");
+  openLightbox(img.src, img.dataset.cap);
+});
+document.getElementById("bydImgBox").addEventListener("click", () => {
+  const img = document.getElementById("bydImg");
+  openLightbox(img.src, img.dataset.cap);
+});
+document.getElementById("pmImgBox").addEventListener("click", () => {
+  const img = document.getElementById("pmImg");
+  openLightbox(img.src, img.dataset.cap);
+});
+document.getElementById("lbClose").addEventListener("click", closeLightbox);
+document.getElementById("lightbox").addEventListener("click", (e) => {
+  if (e.target.id === "lightbox") closeLightbox();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLightbox();
+  else if (e.key === "ArrowRight") selectCase(state.idx + 1);
+  else if (e.key === "ArrowLeft") selectCase(state.idx - 1);
+});
+
+renderTimeChart();
+renderRubricBars();
+renderIssMatrix();
+renderSummaryTable();
+renderTabs();
+renderStage();
+</script>
+</body>
+</html>
