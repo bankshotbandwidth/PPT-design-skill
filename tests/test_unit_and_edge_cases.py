@@ -2494,6 +2494,151 @@ slides:
     print("  [ISS-032 Desktop Regressions: Zero-@ Docs + Dot Anchors + <br/> Parity + Scrim Alpha-Blend + Float Scale]: PASS")
 
 
+def test_iss033_layout_diversity_variants() -> None:
+    """Verify ISS-033: 16-theme layout_profiles, all 5 portal macros x variants (light + dark), check 0-error, and PPTX export."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.core.layout_variants import ALLOWED_VARIANTS, LAYOUT_PROFILES
+    from scripts.core.skeleton_expander import load_themes
+
+    # 1. Every theme in themes.json must have a valid layout_profile
+    themes = load_themes()
+    assert len(themes) >= 16
+    for tid, cfg in themes.items():
+        prof = cfg.get("layout_profile")
+        assert prof in LAYOUT_PROFILES, f"Theme {tid} missing or invalid layout_profile: {prof}"
+
+    tdir = WORK / "iss033_layout_diversity"
+    if tdir.exists():
+        shutil.rmtree(tdir)
+    tdir.mkdir(parents=True, exist_ok=True)
+
+    # 2. Test explicit variants across all 5 macros on a light theme (stone_burgundy_exec)
+    bp_light = tdir / "bp_light_variants.yaml"
+    bp_light.write_text("""theme_id: stone_burgundy_exec
+title: "版式多样性全变体回归测试"
+footer_text: "回归测试"
+slides:
+  - {macro: cover_split_image, slug: cov_tb, variant: top_bottom_editorial, kicker: "CULTURE", title: "上留白大字与下宽画幅封面", subtitle: "纯净画幅不加脏蒙版", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
+  - {macro: cover_split_image, slug: cov_ls, variant: left_solid_split, kicker: "SPLIT", title: "左深实色右出血图封面", subtitle: "硬切分屏强视觉识别", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
+  - {macro: cover_split_image, slug: cov_cp, variant: center_poster, kicker: "POSTER", title: "居中双框典雅海报封面", subtitle: "大面积留白呼吸感", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
+  - macro: toc_editorial
+    slug: toc_grid
+    variant: grid_cards
+    section: "CONTENTS"
+    title: "四章网格目录布局"
+    items:
+      - {title: "千年成书脉络", desc: "从史实到百回本的演化历程"}
+      - {title: "团队组织隐喻", desc: "五人远征团队的互补治理模型"}
+      - {title: "心性修炼哲学", desc: "九九八十一难背后的自我成长"}
+      - {title: "当代全球回响", desc: "跨媒介重构东方文化符号"}
+  - macro: toc_editorial
+    slug: toc_cols
+    variant: columns
+    section: "CONTENTS"
+    title: "横向四栏巨型数字目录"
+    items:
+      - {title: "千年成书脉络", desc: "史实与民间说唱合流"}
+      - {title: "团队组织隐喻", desc: "角色分工与权力制衡"}
+      - {title: "心性修炼哲学", desc: "破执与内在自律成长"}
+      - {title: "当代全球回响", desc: "走向世界的文化名片"}
+  - macro: toc_editorial
+    slug: toc_dark
+    variant: dark_split
+    section: "CONTENTS"
+    toc_heading: "四个维度读懂经典"
+    toc_desc: "系统拆解四大文化纵深。"
+    items:
+      - {title: "千年成书脉络", desc: "史实与民间说唱合流"}
+      - {title: "团队组织隐喻", desc: "角色分工与权力制衡"}
+      - {title: "心性修炼哲学", desc: "破执与内在自律成长"}
+      - {title: "当代全球回响", desc: "走向世界的文化名片"}
+  - macro: chapter_divider
+    slug: ch_sp
+    variant: split_panel
+    number: "01"
+    title: "左深大数字右导览章节页"
+    subtitle: "兼顾视觉转场与章节导航"
+    items: ["核心视角一：结构演进", "核心视角二：机制拆解", "核心视角三：当代启示"]
+  - {macro: chapter_divider, slug: ch_cm, variant: center_minimal, number: "02", title: "居中 68pt 双线大号章节页", subtitle: "远距一眼识别章节序号"}
+  - {macro: chapter_divider, slug: ch_bb, variant: bottom_band, number: "03", title: "上纯净画幅下深通栏章节页", subtitle: "保持原图 100% 通透质感", image: "chapters_16x9/ch_warm_03.jpg"}
+  - macro: timeline_horizontal
+    slug: tl_vs
+    variant: vertical_steps
+    section: "01 · 演进"
+    title: "纵向阶梯编号流时间轴（含底部结论条）"
+    so_what: "纵向阶梯布局在字数更丰富时依然保持高可读性。"
+    stages:
+      - {time: "第一阶段", title: "史实原型", desc: "奠定西行地理与精神底图"}
+      - {time: "第二阶段", title: "民间演义", desc: "话本杂剧丰富奇幻主线"}
+      - {time: "第三阶段", title: "百回本定型", desc: "完成整体哲学结构编排", highlight: true}
+      - {time: "第四阶段", title: "当代新生", desc: "影视动画与游戏全球破圈"}
+  - {macro: closing_loop, slug: cl_cs, variant: center_signoff, title: "居中双框收尾金句", subtitle: "愿带着韧性与智慧走好每一步", org: "测试组", contact: "欢迎交流 · Q&A", date: "2026.12"}
+  - macro: closing_loop
+    slug: cl_ss
+    variant: split_summary
+    title: "左右分屏核心收束封底"
+    subtitle: "三项关键带走结论"
+    next_steps: ["团队互补形成长期韧性", "破执成长决定能力上限", "经典叙事持续跨媒介焕新"]
+    org: "测试组"
+  - {macro: closing_loop, slug: cl_be, variant: banner_echo, title: "首尾呼应宽画幅收尾页", subtitle: "自动继承封面底图营造谢幕仪式感", org: "测试组", date: "2026.12"}
+""", encoding="utf-8")
+
+    deck_light = tdir / "deck_light"
+    r_c1 = run_cli("compile", str(bp_light), "-o", str(deck_light))
+    assert r_c1.returncode == 0, f"light variants compile failed: {r_c1.stderr}"
+    c1 = json.loads(r_c1.stdout)
+    assert c1["layout_profile"] == "poster"
+    assert len(c1["resolved_variants"]) == 13 and not c1["style_warnings"]
+
+    chk1 = json.loads(run_cli("check", str(deck_light), "--json").stdout)
+    assert chk1["ok"], f"light variants check failed: {chk1['lines']}"
+
+    pptx1 = tdir / "light_variants.pptx"
+    assert run_cli("export", str(deck_light), "-o", str(pptx1)).returncode == 0
+    assert len(Presentation(str(pptx1)).slides) == 13
+
+    # 3. Verify dark theme auto layout_profile (obsidian_pioneer_red -> showcase) + unknown variant graceful fallback
+    bp_dark = tdir / "bp_dark_auto.yaml"
+    bp_dark.write_text("""theme_id: obsidian_pioneer_red
+title: "深色主题自动气质回归"
+slides:
+  - {macro: cover_split_image, slug: cov, kicker: "LAUNCH", title: "深色主题自动分屏封面", subtitle: "自动匹配 showcase 气质", image: "covers_16x9/cov_07_brand_01.jpg"}
+  - macro: toc_editorial
+    slug: toc
+    toc_heading: "发布议程"
+    items:
+      - {title: "架构突破", desc: "全新纯电平台"}
+      - {title: "智能座舱", desc: "全域交互升级"}
+      - {title: "量产节奏", desc: "年底全国交付"}
+  - {macro: chapter_divider, slug: ch1, number: "01", title: "深色通栏底带章节页", subtitle: "不压花原图质感", image: "chapters_16x9/ch_dark_02.jpg"}
+  - {macro: closing_loop, slug: cl_bad, variant: nonexistent_style, title: "首尾呼应自动收尾", subtitle: "未知变体自动优雅回退并告警"}
+""", encoding="utf-8")
+
+    deck_dark = tdir / "deck_dark"
+    r_c2 = run_cli("compile", str(bp_dark), "-o", str(deck_dark))
+    assert r_c2.returncode == 0, f"dark auto compile failed: {r_c2.stderr}"
+    c2 = json.loads(r_c2.stdout)
+    assert c2["layout_profile"] == "showcase"
+    rv_map = {item["macro"]: item["variant"] for item in c2["resolved_variants"]}
+    assert rv_map == {
+        "cover_split_image": "left_solid_split",
+        "toc_editorial": "dark_split",
+        "chapter_divider": "bottom_band",
+        "closing_loop": "banner_echo",
+    }, f"Unexpected showcase profile resolution: {rv_map}"
+    assert any("nonexistent_style" in w for w in c2["style_warnings"]), f"Expected unknown variant warning: {c2['style_warnings']}"
+
+    chk2 = json.loads(run_cli("check", str(deck_dark), "--json").stdout)
+    assert chk2["ok"], f"dark auto variants check failed: {chk2['lines']}"
+
+    pptx2 = tdir / "dark_auto.pptx"
+    assert run_cli("export", str(deck_dark), "-o", str(pptx2)).returncode == 0
+    assert len(Presentation(str(pptx2)).slides) == 4
+
+    print("  [ISS-033 Layout Diversity: 16 Theme Profiles + 5 Portal Macros x 13 New Variants (Light & Dark) + PPTX Export]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -2511,6 +2656,7 @@ def main() -> None:
     test_v3_template_reference_roundtrip_and_harness()
     test_iss029_audit_regressions()
     test_iss032_desktop_regressions()
+    test_iss033_layout_diversity_variants()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

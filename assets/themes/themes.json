@@ -20,8 +20,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#163560", "#0066CC", "#3B82F6", "#64748B", "#0284C7", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#163560",
+        "#0066CC",
+        "#3B82F6",
+        "#64748B",
+        "#0284C7",
+        "#94A3B8"
+      ],
+      "layout_profile": "editorial"
     },
     "swiss_navy_copper": {
       "name": "冰川银深海钛蓝 · 研发架构",
@@ -42,8 +54,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#162B49", "#0284C7", "#3B6998", "#7E95B0", "#2563EB", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#162B49",
+        "#0284C7",
+        "#3B6998",
+        "#7E95B0",
+        "#2563EB",
+        "#94A3B8"
+      ],
+      "layout_profile": "split"
     },
     "steel_signal_8d": {
       "name": "冷钢灰精密琥珀 · 品质8D复盘",
@@ -64,8 +88,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#1E293B", "#0284C7", "#D97706", "#475569", "#94A3B8", "#0D9488"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#1E293B",
+        "#0284C7",
+        "#D97706",
+        "#475569",
+        "#94A3B8",
+        "#0D9488"
+      ],
+      "layout_profile": "split"
     },
     "editorial_ink_green": {
       "name": "冰瓷白深松绿冷银 · 经营管理",
@@ -86,8 +122,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#0F3D30", "#0D9488", "#3B7A68", "#7E9991", "#1E5C4A", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#0F3D30",
+        "#0D9488",
+        "#3B7A68",
+        "#7E9991",
+        "#1E5C4A",
+        "#94A3B8"
+      ],
+      "layout_profile": "classic"
     },
     "klein_swiss_editorial": {
       "name": "极净冷白克莱因蓝 · 商业企划",
@@ -108,8 +156,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#0038B8", "#0F172A", "#3B6CE6", "#7F9CEB", "#475569", "#B4C6F5"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#0038B8",
+        "#0F172A",
+        "#3B6CE6",
+        "#7F9CEB",
+        "#475569",
+        "#B4C6F5"
+      ],
+      "layout_profile": "editorial"
     },
     "stone_burgundy_exec": {
       "name": "冷云白勃艮第红 · 投决分析",
@@ -130,8 +190,20 @@
         "danger": "#BE123C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#6B1D2F", "#334155", "#9E3B52", "#64748B", "#475569", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#6B1D2F",
+        "#334155",
+        "#9E3B52",
+        "#64748B",
+        "#475569",
+        "#94A3B8"
+      ],
+      "layout_profile": "poster"
     },
     "obsidian_pioneer_red": {
       "name": "锤子曜石黑细红线 · 旗舰发布",
@@ -152,8 +224,20 @@
         "danger": "#EF4444",
         "success": "#10B981"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#E11D2E", "#F5F7FA", "#94A3B8", "#475569", "#991B1B", "#64748B"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#E11D2E",
+        "#F5F7FA",
+        "#94A3B8",
+        "#475569",
+        "#991B1B",
+        "#64748B"
+      ],
+      "layout_profile": "showcase"
     },
     "midnight_lime_tech": {
       "name": "深空钛黑电光冰蓝 · AI智驾路演",
@@ -174,8 +258,20 @@
         "danger": "#F87171",
         "success": "#34D399"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#38BDF8", "#2563EB", "#E2E8F0", "#64748B", "#0284C7", "#475569"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#38BDF8",
+        "#2563EB",
+        "#E2E8F0",
+        "#64748B",
+        "#0284C7",
+        "#475569"
+      ],
+      "layout_profile": "showcase"
     },
     "petroleum_teal_b2b": {
       "name": "冰川白深海青钛银 · 能源与供应链",
@@ -196,8 +292,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#0E4D64", "#0284C7", "#387D96", "#7CA3B3", "#0369A1", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#0E4D64",
+        "#0284C7",
+        "#387D96",
+        "#7CA3B3",
+        "#0369A1",
+        "#94A3B8"
+      ],
+      "layout_profile": "poster"
     },
     "monochrome_editorial": {
       "name": "极简苹果银白墨黑 · 深度研报",
@@ -218,8 +326,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#1D1D1F", "#D91E2A", "#52525B", "#86868B", "#A1A1AA", "#991B1B"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#1D1D1F",
+        "#D91E2A",
+        "#52525B",
+        "#86868B",
+        "#A1A1AA",
+        "#991B1B"
+      ],
+      "layout_profile": "classic"
     },
     "byd_official_light": {
       "name": "比亚迪官方冰川白 VI（Opt-In）",
@@ -241,8 +361,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Arial" },
-      "chartPalette": ["#D61F2C", "#1E293B", "#475569", "#94A3B8", "#991B1B", "#64748B"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Arial"
+      },
+      "chartPalette": [
+        "#D61F2C",
+        "#1E293B",
+        "#475569",
+        "#94A3B8",
+        "#991B1B",
+        "#64748B"
+      ],
+      "layout_profile": "classic"
     },
     "denza_executive_navy": {
       "name": "腾势深海靛蓝银灰 VI（Opt-In）",
@@ -264,8 +396,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#163366", "#3B669E", "#2563EB", "#7C97BC", "#0D1F40", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#163366",
+        "#3B669E",
+        "#2563EB",
+        "#7C97BC",
+        "#0D1F40",
+        "#94A3B8"
+      ],
+      "layout_profile": "split"
     },
     "vibrant_cobalt_coral": {
       "name": "晴空亮白苹果电光蓝 · 现代科技",
@@ -286,8 +430,20 @@
         "danger": "#BE123C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#0066CC", "#0EA5E9", "#3B82F6", "#94A3B8", "#1D4ED8", "#7DD3FC"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#0066CC",
+        "#0EA5E9",
+        "#3B82F6",
+        "#94A3B8",
+        "#1D4ED8",
+        "#7DD3FC"
+      ],
+      "layout_profile": "poster"
     },
     "fresh_mint_amber": {
       "name": "清透冰白现代翡翠青 · 培训与ESG",
@@ -308,8 +464,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#0D9488", "#0F5257", "#2DD4BF", "#64748B", "#0F766E", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#0D9488",
+        "#0F5257",
+        "#2DD4BF",
+        "#64748B",
+        "#0F766E",
+        "#94A3B8"
+      ],
+      "layout_profile": "editorial"
     },
     "byd_vibrant_white_red": {
       "name": "纯白先锋红钛钢灰 · 活力战报（Opt-In）",
@@ -331,8 +499,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Arial" },
-      "chartPalette": ["#E11D2E", "#334155", "#64748B", "#94A3B8", "#9F1239", "#CBD5E1"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Arial"
+      },
+      "chartPalette": [
+        "#E11D2E",
+        "#334155",
+        "#64748B",
+        "#94A3B8",
+        "#9F1239",
+        "#CBD5E1"
+      ],
+      "layout_profile": "split"
     },
     "sunrise_peach_indigo": {
       "name": "极净银白星云靛蓝 · 赋能与创新",
@@ -353,8 +533,20 @@
         "danger": "#B91C1C",
         "success": "#047857"
       },
-      "fonts": { "display": "微软雅黑", "body": "微软雅黑", "latin": "Segoe UI" },
-      "chartPalette": ["#3730A3", "#2563EB", "#6366F1", "#64748B", "#4F46E5", "#94A3B8"]
+      "fonts": {
+        "display": "微软雅黑",
+        "body": "微软雅黑",
+        "latin": "Segoe UI"
+      },
+      "chartPalette": [
+        "#3730A3",
+        "#2563EB",
+        "#6366F1",
+        "#64748B",
+        "#4F46E5",
+        "#94A3B8"
+      ],
+      "layout_profile": "editorial"
     }
   }
 }

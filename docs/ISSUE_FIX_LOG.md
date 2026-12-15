@@ -44,7 +44,8 @@
 | `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | `ba898e8` |
 | `ISS-030` | 2026-12-15 | 2026-12-15 02:55 | Round 2 10 场景全量复测与 `ISS-027/028/029` 实战验收报告发布 | 升级 E7 为真实 16 页复杂企业模板《橙光活力.pptx》、E9 为 4 张异构原生图表压测，完成 BYD V3 vs `ppt-master` v6.11.0 10 场景双边独立复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，均耗时 121.6s vs 225.2s 快 1.85×，公平审计 10/10 vs 9/10，1/104 页轻微擦碰 vs 15/96 页重叠/裁切）；实证 `ISS-027/028/029` 全项 0 复发，发布 Markdown 报告、纯离线交互 HTML 及 62 张实拍图，并诚实登记 `R2-EDGE-01/02/03` 下阶段优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `795b8e6` |
 | `ISS-031` | 2026-12-15 | 2026-12-15 09:53 | SkillHub 安全扫描 / Python 3.9–3.11 兼容 / 打包门禁 | 修复 `scripts/core/checker.py` 内嵌 JS 正则 `.exec(elId)` 命中 SkillHub 静态代码执行扫描误报（改用等价 `elId.match(...)`）；顺带修复 `renderer_html.py` f-string 反斜杠与 `color_extractor.py`/`brand_vi.py` 缺失 `from __future__ import annotations` 导致的 Python 3.9–3.11 兼容报错；在 `package_skillhub.py` 新增 `\bexec\(` / `\beval\(` 打包前拦截规则并重打 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip` | 已修复（已推送） | `4b48073` |
-| `ISS-032` | 2026-12-15 | 2026-12-15 11:23 | 桌面端脱敏防误杀 / `<br/>` 预览导出一致 / 遮罩混色与浮点缩放 | 根治 `pptd-spec.md` 中 `@right/@left` 触发桌面端 `read_skill_file` 跨行凭据脱敏正则吞掉 20 套宏文档导致返工增耗的问题（`layout_solver.py` 支持 `.right/.left/.top/.bottom` 并兼容旧 `@`，文档清零 `@`）；补齐 `renderer_html.py` 对 `br/u/a/sup/sub` 富文本识别与 `exporter_pptx.py` 100% 对齐；`checker.py` 对 `0 < alpha < 0.45` 半透明遮罩执行真实 alpha 混色后再算对比度；`screenshot --scale` 支持 `float`；`SKILL.md` 明确 `fallback: true` 时优先走 `text2img-drawer` 与全类检索 | 已修复（3 套全量回归 100% PASS） | 本次提交 |
+| `ISS-032` | 2026-12-15 | 2026-12-15 11:23 | 桌面端脱敏防误杀 / `<br/>` 预览导出一致 / 遮罩混色与浮点缩放 | 根治 `pptd-spec.md` 中 `@right/@left` 触发桌面端 `read_skill_file` 跨行凭据脱敏正则吞掉 20 套宏文档导致返工增耗的问题（`layout_solver.py` 支持 `.right/.left/.top/.bottom` 并兼容旧 `@`，文档清零 `@`）；补齐 `renderer_html.py` 对 `br/u/a/sup/sub` 富文本识别与 `exporter_pptx.py` 100% 对齐；`checker.py` 对 `0 < alpha < 0.45` 半透明遮罩执行真实 alpha 混色后再算对比度；`screenshot --scale` 支持 `float`；`SKILL.md` 明确 `fallback: true` 时优先走 `text2img-drawer` 与全类检索 | 已修复（已推送） | `abc4ae3` |
+| `ISS-033` | 2026-12-15 | 2026-12-15 16:52 | 版式多样性升级（5 大门面轻量变体 + 16 主题默认气质 + 自由画布松绑） | 新增独立模块 `scripts/core/layout_variants.py`，为封面、目录、章节过渡、时间轴与封底 5 大门面宏补齐 13 套纯净图文变体（含 68pt 双线大号居中章节与首尾呼应封底），为 16 套主题配置 5 种透明 `layout_profile`（`compile` 回执显式返回 `resolved_variants`）；松绑 `SKILL.md` 将 `layout + connectors` 编译页纳入极速直出快车道并在 `editorial-design-rules.md` 补充极简大留白呼吸页与中英文盘古空格微排版品味 | 已完成（3 套全量回归 100% PASS） | 本次提交 |
 
 ---
 
@@ -913,7 +914,7 @@
 - **发现时间**：2026-12-15
 - **修复时间**：2026-12-15 11:23
 - **问题分类**：桌面端兼容 / 预览导出一致性 / 物理感官底座（`feat/v3-visual-and-canvas` 分支）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`abc4ae3`
 
 #### 1. 问题现象
 内部桌面智能体实测单句新建 15 页文化分享 PPT 时耗时增加约 2–3 分钟，复盘定位出 5 项可落地的物理底座与文档问题：
@@ -932,4 +933,38 @@
 
 #### 3. 验证结果
 - `test_unit_and_edge_cases.py`（14/14 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
+- 重新生成 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip`，打包前安全自检 0 命中。
+
+---
+
+### `ISS-033`：V3 版式多样性升级（5 大门面轻量 `variant` + 16 主题默认气质 + 正文 `layout` 自由画布平权）
+
+- **发现时间**：2026-12-15
+- **修复/发布时间**：2026-12-15 16:52
+- **问题分类**：版式多样性 / 美学品味 / 自由画布松绑（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题背景
+多用户高频使用反馈：不同人生成的 PPT 版式高度雷同（封面大多为底图+侧向蒙版大字、过渡页千篇一律“大数字+一条横线+标题”、凡遇顺序/历程都只画横向箭头时间轴、封底只有左标题+行动清单）。根因为：5 大门面槽位各只有 1 套固定骨架、16 套主题仅换色不换气质、且 `SKILL.md` 隐性鼓励“85% 走宏 + 全套用宏才免 VLM 极速直出”。
+
+#### 2. 改进方案（兼顾多样性与 `AGENTS.md` 精简/透明原则）
+1. **独立模块 `scripts/core/layout_variants.py`（零臃肿扩展 `skeleton_expander.py`）**：
+   - 为 5 大门面宏新增 13 套纯净图文构图变体（全部使用动态主题 token，兼容浅/深色主题与 `patch theme`）：
+     - `cover_split_image`：`split_overlay | top_bottom_editorial | left_solid_split | center_poster`
+     - `toc_editorial`：`split_list | grid_cards | columns | dark_split`
+     - `chapter_divider`：`classic_line | split_panel | center_minimal（68pt 双线夹字）| bottom_band`
+     - `timeline_horizontal`：`horizontal | vertical_steps`
+     - `closing_loop`：`action_list | center_signoff | split_summary | banner_echo（默认自动复用封面图首尾呼应）`
+   - 保持 `chapter_divider` 在显式传入 3D `cutout`（且未指定 `variant`）时沿用 135° 深色舞台渐变，确保老用例 100% 兼容。
+2. **16 套主题差异化默认气质（`assets/themes/themes.json` + 透明回执）**：
+   - 为 16 套主题声明 `layout_profile`（`classic | editorial | poster | split | showcase`），`compile` 回执透明返回 `layout_profile` 与每页实际生效的 `resolved_variants`；单页显式 `variant:` 永远优先，未知变体优雅回退并写入 `style_warnings`。
+3. **文档松绑与微排版品味（`SKILL.md` / `references/pptd-spec.md` / `references/editorial-design-rules.md`）**：
+   - 取消“85% 场景优先用宏”，明确封面到正文每一页均可用 `layout (row/col/grid) + connectors` 或 `elements` 自由创作，并将 `layout + connectors` 编译且 `check` 0 Error 的页面纳入极速直出快车道；
+   - 保持汇报阅读型定位，补充“极简大留白呼吸页”“让图片归图片、文字归文字”“中英文/数字间半角空格”与“同信息多构图启发”。
+4. **专项回归测试（`tests/test_unit_and_edge_cases.py`）**：
+   - 新增 `test_iss033_layout_diversity_variants()` 覆盖 16 主题 `layout_profile` 校验、浅色与深色主题下 5 宏 × 13 套新变体全量 `compile → check → export` 闭环及未知变体优雅降级。
+
+#### 3. 验证结果
+- `python3 -m compileall -q scripts`：0 错误；
+- `test_unit_and_edge_cases.py`（15/15 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
 - 重新生成 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip`，打包前安全自检 0 命中。

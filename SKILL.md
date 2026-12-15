@@ -11,7 +11,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **核心 CLI**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" <subcommand>`
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（**有用户图片时先跑**）；
   - `media --recommend-deck --scenario 01..07 --query "关键词" [--tone light|dark]`：一键推荐整套配图方案（含封面 + 章节 + 4 个高匹配 3D 透明主体 `cutout` + 实证图 + 8 个推荐矢量图标）；也支持 `--category cover|chapter|inset|cutout --query "关键词"` 按类检索（内置业务同义词与零空载保底，**不要直接读取 32KB `manifest.json`**）；
-  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / copied_media / missing_media / style_warnings / connector_warnings / truncated_warnings` 回执；
+  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / layout_profile / resolved_variants / copied_media / missing_media / style_warnings / connector_warnings / truncated_warnings` 回执；
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG 与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
@@ -46,10 +46,10 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
 按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md` 与 `references/scenarios.md`：
 1. **素材匹配与克制点睛**：① 用户本地真实图片/截图（先跑 `probe-media` 看清尺寸与明暗）→ ② 无用户现成配图时，**统一先跑 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 领料**（返回 `covers_16x9 / chapters_16x9 / insets_4x3 / cutouts_png` 短路径与 66 款 `fas:*` 图标，`.page` 可直接填 `src` 免拷贝）：
-   - **无参考稿新建**：封面与章节转折页优先选用全幅质感底图（`cover_split_image` / `chapter_divider` + `image`）营造电影感与呼吸节奏；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）。
+   - **无参考稿新建**：封面、目录、章节过渡、时间轴与封底 5 大门面宏支持纯净图文 `variant`（且默认随 16 套主题气质自动差异化，不再千篇一律，亦可随时用 `chrome: false` 自由画布自定义构图）；3D 透明主体重点点睛正文 Bento/3:7/封底或硬核科技封面（每套 2~4 处）。
    - **参考 PPTX 新建（守骨架、补视觉、禁滥用）**：原稿封面/章节若已有鲜明几何造型或专属主视觉，**严禁强铺全屏底图覆盖**（仅原稿本为照片底图需换旧图或仅参考配色时才用 `covers_16x9 / chapters_16x9`）；在**原稿旧配图/示意图占位框、新延展页面及重点页大片留白区**，用匹配的 `insets_4x3` 实景图、透明底 `cutouts_png` 3D 主体（**整套控制在 2~4 处、单页 ≤ 1 个，图表/表格/满字页不塞装饰图，画风层级一致**）及同色系 `fas:*` 图标补位升级。
    - ③ 若内置图库返回 `fallback: true`（如古风/文化/定制具象题材无语义匹配）或用户明确要求定制画面，优先调用 `text2img-drawer` 生成贴题配图（失败即回退离线库；检索离线库时省略 `--category` 可一次返回全部分类）。
-2. **双轨生成**：内置骨架与默认页眉仅用于用户未指定版式的部分。无参考稿常规页（85% 场景）优先用 `blueprint.yaml` 调用 20 套宏后 `compile`（核对 `missing_media / style_warnings / connector_warnings / truncated_warnings` 为空）；**复杂看板或非常规版式用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）或 `elements` 自由排布（参考稿已有标题区时设 `chrome: false` 或直接组织 `.page`）。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置**。
+2. **双轨自由生成（宏与自由画布平权）**：内置骨架与默认页眉仅用于用户未指定版式的部分。常规清单/KPI/三线表可用 `blueprint.yaml` 调用宏快速起步（核对 `missing_media / style_warnings / connector_warnings / truncated_warnings` 为空），**同时鼓励每套 PPT 至少有 2~3 页正文重点逻辑页（里程碑、矩阵、对比、架构、复合看板等）直接使用 `chrome: true` + `layout (row/col/grid)` + `connectors`（嵌套 ≤ 3 层，见 `references/pptd-spec.md` 第四章）自由拼装，打破模板感；封面/目录/过渡/封底同样既可用 `variant` 提速，也可设 `chrome: false` 用 `layout` 或 `elements` 自由创作**。常规内容页复用页眉页脚，`HeaderDrift` 提醒时核对标题位置。
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" compile "workspace/<session_id>/blueprint.yaml" -o "workspace/<session_id>/deck"
 ```
@@ -64,8 +64,8 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --l
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
-1. **极速直出快车道（默认，省 25~40s）**：无设计参考且全套仅使用**内置骨架宏 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
-2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了复杂自由 `.page` 多元素画布**，或③需对照参考稿核实关键构图与图表时，才对该单页 `shots/pages/page-N.png` 调用一次 `read_image` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
+1. **极速直出快车道（默认，省 25~40s）**：无设计参考且全套使用**内置骨架宏或 `layout + connectors` 编译页 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error`），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
+2. **高风险单页点射（按需，`Max Retry <= 1`）**：仅当某页①嵌入了**用户提供的未知本地图片/复杂截图**，或②**手写了大量原始绝对坐标 `elements` 画布**，或③需对照参考稿核实关键构图与图表时，才对该单页 `shots/pages/page-N.png` 调用一次 `read_image` 检查主体遮挡与构图（不读模糊九宫格；精修满 1 轮或工具不可用时立即停止重试并 `export`）。
 3. 导出并核对 `skipped_images` 为空，交付 `.pptx` 路径与预览图（交付末尾用 1 句简洁提示用户：如需调整某页文案/数据、更换封面或章节底图、修改单页版式或切换配色主题/品牌 Logo，直接说明即可秒级无损局部微调，无需整套重做）：
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"

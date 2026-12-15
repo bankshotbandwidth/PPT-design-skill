@@ -22,6 +22,7 @@
 ## 三、 20 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
 ### 顶层全局开关（`blueprint.yaml`）
 - `theme_id`：主题 ID 或 `1~16` 编号；
+- `layout_profile`（可选）：整套门面版式气质（`classic | editorial | poster | split | showcase`，缺省自动沿用所选主题的默认气质，显式传单页 `variant` 优先，`compile` 回执透明返回 `resolved_variants`）；
 - `auto_palette_from_cover: true`：自动从封面图提取 WCAG-AA 主色并派生整套色板；
 - `style_reference: "<本地参考图路径>"`：仅从图片推导配色。参考 PPTX 用 `convert`，从回执查看实际颜色、图表与解析局限，按需查看相关页。`summary` 只列常用颜色与已识别的损失，`loss_count: 0` 不代表无损。转换预览可能与原稿有差异。
 - 往新目录复制所选 `.page` 时，独立命名并更新 `.pptd` 的页面引用和所需媒体。仅带入本次需要的对象，核对图表数据、表格和备注；删除旧配图后，可直接在 `.page` 的 `image.src` / `background.src` 中填写 `media` CLI 返回的内置短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库无需手拷），或添加 `icon` 元素（`iconName: "fas:*"`）。原页自带标题区时，自由页编译可设 `chrome: false`。
@@ -35,20 +36,20 @@
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
 > 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
-- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；整版出血 `16:9` 精选质感封面底图（`covers_16x9/...`）+ 左侧渐变蒙版 + 杂志大标题；字段：`title, subtitle, kicker, image, dark, title_size, org, author, date`
+- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 4 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下宽画幅图）| left_solid_split（左深实色+右纯净出血图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, image, variant, dark, title_size, org, author, date`
 - `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
-- `toc_editorial`：左大字目录锚点 + 右细线编号目录；字段：`toc_heading, toc_desc, items: [{title, desc}]`（或字符串列表）
-- `chapter_divider`：章节转折页，**优先传 `image: "chapters_16x9/..."` 生成全幅柔焦光影底图 + 雾面暗罩 + 巨型数字与细线**（也支持不传图用深色渐变 + 右侧悬浮 3D 主体 `cutout` 错落切换）；字段：`number, title, subtitle, image, cutout`
+- `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏巨型数字纵列）| dark_split（左深实色+右章目）`；字段：`toc_heading, toc_desc, variant, items: [{title, desc}]`（或字符串列表）
+- `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（暗罩大数字+横线）| split_panel（左深大数字+右白底标题及可选 items 导览）| center_minimal（居中 68pt 双线夹字大号）| bottom_band（上纯净画幅+下深色通栏带）`；字段：`number, title, subtitle, image, cutout, items, variant`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（`tag` 建议 2~4 字符短编号如 `01` / `10/20`）
 - `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta, note, icon}], pill_deltas, takeaway_label, takeaway`
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories...}, callout_number, callout_label, insights: [str]`
 - `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`
-- `timeline_horizontal`：带箭头横向时间轴（3~5 阶段）；字段：`stages: [{time, title, desc, highlight}]`
+- `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`（复杂演进亦可用 `layout grid` 或 `layout + connectors` 双行路径）；字段：`variant, stages: [{time, title, desc, highlight}]`
 - `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float], note`
 - `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`
 - `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`
 - `quote_manifesto`：高张力定调金句页；字段：`quote, attribution, dark, font_size`
-- `closing_loop`：行动清单闭环封底页；字段：`title, title_size, subtitle, next_steps: [str], dark, org, contact, date`
+- `closing_loop`：收尾封底页，支持 4 种构图 `variant: action_list（深底行动清单）| center_signoff（居中双框金句+Q&A）| split_summary（左深核心主张+右3要点）| banner_echo（上宽画幅首尾呼应图+下通栏 Q&A，缺省自动复用封面图）`；字段：`title, title_size, subtitle, next_steps: [str], image, variant, dark, org, contact, date`
 
 ### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
 - `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块支持 `cutout` 3D 悬浮主体 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）

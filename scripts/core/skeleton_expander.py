@@ -19,6 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from .layout_solver import _est_text_w as _estimate_text_width_pt, estimate_block_height, fit_rows
+from .layout_variants import (
+    expand_chapter_variant,
+    expand_closing_variant,
+    expand_cover_variant,
+    expand_timeline_variant,
+    expand_toc_variant,
+    resolve_macro_variant,
+)
 from .schema import HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
@@ -780,6 +788,10 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
 
 def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Full-bleed 16:9 curated cover image (designed with left 55% negative space) + crisp editorial typography."""
+    variant = resolve_macro_variant("cover_split_image", spec, deck_meta)
+    alt = expand_cover_variant(variant, spec, deck_meta, _balance_display_title)
+    if alt is not None:
+        return alt
     els: list[dict[str, Any]] = []
     dark = bool(spec.get("dark", False))
     img = spec.get("image")
@@ -910,6 +922,10 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
 
 
 def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    variant = resolve_macro_variant("chapter_divider", spec, deck_meta)
+    alt = expand_chapter_variant(variant, spec, page_num, total_pages, deck_meta, _balance_display_title)
+    if alt is not None:
+        return alt
     els: list[dict[str, Any]] = []
     img = spec.get("image")
     cutout = spec.get("cutout")
@@ -1002,8 +1018,12 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
-    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
+    variant = resolve_macro_variant("toc_editorial", spec, deck_meta)
+    alt = expand_toc_variant(variant, spec, items, page_num, total_pages, deck_meta, _header_and_footer, _strip_leading_index)
+    if alt is not None:
+        return alt
+    els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     # Left 32% narrative anchor
     els.append({
         "elementId": "toc_label",
@@ -1504,9 +1524,13 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    stages = list(spec.get("stages") or [])[:5]
+    variant = resolve_macro_variant("timeline_horizontal", spec, deck_meta)
+    alt = expand_timeline_variant(variant, spec, stages, page_num, total_pages, deck_meta, _header_and_footer, _make_synthesis_strip)
+    if alt is not None:
+        return alt
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     synth_els = _make_synthesis_strip(spec, deck_meta)
-    stages = list(spec.get("stages") or [])[:5]
     n = max(1, len(stages))
     axis_y = 208 if synth_els else 228
     desc_h = min(166, synth_els[0]["bounds"][1] - axis_y - 66) if synth_els else 178
@@ -1974,6 +1998,11 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
+    actions = _cap_items(list(spec.get("next_steps") or []), 3, deck_meta, int(deck_meta.get("_cur_page") or 0), "closing_loop", "next_steps")
+    variant = resolve_macro_variant("closing_loop", spec, deck_meta)
+    alt = expand_closing_variant(variant, spec, actions, deck_meta, _balance_display_title, _strip_leading_index)
+    if alt is not None:
+        return alt
     dark = bool(spec.get("dark", True))
     acc_col = "$darkAccent" if dark else "$accent"
     els: list[dict[str, Any]] = [
@@ -2005,7 +2034,6 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "content": {"style": "$coverSub", "color": "#CBD5E1" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
         })
 
-    actions = _cap_items(list(spec.get("next_steps") or []), 3, deck_meta, int(deck_meta.get("_cur_page") or 0), "closing_loop", "next_steps")
     for i, act in enumerate(actions):
         y = 324 + i * 38
         clean_act = _strip_leading_index(act)
@@ -3169,9 +3197,13 @@ def compile_blueprint_to_pptd(
         if "darkBgDeep" not in override_colors:
             final_colors["darkBgDeep"] = bot_hex
 
+    layout_profile = str(bp.get("layout_profile") or themes_all.get(theme_id, {}).get("layout_profile") or "classic").strip().lower()
     deck_meta: dict[str, Any] = {
         "footer_text": str(bp.get("footer_text") or "").strip(),
         "is_dark_theme": is_dark_theme,
+        "layout_profile": layout_profile,
+        "style_warnings": style_warnings,
+        "resolved_variants": [],
         "theme_colors": dict(theme_block.get("colors") or {}),
         "body_leading": float(theme_block["textStyles"].get("body", {}).get("lineHeight", 1.35)),
     }
@@ -3239,6 +3271,8 @@ def compile_blueprint_to_pptd(
         spec_copy = dict(slide_spec)
         if spec_copy.get("image"):
             spec_copy["image"] = _localize_image_ref(spec_copy["image"])
+            if idx == 1 and not deck_meta.get("cover_image"):
+                deck_meta["cover_image"] = spec_copy["image"]
         if spec_copy.get("cutout"):
             spec_copy["cutout"] = _localize_image_ref(spec_copy["cutout"])
         if isinstance(spec_copy.get("hero"), dict) and spec_copy["hero"].get("cutout"):
@@ -3354,6 +3388,8 @@ def compile_blueprint_to_pptd(
         report.update({
             "pages": len(page_refs),
             "theme_id": theme_id,
+            "layout_profile": layout_profile,
+            "resolved_variants": list(deck_meta.get("resolved_variants") or []),
             "style_warnings": style_warnings,
             "copied_media": len(copied_media),
             "missing_media": missing_media,
