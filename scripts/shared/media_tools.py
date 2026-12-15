@@ -314,10 +314,14 @@ def recommend_deck_media(
                 if f_ik not in extra_icons:
                     extra_icons.append(f_ik)
     merged_icons = list(dict.fromkeys(extra_icons + icons))[:8]
+    candidates = covers + chapters + cutouts + insets
+    hits = sum(not item.get("fallback") for item in candidates)
 
     return {
         "ok": True,
         "scenario": scen_norm,
+        "fallback": not hits,
+        "matched_images": hits,
         "tone": tone_norm,
         "covers": covers,
         "chapters": chapters,

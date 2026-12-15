@@ -13,9 +13,11 @@ import hashlib
 import html as html_lib
 import math
 from collections import Counter
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
@@ -363,6 +365,8 @@ def _iter_flattened_shapes(
     Yields (shp, [bx_pt, by_pt, bw_pt, bh_pt], rot_deg, flip_h, flip_v).
     """
     for shp in shapes:
+        if shp._element.xpath("./*/p:cNvPr[@hidden='1' or @hidden='true']"):
+            continue
         is_grp = shp.shape_type == MSO_SHAPE_TYPE.GROUP
         xfrm_list = shp._element.xpath("./p:grpSpPr/a:xfrm" if is_grp else "./p:spPr/a:xfrm | ./p:xfrm")
         xfrm = xfrm_list[0] if xfrm_list else None
@@ -421,6 +425,40 @@ def _iter_flattened_shapes(
             yield shp, bounds, round(w_rot, 2), w_fh, w_fv
 
 
+def visible_shapes(slide):
+    """Enumerate drawing layers in paint order without sample placeholders."""
+    layout = slide.slide_layout
+    layers = []
+    if slide._element.get("showMasterSp", "1") not in ("0", "false"):
+        if layout._element.get("showMasterSp", "1") not in ("0", "false"):
+            layers.append(("master", layout.slide_master))
+        layers.append(("layout", layout))
+    layers.append(("slide", slide))
+    for layer, source in layers:
+        shapes = (s for s in source.shapes if layer == "slide" or not s.is_placeholder)
+        for record in _iter_flattened_shapes(shapes):
+            yield layer, record
+
+
+def slide_background(slide):
+    for layer, source in (("slide", slide), ("layout", slide.slide_layout),
+                          ("master", slide.slide_layout.slide_master)):
+        bg = source._element.xpath("./p:cSld/p:bg")
+        if bg:
+            return layer, source, bg[0]
+    return None, None, None
+
+
+def picture_bytes(owner, node):
+    """Resolve a picture or background on its own part, never download external links."""
+    blip = node.find(".//" + qn("a:blip"))
+    rid = blip.get(qn("r:embed")) if blip is not None else None
+    if not rid:
+        linked = blip is not None and blip.get(qn("r:link"))
+        raise ValueError("linked image" if linked else "no embedded image")
+    return owner.part.related_part(rid).blob
+
+
 def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report: dict | None = None) -> Path:
     """Convert an existing .pptx file into a self-contained .pptd v2 directory."""
     if not pptx_path.exists():
@@ -438,25 +476,57 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
     page_refs: list[str] = []
     backgrounds, fills, texts = Counter(), Counter(), Counter()
     charts, losses = [], []
+    image_issues, empty_images = [], 0
+    inherited = Counter()
+    media_names = {}
     palette = []
+
+    def local_picture(owner, node, layer, shape_id, bounds):
+        try:
+            blob = picture_bytes(owner, node)
+            digest = hashlib.sha256(blob).hexdigest()
+            if digest in media_names:
+                return media_names[digest]
+            with Image.open(BytesIO(blob)) as image:
+                image.load()
+                ext = "jpg" if image.format == "JPEG" else image.format.lower()
+        except Exception as exc:
+            reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+            image_issues.append({"page": s_idx, "layer": layer, "shape": shape_id,
+                                 "bounds": bounds, "reason": reason[:140]})
+            losses.append([s_idx, el_counter, "image", reason[:140]])
+            return None
+        fname = f"{digest[:12]}.{ext}"
+        (media_dir / fname).write_bytes(blob)
+        media_names[digest] = fname
+        return fname
 
     for s_idx, slide in enumerate(prs.slides, start=1):
         scheme = _slide_scheme(slide)
+        el_counter = 0
         bg_fill = None
-        for source in (slide, slide.slide_layout, slide.slide_layout.slide_master):
-            bg = source._element.xpath("./p:cSld/p:bg")
-            if bg:
-                bg_fill = (_solid(bg[0].find(qn("p:bgPr")), scheme)
-                           or _solid(bg[0].find(qn("p:bgRef")), scheme))
+        layer, owner, bg = slide_background(slide)
+        if bg is not None:
+            blip_fill = bg.find(qn("p:bgPr") + "/" + qn("a:blipFill"))
+            if blip_fill is not None:
+                fname = local_picture(owner, blip_fill, layer, "background", [0, 0, w_pt, h_pt])
+                if fname:
+                    bg_fill = {"type": "image", "src": f"media/{fname}", "fit": {"mode": "cover"}}
+                    if blip_fill.find(qn("a:tile")) is not None or blip_fill.find(qn("a:srcRect")) is not None:
+                        losses.append([s_idx, 0, "background crop or tile"])
+            else:
+                bg_fill = (_solid(bg.find(qn("p:bgPr")), scheme)
+                           or _solid(bg.find(qn("p:bgRef")), scheme))
                 if not bg_fill:
                     losses.append([s_idx, "background"])
-                break
         bg_fill = bg_fill or {"type": "solid", "color": "#FFFFFF"}
-        backgrounds[bg_fill["color"]] += 1
+        if bg_fill.get("color"):
+            backgrounds[bg_fill["color"]] += 1
         elements: list[dict[str, Any]] = []
-        el_counter = 0
 
-        for shp, bounds, rot_deg, flip_h, flip_v in _iter_flattened_shapes(slide.shapes):
+        for layer, (shp, bounds, rot_deg, flip_h, flip_v) in visible_shapes(slide):
+            if layer != "slide":
+                inherited[layer] += 1
             el_counter += 1
             start = len(elements)
             bx, by, bw, bh = bounds
@@ -465,12 +535,14 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
             prst_el = sp.find(qn("a:prstGeom")) if sp is not None else None
             prst_name = (prst_el.get("prst") or "") if prst_el is not None else ""
 
-            if shp.shape_type == MSO_SHAPE_TYPE.PICTURE:
-                blob = shp.image.blob
-                ext = shp.image.ext or "png"
-                hsh = hashlib.sha256(blob).hexdigest()[:12]
-                fname = f"{hsh}.{ext}"
-                (media_dir / fname).write_bytes(blob)
+            if shp._element.tag == qn("p:pic"):
+                # Flattening clamps geometry for lines. Use the original picture size here.
+                if not shp.width or not shp.height:
+                    empty_images += 1
+                    continue
+                fname = local_picture(shp, shp._element, layer, shp.shape_id, bounds)
+                if not fname:
+                    continue
                 img_el: dict[str, Any] = {
                     "elementId": f"img_{el_counter}",
                     "elementType": "image",
@@ -731,7 +803,10 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
         report.update(pages=len(page_refs), size=[w_pt, h_pt],
                       backgrounds=dict(backgrounds.most_common(8)),
                       fills=dict(fills.most_common(8)), text_colors=dict(texts.most_common(8)),
-                      charts=charts[:20], loss_count=len(losses), losses=losses[:20])
+                      charts=charts[:20], loss_count=len(losses), losses=losses[:20],
+                      inherited_shapes=dict(inherited), empty_images=empty_images,
+                      unresolved_images=len(image_issues), image_issues=image_issues[:20],
+                      unresolved_pages=sorted({issue["page"] for issue in image_issues}))
     pptd_obj = {
         "version": "v2",
         "title": pptx_path.stem,

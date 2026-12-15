@@ -9,6 +9,12 @@
 from __future__ import annotations
 
 import html as html_lib
+import hashlib
+import json
+from contextlib import ExitStack
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 import math
 import re
 from pathlib import Path
@@ -1261,7 +1267,9 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, 
         y = pad + r * (thumb_h + hdr_h + pad)
         # Clean header badge ABOVE the thumbnail so zero slide pixels are occluded
         draw.rectangle([x, y, x + 64, y + 24], fill=(20, 24, 31))
-        draw.text((x + 12, y + 2), f"P{start_index + idx:02d}", fill=(255, 255, 255), font=font)
+        actual = re.fullmatch(r"page-(\d+)", p.stem)
+        number = int(actual.group(1)) if actual else start_index + idx
+        draw.text((x + 12, y + 2), f"P{number:02d}", fill=(255, 255, 255), font=font)
         with Image.open(p) as im:
             im_r = im.convert("RGB").resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
             canvas.paste(im_r, (x, y + hdr_h))
@@ -1272,12 +1280,30 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, 
     return out_path
 
 
+def _preview_key(html, scale, engine, files, deck_root):
+    """Hash actual HTML and local asset bytes once per invocation, including bundled fonts."""
+    digest = hashlib.sha256(str((scale, engine)).encode())
+    digest.update(html.encode("utf8"))
+    for uri in sorted(set(re.findall(r"""file:///[^'"\\)\s]+""", html))):
+        if uri not in files:
+            try:
+                path = resolve_deck_media_path(deck_root, url2pathname(urlsplit(uri).path))
+                if path is None:
+                    return None
+                files[uri] = hashlib.sha256(path.read_bytes()).digest()
+            except (OSError, ValueError):
+                return None
+        digest.update(files[uri])
+    return digest.hexdigest()
+
+
 def render_deck_screenshots(
     deck_dir: Path,
     out_dir: Path | None = None,
     page_spec: str | None = None,
     scale: float = 2.0,
     make_sheet: bool = True,
+    refresh: bool = False,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
     pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
@@ -1293,39 +1319,74 @@ def render_deck_screenshots(
     blocked_urls: list[str] = []
     saved_paths: list[Path] = []
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(**get_browser_launch_args())
-        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
-        page = ctx.new_page()
-        page.route("**/*", make_intranet_route_blocker(blocked_urls))
-
+    cache_file = out_base / ".preview-cache.json"
+    try:
+        cached = json.loads(cache_file.read_text("utf-8"))
+        if not isinstance(cached, dict):
+            cached = {}
+    except (OSError, ValueError):
+        cached = {}
+    reused, rendered, files = [], [], {}
+    launch = get_browser_launch_args()
+    engine = launch.get("executable_path")
+    if engine:
+        engine = (str(engine), Path(engine).stat().st_mtime_ns)
+    with ExitStack() as stack:
+        page = None
         for pnum, _rel, pdata in loaded_pages:
             html_str = build_page_html(pptd, pdata, deck_root)
-            tmp_html = pages_out / f"_tmp_page_{pnum}.html"
-            tmp_html.write_text(html_str, encoding="utf-8")
-            page.goto(tmp_html.resolve().as_uri(), wait_until="load")
-            page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
+            key = _preview_key(html_str, scale, engine, files, deck_root)
             png_path = pages_out / f"page-{pnum}.png"
-            page.screenshot(path=str(png_path), full_page=False)
             saved_paths.append(png_path)
-            tmp_html.unlink(missing_ok=True)
-
-        browser.close()
-
+            record = cached.get(str(pnum))
+            if (not refresh and key and isinstance(record, dict) and record.get("key") == key
+                    and png_path.is_file() and record.get("sha") == hashlib.sha256(png_path.read_bytes()).hexdigest()):
+                reused.append(pnum)
+                continue
+            if page is None:
+                temp = stack.enter_context(TemporaryDirectory(dir=pages_out))
+                pw = stack.enter_context(sync_playwright())
+                browser = pw.chromium.launch(**launch)
+                stack.callback(browser.close)
+                ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
+                page = ctx.new_page()
+                page.route("**/*", make_intranet_route_blocker(blocked_urls))
+            tmp_html = Path(temp) / f"page_{pnum}.html"
+            tmp_html.write_text(html_str, encoding="utf-8")
+            page.goto(tmp_html.as_uri(), wait_until="load")
+            page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
+            data = page.screenshot(path=str(png_path), full_page=False)
+            rendered.append(pnum)
+            cached.pop(str(pnum), None)
+            if key and not blocked_urls and page.evaluate("() => [...document.images].every(i => i.naturalWidth > 0)"):
+                cached[str(pnum)] = {"key": key, "sha": hashlib.sha256(data).hexdigest()}
     sheet_paths: list[Path] = []
-    if make_sheet and saved_paths:
-        if len(saved_paths) <= 9:
-            sheet_paths.append(build_contact_sheet(saved_paths, out_base / "contact_sheet.png", cols=3, start_index=1))
-        else:
-            # Paginate into 3x3 batches (max 9 slides/sheet) so VLM can read clearly without downscaling blur
-            batch_size = 9
-            for bi, start in enumerate(range(0, len(saved_paths), batch_size), start=1):
-                chunk = saved_paths[start : start + batch_size]
-                sp = build_contact_sheet(chunk, out_base / f"contact_sheet_{bi}.png", cols=3, start_index=start + 1)
-                sheet_paths.append(sp)
+    rebuilt_sheets = []
+    if make_sheet:
+        for start in range(0, len(saved_paths), 9):
+            chunk = saved_paths[start:start + 9]
+            suffix = "" if len(saved_paths) <= 9 else f"_{start // 9 + 1}"
+            sheet = out_base / f"contact_sheet{suffix}.png"
+            sheet_paths.append(sheet)
+            pages = [str(n) for n, _, _ in loaded_pages[start:start + 9]]
+            keys = [(n, cached.get(n, {}).get("sha")) for n in pages]
+            signature = hashlib.sha256(json.dumps(keys).encode()).hexdigest()
+            old = cached.get(sheet.name)
+            if (not refresh and all(sha for _, sha in keys) and isinstance(old, dict)
+                    and old.get("key") == signature and sheet.is_file()
+                    and old.get("sha") == hashlib.sha256(sheet.read_bytes()).hexdigest()):
+                continue
+            build_contact_sheet(chunk, sheet, start_index=start + 1)
+            rebuilt_sheets.append(sheet.name)
+            cached[sheet.name] = {"key": signature, "sha": hashlib.sha256(sheet.read_bytes()).hexdigest()}
+    if rendered or rebuilt_sheets:
+        cache_file.write_text(json.dumps(cached), encoding="utf-8")
 
     return {
         "pages": [str(p) for p in saved_paths],
+        "rendered_pages": rendered,
+        "reused_pages": reused,
+        "rebuilt_sheets": rebuilt_sheets,
         "contact_sheet": str(sheet_paths[0]) if sheet_paths else None,
         "contact_sheets": [str(p) for p in sheet_paths],
         "external_urls_blocked": blocked_urls,

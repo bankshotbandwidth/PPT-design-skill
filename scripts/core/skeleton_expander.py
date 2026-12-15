@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .layout_solver import _est_text_w as _estimate_text_width_pt, estimate_block_height, fit_rows
+from .layout_solver import _est_text_w as _estimate_text_width_pt, estimate_block_height, fit_rows, validate_layout_inputs
 from .layout_variants import (
     expand_chapter_variant,
     expand_closing_variant,
@@ -27,7 +27,7 @@ from .layout_variants import (
     expand_toc_variant,
     resolve_macro_variant,
 )
-from .schema import HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
+from .schema import resolve_deck_media_path, HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
 
@@ -3224,6 +3224,7 @@ def compile_blueprint_to_pptd(
                         deck_meta["brand_logo_bounds"] = get_logo_right_bounds(BRANDS_DIR / rel)
 
     slides_in = list(bp.get("slides") or bp.get("pages") or [])
+    validate_layout_inputs(slides_in)
     total = len(slides_in)
     page_refs: list[str] = []
     copied_media: list[str] = []
@@ -3233,7 +3234,11 @@ def compile_blueprint_to_pptd(
 
     def _localize_image_ref(ref_str: Any) -> str:
         s = str(ref_str or "").strip()
-        if not s or s.startswith(("http://", "https://", "media/")):
+        if not s:
+            return s
+        if s.startswith(("http://", "https://", "media/")):
+            if resolve_deck_media_path(out_dir, s) is None and s not in missing_media:
+                missing_media.append(s)
             return s
         src_img = Path(s)
         if not src_img.is_absolute():

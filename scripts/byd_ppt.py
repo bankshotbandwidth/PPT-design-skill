@@ -7,6 +7,7 @@ Subcommands:
   check      Layer-1 static schema/chart/anti-card + Layer-2 local Edge real-font DOM check
   screenshot Render 1:1 [960x540] @2x PNGs + numbered contact_sheet.png for VLM review
   export     Compile .pptd v2 -> 100% native editable OOXML .pptx (WPS & MS Office)
+  audit      Compare native content and geometry against a source or reference PPTX
   convert    Reverse-parse existing .pptx template/deck -> editable .pptd v2 + media/
   patch      Single-page surgical text update, theme/brand VI switch, delete, rollback
 """
@@ -15,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from time import perf_counter
 from pathlib import Path
 
 # Allow running directly as `python scripts/byd_ppt.py ...`
@@ -60,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     p_shot.add_argument("-o", "--output", type=Path, default=None)
     p_shot.add_argument("--scale", type=float, default=2.0)
     p_shot.add_argument("--no-sheet", action="store_true")
+    p_shot.add_argument("--refresh", action="store_true", help="Ignore cached previews, e.g. after OS font changes")
 
     # export
     p_exp = sub.add_parser("export", help="Export .pptd v2 directory to 100%% native editable .pptx")
@@ -71,6 +74,12 @@ def main(argv: list[str] | None = None) -> int:
     p_conv = sub.add_parser("convert", help="Convert existing .pptx into editable .pptd v2 directory")
     p_conv.add_argument("pptx", type=Path)
     p_conv.add_argument("-o", "--output", type=Path, default=None)
+
+    p_audit = sub.add_parser("audit", help="Inspect PPTX geometry or compare output with original and reference")
+    p_audit.add_argument("pptx", type=Path)
+    p_audit.add_argument("--source", type=Path, help="Original PPTX whose content should be preserved")
+    p_audit.add_argument("--reference", type=Path, help="Reference PPTX for layout comparison")
+    p_audit.add_argument("--pairs", help="Output:reference page pairs, e.g. 1:1,3:5")
 
     # patch
     p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
@@ -107,11 +116,25 @@ def main(argv: list[str] | None = None) -> int:
     p_media.add_argument("--recommend-deck", action="store_true", help="Return a ready-to-use visual kit (covers + chapters + 3D cutouts + insets + icons)")
 
     args = parser.parse_args(argv)
+    started = perf_counter()
 
+    def emit(payload):
+        payload["command"] = args.cmd
+        payload["elapsed_ms"] = round((perf_counter() - started) * 1000, 1)
+        print(json.dumps(payload, ensure_ascii=False))
+
+    try:
+        return _run(args, emit)
+    except Exception as exc:
+        emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__})
+        return 1
+
+
+def _run(args, emit) -> int:
     if args.cmd == "compile":
         report: dict[str, object] = {}
         entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report)
-        print(json.dumps({"ok": True, "pptd": str(entry), **report}, ensure_ascii=False))
+        emit({"ok": True, "pptd": str(entry), **report})
         return 0
 
     if args.cmd == "check":
@@ -122,11 +145,11 @@ def main(argv: list[str] | None = None) -> int:
             dom_check=not args.no_dom,
         )
         if args.as_json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
+            emit(res)
         else:
             for ln in res["lines"]:
                 print(ln)
-            print(f"\nSummary: {res['error_count']} error(s), {res['warning_count']} warning(s)")
+            print(f"\nSummary: {res['error_count']} error(s), {res['warning_count']} warning(s), DOM {res['dom']['status']}, {res['static_ms'] + res['dom_ms']:.1f} ms")
         return 0 if res["ok"] else 1
 
     if args.cmd == "screenshot":
@@ -136,8 +159,9 @@ def main(argv: list[str] | None = None) -> int:
             page_spec=args.page,
             scale=args.scale,
             make_sheet=not args.no_sheet,
+            refresh=args.refresh,
         )
-        print(json.dumps(res, ensure_ascii=False, indent=2))
+        emit(res)
         return 0
 
     if args.cmd == "export":
@@ -148,13 +172,18 @@ def main(argv: list[str] | None = None) -> int:
             safe_office_fonts=not args.keep_custom_fonts,
             report=report,
         )
-        print(json.dumps({"ok": True, "pptx": str(out), **report}, ensure_ascii=False))
+        emit({"ok": True, "pptx": str(out), **report})
         return 0
 
     if args.cmd == "convert":
         summary = {}
         entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary)
-        print(json.dumps({"ok": True, "pptd": str(entry), "summary": summary}, ensure_ascii=False))
+        emit({"ok": True, "pptd": str(entry), "summary": summary})
+        return 0
+
+    if args.cmd == "audit":
+        from scripts.core.audit_pptx import audit_pptx
+        emit({"ok": True, **audit_pptx(args.pptx, args.source, args.reference, args.pairs)})
         return 0
 
     if args.cmd == "patch":
@@ -180,25 +209,25 @@ def main(argv: list[str] | None = None) -> int:
             res = rollback_deck(args.deck, args.rev)
         else:
             raise ValueError(args.action)
-        print(json.dumps({"ok": True, **res}, ensure_ascii=False))
+        emit({"ok": True, **res})
         return 0
 
     if args.cmd == "style-dna":
         if args.image.suffix.lower() in (".pptx", ".potx"):
-            print(json.dumps({"ok": False, "error": "style-dna accepts images only. Use `convert` for PowerPoint (.pptx) templates."}, ensure_ascii=False))
+            emit({"ok": False, "error": "style-dna accepts images only. Use `convert` for PowerPoint (.pptx) templates."})
             return 1
         from scripts.shared.color_extractor import extract_style_dna
         dna = extract_style_dna(args.image)
         if not dna:
-            print(json.dumps({"ok": False, "error": f"Cannot extract style DNA from {args.image}"}, ensure_ascii=False))
+            emit({"ok": False, "error": f"Cannot extract style DNA from {args.image}"})
             return 1
-        print(json.dumps({"ok": True, **dna}, ensure_ascii=False, indent=2))
+        emit({"ok": True, **dna})
         return 0
 
     if args.cmd == "probe-media":
         from scripts.shared.media_tools import probe_local_media
         items = probe_local_media(args.target)
-        print(json.dumps({"ok": True, "count": len(items), "images": items}, ensure_ascii=False, indent=2))
+        emit({"ok": True, "count": len(items), "images": items})
         return 0
 
     if args.cmd == "media":
@@ -209,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
                 query=args.query,
                 tone=args.tone,
             )
-            print(json.dumps(kit, ensure_ascii=False, indent=2))
+            emit(kit)
             return 0
         items = query_curated_media(
             category=args.category,
@@ -218,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             tone=args.tone,
             top=args.top,
         )
-        print(json.dumps({"ok": True, "count": len(items), "items": items}, ensure_ascii=False, indent=2))
+        emit({"ok": True, "count": len(items), "items": items})
         return 0
 
     return 0

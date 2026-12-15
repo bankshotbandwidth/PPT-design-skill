@@ -11,6 +11,8 @@ Dual-Layer Quality Gate Checker for byd-ppt-maker (byd_ppt.py check).
 from __future__ import annotations
 
 import io
+from tempfile import TemporaryDirectory
+from time import perf_counter
 from statistics import median
 from pathlib import Path
 from typing import Any
@@ -49,7 +51,7 @@ SLIDE_DOM_INSPECTOR_JS = """
 () => {
   const issues = [];
   const canvas = document.querySelector('.slide-canvas');
-  if (!canvas) return issues;
+  if (!canvas) throw new Error('Missing slide canvas');
 
   function parseRgba(str) {
     if (!str) return [0, 0, 0, 0];
@@ -263,8 +265,21 @@ SLIDE_DOM_INSPECTOR_JS = """
         if (uCol[3] <= 0.02) {
           // Test the actual silhouette, including scaled and rotated SVG objects.
           for (const shape of under.querySelectorAll('svg path, svg polygon, svg rect, svg ellipse, svg circle')) {
-            const matrix = shape.getScreenCTM();
-            if (!matrix || !shape.isPointInFill(new DOMPoint(cx, cy).matrixTransform(matrix.inverse()))) continue;
+            try {
+              const matrix = shape.getScreenCTM();
+              if (!matrix) throw new Error("Missing SVG transform");
+              const inv = matrix.inverse();
+              if (![inv.a, inv.b, inv.c, inv.d, inv.e, inv.f].every(Number.isFinite))
+                throw new Error("Singular SVG transform");
+              const pt = shape.ownerSVGElement.createSVGPoint();
+              pt.x = cx; pt.y = cy;
+              if (!shape.isPointInFill(pt.matrixTransform(inv))) continue;
+            } catch (err) {
+              unknownImgBg = true;
+              issues.push({severity:'Warning', type:'ContrastUnknown', elementId:elId,
+                detail:'SVG hit test unavailable: ' + err.message});
+              continue;
+            }
             const style = window.getComputedStyle(shape);
             if (style.fill === 'none') continue;
             if (style.fill.startsWith('url(')) { unknownImgBg = true; continue; }
@@ -814,6 +829,7 @@ def check_deck_full(
     dom_check: bool = True,
 ) -> dict[str, Any]:
     """Run Layer 1 static & geometry checks + Layer 2 real-font headless Edge DOM checks."""
+    started = perf_counter()
     pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
@@ -832,42 +848,63 @@ def check_deck_full(
         _check_header_alignment(loaded_pages, issues, h)
         _check_deck_rhythm(loaded_pages, issues)
 
+    dom_start = perf_counter()
+    checked, uncertain = [], set()
+    browser_version = None
     if dom_check and pptd is not None and loaded_pages:
-        blocked_urls: list[str] = []
-        tmp_dir = deck_root / ".check_tmp"
-        tmp_dir.mkdir(exist_ok=True)
+        stage = "launch"
         try:
-            with sync_playwright() as pw:
+            with TemporaryDirectory(dir=deck_root, prefix=".check_") as temp, sync_playwright() as pw:
                 browser = pw.chromium.launch(**get_browser_launch_args())
+                browser_version = browser.version
                 ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
+                ctx.route("**/*", make_intranet_route_blocker([]))
                 page = ctx.new_page()
-                page.route("**/*", make_intranet_route_blocker(blocked_urls))
-
                 for pnum, rel, pdata in loaded_pages:
-                    html_str = build_page_html(pptd, pdata, deck_root)
-                    tf = tmp_dir / f"chk_{pnum}.html"
-                    tf.write_text(html_str, encoding="utf-8")
-                    page.goto(tf.resolve().as_uri(), wait_until="load")
-                    page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
-                    dom_findings = page.evaluate(SLIDE_DOM_INSPECTOR_JS)
-                    for f in dom_findings:
-                        issues.append(CheckIssue(
-                            severity=f.get("severity", "Warning"),
-                            issue_type=f.get("type", "DomWarning"),
-                            file=rel,
-                            element_id=f.get("elementId", ""),
-                            detail=f.get("detail", ""),
-                        ))
+                    try:
+                        stage = "render"
+                        tf = Path(temp) / f"chk_{pnum}.html"
+                        tf.write_text(build_page_html(pptd, pdata, deck_root), encoding="utf-8")
+                        stage = "load"
+                        page.goto(tf.as_uri(), wait_until="load", timeout=10000)
+                        page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
+                        stage = "inspect"
+                        for f in page.evaluate(SLIDE_DOM_INSPECTOR_JS):
+                            if f.get("type") == "ContrastUnknown":
+                                uncertain.add(pnum)
+                            issues.append(CheckIssue(f.get("severity", "Warning"), f.get("type", "DomWarning"),
+                                                     rel, f.get("elementId", ""), f.get("detail", "")))
+                        checked.append(pnum)
+                    except Exception as exc:
+                        issues.append(CheckIssue("Warning", "DomCheckError", rel,
+                                                 detail=f"{stage}: {str(exc)[:200]}"))
+                        if not browser.is_connected():
+                            break
+                        if page.is_closed():
+                            page = ctx.new_page()
+                stage = "close"
                 browser.close()
-        finally:
-            for f in tmp_dir.glob("*"):
-                f.unlink(missing_ok=True)
-            tmp_dir.rmdir()
+        except Exception as exc:
+            issues.append(CheckIssue("Warning", "DomCheckError", "deck",
+                                     detail=f"{stage}: {str(exc)[:200]}"))
+
+    skipped = sorted({n for n, _, _ in loaded_pages} - set(checked))
+    status = "complete"
+    if not dom_check:
+        status = "disabled"
+    elif not checked:
+        status = "unavailable"
+    elif skipped or uncertain:
+        status = "partial"
 
     errors = [i for i in issues if i.severity == "Error"]
     warnings = [i for i in issues if i.severity == "Warning"]
     return {
         "ok": len(errors) == 0,
+        "dom": {"status": status, "checked": checked, "skipped": skipped,
+                "contrast_unknown": sorted(uncertain), "browser": browser_version},
+        "static_ms": round((dom_start - started) * 1000, 1),
+        "dom_ms": round((perf_counter() - dom_start) * 1000, 1),
         "error_count": len(errors),
         "warning_count": len(warnings),
         "issues": [i.to_dict() for i in issues],

@@ -13,6 +13,71 @@ import math
 import re
 from typing import Any, Callable
 
+from .schema import VALID_ELEMENT_TYPES
+
+
+def validate_layout_inputs(slides: list[dict[str, Any]]) -> None:
+    """Catch ambiguous or discarded input before writing even the first page."""
+    problems = []
+
+    def visit(node, path, raw=False):
+        def error(msg):
+            problems.append(f"{path}: {msg}")
+
+        if not isinstance(node, dict):
+            return error("expected a mapping")
+        atom = node.get("elementType")
+        kind = str(node.get("type") or "").lower()
+        if raw or "elementType" in node:
+            if not isinstance(atom, str) or atom not in VALID_ELEMENT_TYPES:
+                return error("use elementType for atomic elements")
+            if atom == "image" and not str(node.get("src") or "").strip():
+                error("elementType: image requires src")
+            if node.get("children") or node.get("nodes"):
+                error("atomic elements cannot contain children")
+            return
+        if kind == "image" or node.get("src") or node.get("image"):
+            return error("use elementType: image with src, not type/image")
+        if kind and kind not in ("row", "col", "grid", "box"):
+            return error("use elementType for atoms or type: row/col/grid/box")
+        container = kind in ("row", "col", "grid") or (
+            not kind and any(isinstance(node.get(k), list) for k in ("children", "nodes")))
+        if not container:
+            if node.get("children") or node.get("nodes") or node.get("text") or node.get("content"):
+                error("box accepts title/body/items; use row/col/grid for children")
+            return
+        if any(node.get(k) for k in ("body", "text", "content")):
+            error("use an explicit child for container body text")
+        branches = [k for k in ("children", "nodes", "items") if node.get(k)]
+        if len(branches) > 1:
+            error("supply only one list of children")
+        for key in branches:
+            if not isinstance(node[key], list):
+                error(f"{key} must be a list")
+                continue
+            for i, child in enumerate(node[key]):
+                visit(child, f"{path}.{key}[{i}]")
+
+    for number, slide in enumerate(slides, 1):
+        prefix = f"P{number}"
+        if not isinstance(slide, dict):
+            problems.append(f"{prefix}: expected a slide mapping")
+            continue
+        if slide.get("macro") and any(slide.get(k) for k in ("layout", "elements", "connectors", "connect")):
+            problems.append(f"{prefix}: macro would discard layout/elements/connectors; choose one entry")
+        if not slide.get("macro") and (slide.get("image") or slide.get("cutout")):
+            problems.append(f"{prefix}: place images in layout/elements using elementType: image and src")
+        if "layout" in slide:
+            visit(slide["layout"], prefix + ".layout")
+        if "elements" in slide:
+            if not isinstance(slide["elements"], list):
+                problems.append(f"{prefix}.elements: expected a list")
+            else:
+                for i, el in enumerate(slide["elements"]):
+                    visit(el, f"{prefix}.elements[{i}]", raw=True)
+    if problems:
+        raise ValueError(f"{len(problems)} layout error(s): " + " | ".join(problems[:10]))
+
 
 def _parse_padding(pad: Any) -> tuple[float, float, float, float]:
     """Return (top, right, bottom, left) padding in pt."""
@@ -461,7 +526,8 @@ class LayoutSolver:
         # Body or concise list lines
         rem_h = max(12.0, by + bh - pb - cur_y)
         if items:
-            body_txt = "\n".join(f"▪ {str(it).strip()}" for it in items if str(it).strip())
+            item_lines = "\n".join(f"▪ {str(it).strip()}" for it in items if str(it).strip())
+            body_txt = "\n".join(filter(None, (body_txt, item_lines)))
         if body_txt:
             b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5))
             self.elements.append({
