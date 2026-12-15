@@ -2394,6 +2394,106 @@ elements:
     print("  [ISS-029 Audit Regressions: HorizBar + MultiSeries/Area100 + TransparentPNG + DupMedia + DarkBgSync + PatchFill + StyleDNA]: PASS")
 
 
+def test_iss032_desktop_regressions() -> None:
+    """Verify ISS-032 fixes: zero-@ docs, dot-anchor connectors, <br/> HTML/PPTX parity, scrim alpha-blend & float --scale."""
+    import sys
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.core.layout_solver import _parse_endpoint
+    from scripts.core.renderer_html import _resolve_rich_text_html
+
+    # 1. SKILL.md and references/*.md must contain zero '@' so enterprise DLP user:pass@host regex cannot redact docs
+    for doc_p in [ROOT / "SKILL.md", *(ROOT / "references").glob("*.md")]:
+        txt = doc_p.read_text(encoding="utf-8")
+        assert "@" not in txt, f"Unexpected '@' in {doc_p.name} (triggers enterprise DLP redaction)"
+
+    # 2. Connector endpoint parser supports both dot-anchor (.right) and legacy (@right) without breaking dotted IDs
+    assert _parse_endpoint("nodeA.right") == ("nodeA", "right")
+    assert _parse_endpoint("nodeB.left") == ("nodeB", "left")
+    assert _parse_endpoint("nodeA@top") == ("nodeA", "top")
+    assert _parse_endpoint("svc.v1.bottom") == ("svc.v1", "bottom")
+    assert _parse_endpoint("svc.v1") == ("svc.v1", None)
+
+    # 3. HTML renderer treats bare <br/> (and <u>/<a>/<sup>/<sub>) as rich text rather than escaping to literal &lt;br/&gt;
+    br_html = _resolve_rich_text_html("第一行<br/>第二行", {})
+    assert "&lt;br" not in br_html and "<br/>" in br_html, f"<br/> was escaped in HTML preview: {br_html}"
+    u_html = _resolve_rich_text_html("强调<u>下划线</u>文本", {})
+    assert "&lt;u&gt;" not in u_html and "<u>下划线</u>" in u_html
+
+    # 4. End-to-end compile with dot-anchors + bare <br/> + semi-transparent scrim (alpha=0.35) + float --scale 1.5
+    tdir = WORK / "iss032_regressions"
+    if tdir.exists():
+        shutil.rmtree(tdir)
+    tdir.mkdir(parents=True, exist_ok=True)
+
+    # Create a mid-bright background image (#B4B4B4): raw white text on #B4B4B4 is ~2.1:1 (< 2.6 LowContrast),
+    # but with a dark scrim (#000000, alpha=0.35), composited bg is #757575 -> contrast with #FFFFFF is ~4.7:1 (PASS!)
+    from PIL import Image
+    bg_img = tdir / "mid_bright.png"
+    Image.new("RGB", (320, 180), (180, 180, 180)).save(bg_img)
+
+    bp_path = tdir / "blueprint.yaml"
+    bp_path.write_text(f"""theme_id: minimal_ivory_navy
+slides:
+  - slug: dot_conn_br
+    chrome: true
+    section: "01 · 架构"
+    title: "语义连线点语法与换行一致性"
+    layout:
+      type: row
+      gap: 24
+      children:
+        - {{id: left_box, surface: card, title: "左侧节点", body: "第一行<br/>第二行"}}
+        - {{id: right_box, surface: card, title: "右侧节点", body: "正常展示"}}
+    connectors:
+      - {{from: "left_box.right", to: "right_box.left", route: orthogonal, label: "数据流"}}
+  - slug: scrim_blend_check
+    chrome: false
+    background: {{type: image, src: "{bg_img.as_posix()}"}}
+    elements:
+      - elementId: mild_scrim
+        elementType: shape
+        bounds: [0, 0, 960, 540]
+        shapeName: rect
+        fill: {{type: solid, color: "#000000", alpha: 0.35}}
+      - elementId: title_on_scrim
+        elementType: text
+        bounds: [60, 180, 600, 90]
+        content:
+          text: "半透明遮罩混色<br/>对比度实测"
+          fontSize: 32
+          bold: true
+          color: "#FFFFFF"
+""", encoding="utf-8")
+
+    deck_dir = tdir / "deck"
+    r_comp = run_cli("compile", str(bp_path), "-o", str(deck_dir))
+    assert r_comp.returncode == 0, f"compile failed: {r_comp.stderr}"
+    comp_j = json.loads(r_comp.stdout)
+    assert not comp_j.get("connector_warnings"), f"dot-anchor connector warnings: {comp_j}"
+
+    r_chk = run_cli("check", str(deck_dir), "--json")
+    chk_j = json.loads(r_chk.stdout)
+    lc_issues = [i for i in chk_j.get("issues", []) if i.get("type") == "LowContrast" and i.get("elementId") == "title_on_scrim"]
+    assert not lc_issues, f"Expected alpha=0.35 dark scrim over #B4B4B4 to pass LowContrast via blending, got: {lc_issues}"
+
+    shots_dir = tdir / "shots"
+    r_shot = run_cli("screenshot", str(deck_dir), "-o", str(shots_dir), "--scale", "1.5", "--no-sheet")
+    assert r_shot.returncode == 0, f"float --scale 1.5 failed: {r_shot.stderr}"
+    shot_j = json.loads(r_shot.stdout)
+    with Image.open(shot_j["pages"][0]) as im:
+        assert im.size == (1440, 810), f"Expected 1440x810 for --scale 1.5, got {im.size}"
+
+    out_pptx = tdir / "out.pptx"
+    r_exp = run_cli("export", str(deck_dir), "-o", str(out_pptx))
+    assert r_exp.returncode == 0, f"export failed: {r_exp.stderr}"
+    prs = Presentation(str(out_pptx))
+    all_txt = "\n".join(shp.text_frame.text for sl in prs.slides for shp in sl.shapes if shp.has_text_frame)
+    assert "<br" not in all_txt and "第一行\n第二行" in all_txt, f"Unexpected <br/> handling in PPTX: {all_txt!r}"
+
+    print("  [ISS-032 Desktop Regressions: Zero-@ Docs + Dot Anchors + <br/> Parity + Scrim Alpha-Blend + Float Scale]: PASS")
+
+
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     print("Running Unit & Edge-Case Tests...")
@@ -2410,6 +2510,7 @@ def main() -> None:
     test_patch_theme_dark_gradient_sync_and_legacy_migration()
     test_v3_template_reference_roundtrip_and_harness()
     test_iss029_audit_regressions()
+    test_iss032_desktop_regressions()
     print("ALL UNIT & EDGE-CASE TESTS PASSED 100%!")
 
 

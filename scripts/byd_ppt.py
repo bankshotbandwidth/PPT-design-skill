@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     p_shot.add_argument("deck", type=Path)
     p_shot.add_argument("-p", "--page", type=str, default=None)
     p_shot.add_argument("-o", "--output", type=Path, default=None)
-    p_shot.add_argument("--scale", type=int, default=2)
+    p_shot.add_argument("--scale", type=float, default=2.0)
     p_shot.add_argument("--no-sheet", action="store_true")
 
     # export

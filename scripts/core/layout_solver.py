@@ -4,7 +4,7 @@
 Compile-Time Declarative Auto-Layout & Semantic Connector Solver for byd-ppt-maker.
 
 Compiles minimal `row` / `col` / `grid` layout trees and semantic `connectors`
-(`from: "nodeA@right", to: "nodeB@left"`) down to 100% standard `.page` atomic
+(`from: "nodeA.right", to: "nodeB.left"`, also supporting legacy `@right`) down to 100% standard `.page` atomic
 elements (`[x, y, w, h]` bounds + native `line` polylines/curves).
 """
 from __future__ import annotations
@@ -484,6 +484,10 @@ def _parse_endpoint(ref: str) -> tuple[str, str | None]:
     if "@" in s:
         nid, side = s.rsplit("@", 1)
         return nid.strip(), side.strip().lower()
+    if "." in s:
+        nid, side = s.rsplit(".", 1)
+        if side.strip().lower() in ("top", "bottom", "left", "right"):
+            return nid.strip(), side.strip().lower()
     return s, None
 
 

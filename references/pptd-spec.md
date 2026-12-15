@@ -8,7 +8,7 @@
 
 ## 二、 7 大原子元素（`.page` 中 `elements[]`）
 每个元素必填 `elementId`（页内唯一）、`elementType`、`bounds: [x, y, w, h]`，可选 `opacity`、`rotation`、`morphId`（导出为 PowerPoint `!!<morphId>` 平滑切换锚点）：
-1. `text`：`content: {text, style: "$body", fontSize, color, bold, lineHeight, align: [left|center|right, top|middle|bottom], wrap}`；`text` 支持 `<p> / <span> / <strong> / <em> / <u> / <ul> / <ol> / <li> / <a>` 富文本子集。
+1. `text`：`content: {text, style: "$body", fontSize, color, bold, lineHeight, align: [left|center|right, top|middle|bottom], wrap}`；`text` 支持 `<p> / <br/> / <span> / <strong> / <em> / <u> / <ul> / <ol> / <li> / <a>` 富文本子集。
 2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
 4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill}`、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
@@ -66,7 +66,7 @@
   - `type: box`（缺省默认）：带 `id / shapeName / surface / accent_bar / icon / badge / metric / title / body / items` 的原生可编辑色块节点；
   - **任意原子元素直通**：在 `children[]` 中直接写 `elementType: chart | table | image | shape | text`，自动接管求解后的 `[x, y, w, h]` 坐标并注册 `elementId` 供连线引用。
 - **`connectors[]` 语义磁吸连线**：
-  - `from: "nodeA@right"`、`to: "nodeB@left"`（省略 `@方位` 时自动选最近边；支持 `top / bottom / left / right`）；
+  - `from: "nodeA.right"`、`to: "nodeB.left"`（省略 `.方位` 时自动选最近边；支持 `top / bottom / left / right`）；
   - `route: orthogonal`（默认自动避让 Z/L 折线）`| straight | smooth | loop_bottom | loop_top | loop_right | loop_left`；
   - 可选 `color / style: solid|dash|dot / width / arrow: [null, stealth] / label: "流转说明"`（自动在线段中点生成白底胶囊标注，导出为 100% 原生 OOXML `<a:custGeom>` 矢量折线）。
 
@@ -89,6 +89,6 @@
           - {id: data, surface: card, shapeName: can, title: "实时时序湖仓", align: center}
       - {id: monitor, width: 220, surface: surface, accent_bar: left, metric: "99.98%", title: "全链路监控中心", body: "分钟级告警定位"}
   connectors:
-    - {from: "data@top", to: "app@bottom", route: orthogonal, label: "特征供给"}
-    - {from: "app@right", to: "monitor@left", route: orthogonal, style: dash, label: "实时遥测"}
+    - {from: "data.top", to: "app.bottom", route: orthogonal, label: "特征供给"}
+    - {from: "app.right", to: "monitor.left", route: orthogonal, style: dash, label: "实时遥测"}
 ```

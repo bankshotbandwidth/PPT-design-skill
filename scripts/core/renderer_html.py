@@ -127,7 +127,7 @@ def _resolve_rich_text_html(raw_text: str, theme_colors: dict[str, str]) -> str:
         return m.group(0)
 
     s = re.sub(r"\$([a-zA-Z_][a-zA-Z0-9_]*)", _repl_token, s)
-    if not re.search(r"<(p|ul|ol|div|span|strong|em|h[1-6])\b", s, re.IGNORECASE):
+    if not re.search(r"<(p|ul|ol|div|span|strong|em|u|a|sup|sub|br|h[1-6])\b", s, re.IGNORECASE):
         lines = s.split("\n")
         return "".join(f"<p>{html_lib.escape(ln)}</p>" for ln in lines)
     return s
@@ -1276,7 +1276,7 @@ def render_deck_screenshots(
     deck_dir: Path,
     out_dir: Path | None = None,
     page_spec: str | None = None,
-    scale: int = 2,
+    scale: float = 2.0,
     make_sheet: bool = True,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""

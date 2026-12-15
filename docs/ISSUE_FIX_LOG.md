@@ -43,7 +43,8 @@
 | `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b15a328` |
 | `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | `ba898e8` |
 | `ISS-030` | 2026-12-15 | 2026-12-15 02:55 | Round 2 10 场景全量复测与 `ISS-027/028/029` 实战验收报告发布 | 升级 E7 为真实 16 页复杂企业模板《橙光活力.pptx》、E9 为 4 张异构原生图表压测，完成 BYD V3 vs `ppt-master` v6.11.0 10 场景双边独立复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，均耗时 121.6s vs 225.2s 快 1.85×，公平审计 10/10 vs 9/10，1/104 页轻微擦碰 vs 15/96 页重叠/裁切）；实证 `ISS-027/028/029` 全项 0 复发，发布 Markdown 报告、纯离线交互 HTML 及 62 张实拍图，并诚实登记 `R2-EDGE-01/02/03` 下阶段优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `795b8e6` |
-| `ISS-031` | 2026-12-15 | 2026-12-15 09:53 | SkillHub 安全扫描 / Python 3.9–3.11 兼容 / 打包门禁 | 修复 `scripts/core/checker.py` 内嵌 JS 正则 `.exec(elId)` 命中 SkillHub 静态代码执行扫描误报（改用等价 `elId.match(...)`）；顺带修复 `renderer_html.py` f-string 反斜杠与 `color_extractor.py`/`brand_vi.py` 缺失 `from __future__ import annotations` 导致的 Python 3.9–3.11 兼容报错；在 `package_skillhub.py` 新增 `\bexec\(` / `\beval\(` 打包前拦截规则并重打 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip` | 已修复（单测 + 流水线 100% PASS，待内网上传复验） | 待提交 |
+| `ISS-031` | 2026-12-15 | 2026-12-15 09:53 | SkillHub 安全扫描 / Python 3.9–3.11 兼容 / 打包门禁 | 修复 `scripts/core/checker.py` 内嵌 JS 正则 `.exec(elId)` 命中 SkillHub 静态代码执行扫描误报（改用等价 `elId.match(...)`）；顺带修复 `renderer_html.py` f-string 反斜杠与 `color_extractor.py`/`brand_vi.py` 缺失 `from __future__ import annotations` 导致的 Python 3.9–3.11 兼容报错；在 `package_skillhub.py` 新增 `\bexec\(` / `\beval\(` 打包前拦截规则并重打 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip` | 已修复（已推送） | `4b48073` |
+| `ISS-032` | 2026-12-15 | 2026-12-15 11:23 | 桌面端脱敏防误杀 / `<br/>` 预览导出一致 / 遮罩混色与浮点缩放 | 根治 `pptd-spec.md` 中 `@right/@left` 触发桌面端 `read_skill_file` 跨行凭据脱敏正则吞掉 20 套宏文档导致返工增耗的问题（`layout_solver.py` 支持 `.right/.left/.top/.bottom` 并兼容旧 `@`，文档清零 `@`）；补齐 `renderer_html.py` 对 `br/u/a/sup/sub` 富文本识别与 `exporter_pptx.py` 100% 对齐；`checker.py` 对 `0 < alpha < 0.45` 半透明遮罩执行真实 alpha 混色后再算对比度；`screenshot --scale` 支持 `float`；`SKILL.md` 明确 `fallback: true` 时优先走 `text2img-drawer` 与全类检索 | 已修复（3 套全量回归 100% PASS） | 本次提交 |
 
 ---
 
@@ -885,7 +886,7 @@
 - **发现时间**：2026-12-15
 - **修复时间**：2026-12-15 09:35
 - **问题分类**：SkillHub 上架合规 / 静态安全扫描 / 打包门禁
-- **关联 Commit**：待提交
+- **关联 Commit**：`4b48073`
 
 #### 1. 问题现象
 上传 `dist/byd-ppt-maker-v3.zip` 至内部 SkillHub 时，安全扫描器报出两项高危代码执行告警：
@@ -904,3 +905,31 @@
    - `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）：**100% PASS**；
    - 重新生成 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip`，打包前安全自检 0 命中；
    - 压缩包内所有 `.py` 文件检索 `\b(exec|eval)\(` 返回 0 命中。
+
+---
+
+### `ISS-032`：桌面端 `read_skill_file` 脱敏吞宏根治、`<br/>` 预览与导出一致性及半透明遮罩真实混色
+
+- **发现时间**：2026-12-15
+- **修复时间**：2026-12-15 11:23
+- **问题分类**：桌面端兼容 / 预览导出一致性 / 物理感官底座（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+内部桌面智能体实测单句新建 15 页文化分享 PPT 时耗时增加约 2–3 分钟，复盘定位出 5 项可落地的物理底座与文档问题：
+1. `references/pptd-spec.md` 第 37 行 `slides:` 至第 69 行 `nodeA@right` 之间的 32 行（20 套宏速查 + `layout` 容器语法）被桌面端 `read_skill_file` 的跨行凭据脱敏正则误替换为 `slides:*****@right"`，导致 Agent 丢失宏主路径被迫纯手写 130+ 像素坐标并返工 2 轮 `check`；
+2. `renderer_html.py` `_resolve_rich_text_html()` 富文本正则漏了 `br/u/a/sup/sub`，导致无 `<p>` 包裹的 `<br/>` 在 HTML 预览与截图中被转义成字面文本并扰乱行高（而 `exporter_pptx.py` 已支持 `<br/>` 换行）；
+3. `checker.py` 对 `0 < alpha < 0.45` 的半透明遮罩直接忽略而非混色，调浅遮罩后触发 `LowContrast` 误报；
+4. `byd_ppt.py screenshot --scale` 仅接受 `int`，传 `1.5` / `1.6` 报 `invalid int value`；
+5. `SKILL.md` 未说明 `media` CLI 返回 `fallback: true` 的含义（非企业题材应转 `text2img-drawer`）及省略 `--category` 可一次检索全库。
+
+#### 2. 修复方案
+1. **`scripts/core/layout_solver.py` & `references/pptd-spec.md`**：`_parse_endpoint()` 新增点号锚点语法（`nodeA.right / .left / .top / .bottom`）并向下兼容旧 `@` 语法；`pptd-spec.md` 全部改用点号锚点并清零全文 `@` 字符，彻底规避桌面端凭据脱敏正则误杀，同时在富文本子集中明确列出 `<br/>`。
+2. **`scripts/core/renderer_html.py`**：`_resolve_rich_text_html()` 补齐 `br|u|a|sup|sub` 与 `exporter_pptx.py:261` 100% 对齐；`render_deck_screenshots()` 的 `scale` 放宽为 `float`。
+3. **`scripts/core/checker.py`**：对压在底图之上的 `0 < alpha < 0.45` 实色半透明遮罩按 Porter-Duff 源覆盖公式与采样底图色真实混色后再算 WCAG 对比度。
+4. **`scripts/byd_ppt.py` & `SKILL.md`**：`screenshot --scale` 改为 `type=float`；`SKILL.md` 补充 `fallback: true` 时优先调用 `text2img-drawer` 与省略 `--category` 全类检索说明。
+5. **`tests/test_unit_and_edge_cases.py`**：新增 `test_iss032_desktop_regressions()` 完整覆盖上述 5 项修复。
+
+#### 3. 验证结果
+- `test_unit_and_edge_cases.py`（14/14 组）、`test_core_pipeline.py`（6/6 步）、`test_layout_regression.py`（6/6 项）：**100% PASS**；
+- 重新生成 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip`，打包前安全自检 0 命中。

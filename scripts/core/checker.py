@@ -517,6 +517,7 @@ def _check_page_layout_and_image_contrast(
         cx, cy = bx + min(bw * 0.5, 60.0), by + bh * 0.5
 
         has_protective_shape = False
+        scrim_layers: list[tuple[int, int, int, float]] = []
         img_layers: list[tuple[Path, tuple[float, float, float, float]]] = (
             [(bg_img_path, (0.0, 0.0, w_canvas, h_canvas))] if bg_img_path else []
         )
@@ -535,17 +536,22 @@ def _check_page_layout_and_image_contrast(
                 pfill = prev.get("fill") or {}
                 if pfill.get("type") in ("solid", "gradient"):
                     alpha = float(pfill.get("alpha", 1.0)) * float(prev.get("opacity", 1.0))
+                    sr, sg, sb = 255, 255, 255
                     if pfill.get("type") == "solid":
-                        _, _, _, hex_a = parse_hex_rgba(resolve_color(pfill.get("color", "#FFFFFF"), theme_colors))
+                        sr, sg, sb, hex_a = parse_hex_rgba(resolve_color(pfill.get("color", "#FFFFFF"), theme_colors))
                         alpha *= hex_a
                     if alpha >= 0.45 or pfill.get("type") == "gradient":
                         has_protective_shape = True
                         img_layers.clear()
+                        scrim_layers.clear()
+                    elif alpha > 0.02 and pfill.get("type") == "solid":
+                        scrim_layers.append((sr, sg, sb, alpha))
             elif ptype_el == "image" and prev.get("src"):
                 resolved_prev = resolve_deck_media_path(deck_root, str(prev["src"]))
                 if resolved_prev is not None:
                     img_layers.append((resolved_prev, (px, py, pw, ph)))
                     has_protective_shape = False
+                    scrim_layers.clear()
 
         if img_layers and not has_protective_shape and not (el.get("content") or {}).get("backgroundColor"):
             sampled_hex: str | None = None
@@ -555,6 +561,13 @@ def _check_page_layout_and_image_contrast(
                 if sampled_hex:
                     break
             if sampled_hex:
+                if scrim_layers:
+                    br, bg_c, bb, _ = parse_hex_rgba(sampled_hex)
+                    for sr, sg, sb, sa in scrim_layers:
+                        br = int(round(sr * sa + br * (1.0 - sa)))
+                        bg_c = int(round(sg * sa + bg_c * (1.0 - sa)))
+                        bb = int(round(sb * sa + bb * (1.0 - sa)))
+                    sampled_hex = f"#{br:02X}{bg_c:02X}{bb:02X}"
                 t_hex = _resolve_text_hex(el, theme_colors, text_styles)
                 ratio = contrast_ratio(t_hex, sampled_hex)
                 if ratio < 2.6:
