@@ -18,7 +18,13 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .layout_solver import _est_text_w as _estimate_text_width_pt, estimate_block_height, fit_rows, validate_layout_inputs
+from .layout_solver import (
+    _est_text_w as _estimate_text_width_pt,
+    estimate_block_height,
+    fit_rows,
+    validate_blueprint_null_keys,
+    validate_layout_inputs,
+)
 from .layout_variants import (
     expand_chapter_variant,
     expand_closing_variant,
@@ -27,7 +33,7 @@ from .layout_variants import (
     expand_toc_variant,
     resolve_macro_variant,
 )
-from .schema import resolve_deck_media_path, HEX_RE, dump_yaml_clean, load_yaml_safe, parse_hex_rgba
+from .schema import HEX_RE, contrast_ratio, dump_yaml_clean, load_yaml_safe, parse_hex_rgba, resolve_deck_media_path
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
 
@@ -104,6 +110,28 @@ def derive_dark_gradient_stops(base_hex: str) -> tuple[str, str, str]:
     return top_hex, mid_hex, bot_hex
 
 
+def derive_dark_muted_color(dark_bg_hex: str, dark_text_hex: str = "#F8FAFC") -> str:
+    """Derive a WCAG-safe secondary text color for any dark/warm/colored darkBg stage."""
+    bg_h = dark_bg_hex if (isinstance(dark_bg_hex, str) and HEX_RE.match(dark_bg_hex.strip())) else "#0F213A"
+    fg_h = dark_text_hex if (isinstance(dark_text_hex, str) and HEX_RE.match(dark_text_hex.strip())) else "#F8FAFC"
+    top_hex, _, _ = derive_dark_gradient_stops(bg_h)
+    br, bg_c, bb, _ = parse_hex_rgba(bg_h)
+    fr, fg_c, fb, _ = parse_hex_rgba(fg_h)
+    for weight in (0.78, 0.85, 0.91, 0.96, 1.0):
+        mr = int(round(fr * weight + br * (1.0 - weight)))
+        mg = int(round(fg_c * weight + bg_c * (1.0 - weight)))
+        mb = int(round(fb * weight + bb * (1.0 - weight)))
+        cand = f"#{mr:02X}{mg:02X}{mb:02X}"
+        if min(contrast_ratio(cand, bg_h), contrast_ratio(cand, top_hex)) >= 5.2:
+            return cand
+    best_white = contrast_ratio("#FFFFFF", bg_h)
+    best_ink = contrast_ratio("#0F172A", bg_h)
+    best_fg = contrast_ratio(fg_h, bg_h)
+    if best_fg >= best_white and best_fg >= best_ink:
+        return fg_h
+    return "#FFFFFF" if best_white >= best_ink else "#0F172A"
+
+
 def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     themes = load_themes()
     resolved_id = resolve_theme_id(theme_id)
@@ -114,6 +142,7 @@ def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
     top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(str(c.get("darkBg") or "#0F213A"))
     c.setdefault("darkBgLight", top_hex)
     c.setdefault("darkBgDeep", bot_hex)
+    c.setdefault("darkMuted", derive_dark_muted_color(str(c.get("darkBg") or "#0F213A"), str(c.get("darkText") or "#F8FAFC")))
     f = t["fonts"]
     raw_lat = str(f.get("latin") or "Arial").strip()
     safe_lat = raw_lat if raw_lat in ("Arial", "Calibri", "Segoe UI") else "Arial"
@@ -515,7 +544,7 @@ def _header_and_footer(
     line_col = "$line"
     primary_col = "$darkAccent" if is_dark else "$primary"
 
-    section = str(spec.get("section") or "").strip()
+    section = str(spec.get("section") or spec.get("kicker") or "").strip()
     title = str(spec.get("title") or "").strip()
     subtitle = str(spec.get("subtitle") or "").strip()
 
@@ -726,7 +755,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "bounds": [56, 312, 464, 66],
             "content": {
                 "style": "$coverSub",
-                "color": "#CBD5E1" if dark else "$muted",
+                "color": "$darkMuted" if dark else "$muted",
                 "text": str(spec["subtitle"]),
                 "align": ["left", "top"],
             },
@@ -773,7 +802,7 @@ def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> 
             "content": {
                 "style": "$muted",
                 "fontSize": 11,
-                "color": "#CBD5E1" if dark else "$muted",
+                "color": "$darkMuted" if dark else "$muted",
                 "text": "   |   ".join(meta_parts),
                 "align": ["left", "middle"],
             },
@@ -868,7 +897,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "bounds": [56, 316, 480, 62],
             "content": {
                 "style": "$coverSub",
-                "color": "#CBD5E1" if dark else "$muted",
+                "color": "$darkMuted" if dark else "$muted",
                 "text": str(spec["subtitle"]),
                 "align": ["left", "top"],
             },
@@ -912,7 +941,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "content": {
                 "style": "$muted",
                 "fontSize": 11,
-                "color": "#CBD5E1" if dark else "$muted",
+                "color": "$darkMuted" if dark else "$muted",
                 "text": "   |   ".join(meta_parts),
                 "align": ["left", "middle"],
             },
@@ -989,7 +1018,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
             "content": {
                 "style": "$coverSub",
                 "fontSize": 15,
-                "color": "#CBD5E1",
+                "color": "$darkMuted",
                 "text": str(spec["subtitle"]),
                 "align": ["left", "top"],
             },
@@ -1524,7 +1553,7 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
-    stages = list(spec.get("stages") or [])[:5]
+    stages = _cap_items(list(spec.get("stages") or []), 5, deck_meta, page_num, "timeline_horizontal", "stages")
     variant = resolve_macro_variant("timeline_horizontal", spec, deck_meta)
     alt = expand_timeline_variant(variant, spec, stages, page_num, total_pages, deck_meta, _header_and_footer, _make_synthesis_strip)
     if alt is not None:
@@ -2031,7 +2060,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "elementId": "close_sub",
             "elementType": "text",
             "bounds": [64, 258, 640, 56],
-            "content": {"style": "$coverSub", "color": "#CBD5E1" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
+            "content": {"style": "$coverSub", "color": "$darkMuted" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
         })
 
     for i, act in enumerate(actions):
@@ -2056,7 +2085,7 @@ def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dic
             "elementId": "close_meta",
             "elementType": "text",
             "bounds": [64, 474, 720, 24],
-            "content": {"style": "$muted", "fontSize": 11, "color": "#94A3B8" if dark else "$muted", "text": "   |   ".join(meta_parts), "align": ["left", "middle"]},
+            "content": {"style": "$muted", "fontSize": 11, "color": "$darkMuted" if dark else "$muted", "text": "   |   ".join(meta_parts), "align": ["left", "middle"]},
         })
 
     return {
@@ -2108,7 +2137,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
     hx, hy, hw, hh = 48.0, float(top_y), 380.0, float(avail_h)
     h_fill, h_dark = _bento_tile_fill(hero.get("tone", "primary"), "$primary", 0.08)
     h_txt = "$darkText" if h_dark else "$text"
-    h_muted = "#CBD5E1" if h_dark else "$muted"
+    h_muted = "$darkMuted" if h_dark else "$muted"
     h_accent = "$darkAccent" if h_dark else "$primary"
     els.append({
         "elementId": "bento_hero_bg",
@@ -2217,7 +2246,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
     tx, ty, tw, th = 444.0, float(top_y), 468.0, float(top_h)
     t_fill, t_dark = _bento_tile_fill(top_r.get("tone", "accent"), "$accent", 0.10)
     t_txt = "$darkText" if t_dark else "$text"
-    t_muted = "#CBD5E1" if t_dark else "$muted"
+    t_muted = "$darkMuted" if t_dark else "$muted"
     t_accent = "$darkAccent" if t_dark else "$accent"
     els.append({
         "elementId": "bento_top_bg",
@@ -2331,7 +2360,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
         sw, sh = 226.0, float(sub_h)
         s_fill, s_dark = _bento_tile_fill(tile.get("tone", def_tone), "$surface")
         s_txt = "$darkText" if s_dark else "$text"
-        s_muted = "#CBD5E1" if s_dark else "$muted"
+        s_muted = "$darkMuted" if s_dark else "$muted"
         s_acc = "$darkAccent" if s_dark else ("$primary" if idx_s == 0 else "$accent")
         pfx = f"bento_sub{idx_s + 1}"
         els.append({
@@ -3066,6 +3095,96 @@ MACRO_REGISTRY = {
     "matrix_2x2": _expand_matrix_2x2,
 }
 
+_COMMON_SLIDE_META_FIELDS: frozenset[str] = frozenset({
+    "macro", "slug", "pageType", "notes", "transition", "watermark", "dark",
+})
+_HEADER_CHROME_FIELDS: frozenset[str] = frozenset({
+    "section", "kicker", "title", "subtitle", "source", "tags", "badge",
+})
+_SO_WHAT_FIELDS: frozenset[str] = frozenset({"so_what", "so_what_label", "synthesis"})
+
+MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
+    "cover_editorial": _COMMON_SLIDE_META_FIELDS | {"kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "cutout", "org", "author", "date"},
+    "cover_split_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "org", "author", "date"},
+    "chapter_divider": _COMMON_SLIDE_META_FIELDS | {"variant", "number", "title", "subtitle", "image", "cutout", "items"},
+    "toc_editorial": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "toc_heading", "toc_desc", "items"},
+    "asymmetric_3_7": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left_metric", "left_heading", "left_body", "cutout", "points"},
+    "kpi_editorial_row": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"metrics", "pill_deltas", "takeaway", "takeaway_label"},
+    "chart_left_insights": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"chart", "callout_number", "callout_label", "insights"},
+    "two_col_compare": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left", "right"},
+    "timeline_horizontal": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "stages"},
+    "table_three_line": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"headers", "rows", "columnWidths", "note"},
+    "architecture_layers": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"layers"},
+    "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"image", "image_fit", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
+    "quote_manifesto": _COMMON_SLIDE_META_FIELDS | {"quote", "title", "attribution", "font_size"},
+    "closing_loop": _COMMON_SLIDE_META_FIELDS | {"variant", "title", "title_size", "subtitle", "next_steps", "image", "org", "contact", "date"},
+    "bento_asymmetric": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"hero", "top_right", "bottom_left", "bottom_right", "tiles", "cutout"},
+    "flywheel_cycle": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"center_title", "center_sub", "stages", "items"},
+    "funnel_pyramid": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "layers", "stages"},
+    "progress_bars_board": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"items"},
+    "pictogram_stats": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"icon", "total", "active", "value", "headline", "body", "active_label", "inactive_label", "active_color", "inactive_color", "tag"},
+    "matrix_2x2": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"quadrants", "x_label", "y_label", "items", "bounds"},
+}
+
+VARIANT_UNCONSUMED_FIELDS: dict[tuple[str, str], frozenset[str]] = {
+    ("cover_split_image", "top_bottom_editorial"): frozenset({"status_line"}),
+    ("cover_split_image", "left_solid_split"): frozenset({"status_line"}),
+    ("cover_split_image", "center_poster"): frozenset({"status_line"}),
+    ("chapter_divider", "classic_line"): frozenset({"items"}),
+    ("chapter_divider", "split_panel"): frozenset({"image"}),
+    ("chapter_divider", "center_minimal"): frozenset({"image", "cutout", "items"}),
+    ("chapter_divider", "bottom_band"): frozenset({"cutout", "items"}),
+    ("toc_editorial", "dark_split"): frozenset({"subtitle", "tags", "badge", "source"}),
+    ("closing_loop", "center_signoff"): frozenset({"next_steps"}),
+    ("closing_loop", "banner_echo"): frozenset({"next_steps"}),
+    ("closing_loop", "action_list"): frozenset({"image"}),
+    ("closing_loop", "split_summary"): frozenset({"image"}),
+}
+
+
+def _is_non_empty_field(val: Any) -> bool:
+    if val is None or val is False:
+        return False
+    if isinstance(val, str):
+        return bool(val.strip())
+    if isinstance(val, (list, dict, tuple, set)):
+        return len(val) > 0
+    return True
+
+
+def _warn_unconsumed_macro_fields(
+    macro: str,
+    variant: str | None,
+    spec: dict[str, Any],
+    page_num: int,
+    style_warnings: list[str],
+) -> None:
+    allowed = MACRO_CONSUMED_FIELDS.get(macro)
+    if allowed is None:
+        return
+    unconsumed: list[str] = []
+    for k, v in spec.items():
+        if not _is_non_empty_field(v):
+            continue
+        if k not in allowed:
+            unconsumed.append(k)
+    if unconsumed:
+        style_warnings.append(
+            f"P{page_num} ({macro}): unconsumed field(s) {unconsumed} are not supported by this macro"
+        )
+    if variant:
+        v_ignored = set(VARIANT_UNCONSUMED_FIELDS.get((macro, variant), ()))
+        if macro == "toc_editorial" and variant in ("grid_cards", "columns"):
+            if _is_non_empty_field(spec.get("title")):
+                v_ignored.add("toc_heading")
+            if _is_non_empty_field(spec.get("subtitle")):
+                v_ignored.add("toc_desc")
+        v_dropped = [k for k in sorted(v_ignored) if _is_non_empty_field(spec.get(k))]
+        if v_dropped:
+            style_warnings.append(
+                f"P{page_num} ({macro}/{variant}): field(s) {v_dropped} are not rendered by variant '{variant}'"
+            )
+
 
 def _apply_auto_palette_from_cover(
     cover_img: Path,
@@ -3121,6 +3240,10 @@ def compile_blueprint_to_pptd(
     if err or not isinstance(bp, dict):
         raise ValueError(f"Invalid blueprint YAML: {err}")
 
+    validate_blueprint_null_keys(bp)
+    slides_in = list(bp.get("slides") or bp.get("pages") or [])
+    validate_layout_inputs(slides_in, valid_macros=frozenset(MACRO_REGISTRY.keys()))
+
     out_dir.mkdir(parents=True, exist_ok=True)
     pages_dir = out_dir / "pages"
     media_dir = out_dir / "media"
@@ -3130,6 +3253,7 @@ def compile_blueprint_to_pptd(
     theme_id = resolve_theme_id(bp.get("theme_id") or "cleanroom_optical_silver")
     theme_block = build_pptd_theme_block(theme_id)
     orig_dark_bg = str((theme_block.get("colors") or {}).get("darkBg") or "")
+    orig_dark_text = str((theme_block.get("colors") or {}).get("darkText") or "#F8FAFC")
     themes_all = load_themes()
     is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
 
@@ -3190,12 +3314,19 @@ def compile_blueprint_to_pptd(
 
     final_colors = theme_block.setdefault("colors", {})
     final_dark_bg = str(final_colors.get("darkBg") or "").strip()
+    final_dark_text = str(final_colors.get("darkText") or "#F8FAFC").strip()
     if final_dark_bg and final_dark_bg.upper() != orig_dark_bg.upper():
         top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(final_dark_bg)
         if "darkBgLight" not in override_colors:
             final_colors["darkBgLight"] = top_hex
         if "darkBgDeep" not in override_colors:
             final_colors["darkBgDeep"] = bot_hex
+    if "darkMuted" not in override_colors and (
+        not final_colors.get("darkMuted")
+        or final_dark_bg.upper() != orig_dark_bg.upper()
+        or final_dark_text.upper() != orig_dark_text.upper()
+    ):
+        final_colors["darkMuted"] = derive_dark_muted_color(final_dark_bg or "#0F213A", final_dark_text)
 
     layout_profile = str(bp.get("layout_profile") or themes_all.get(theme_id, {}).get("layout_profile") or "classic").strip().lower()
     deck_meta: dict[str, Any] = {
@@ -3223,8 +3354,6 @@ def compile_blueprint_to_pptd(
                     if "brand_logo_bounds" not in deck_meta:
                         deck_meta["brand_logo_bounds"] = get_logo_right_bounds(BRANDS_DIR / rel)
 
-    slides_in = list(bp.get("slides") or bp.get("pages") or [])
-    validate_layout_inputs(slides_in)
     total = len(slides_in)
     page_refs: list[str] = []
     copied_media: list[str] = []
@@ -3297,7 +3426,15 @@ def compile_blueprint_to_pptd(
 
         macro = spec_copy.get("macro")
         if macro and macro in MACRO_REGISTRY:
+            deck_meta.pop("_last_variant", None)
             page_obj = MACRO_REGISTRY[macro](spec_copy, idx, total, deck_meta)
+            _warn_unconsumed_macro_fields(
+                macro,
+                deck_meta.get("_last_variant"),
+                slide_spec,
+                idx,
+                style_warnings,
+            )
         elif "elements" in spec_copy or "layout" in spec_copy:
             from .layout_solver import LayoutSolver, solve_connectors
 

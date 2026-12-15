@@ -31,8 +31,8 @@
 ## 快速验证与 CLI 速查
 
 ```powershell
-# 1. 安装唯一额外依赖（其余 pyyaml / lxml / Pillow / playwright 均与桌面智能体环境共用）
-pip install python-pptx
+# 1. 安装运行依赖（裸机环境全量安装；已有桌面环境可按 CLI 缺失提示补装）
+pip install python-pptx pyyaml lxml Pillow playwright
 
 # 2. 运行全量单元测试（11 组）与核心流水线测试（6 步）
 python tests/test_unit_and_edge_cases.py

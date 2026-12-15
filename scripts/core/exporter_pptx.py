@@ -540,7 +540,8 @@ def export_pptd_to_pptx(
         elif bg_type == "image" and bg.get("src"):
             img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
             if img_p is not None:
-                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode="cover", scale=2)
+                bg_fit = (bg.get("fit") or {}).get("mode", "cover")
+                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, scale=2)
                 slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
                 media_count += 1
             else:

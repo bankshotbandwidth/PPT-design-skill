@@ -218,3 +218,240 @@ class Feedback(unittest.TestCase):
         _, result = self.cli("media", "--recommend-deck", "--query", "unmatched-topic-xxxx")
         self.assertTrue(result["fallback"])
         self.assertEqual(result["matched_images"], 0)
+
+    def test_yaml_inline_comma_guard(self):
+        # Unquoted ASCII comma inside inline `{...}` YAML splits text/numbers into null-valued keys.
+        cases = [
+            "slides:\n  - macro: asymmetric_3_7\n    title: 节点\n    points:\n      - {tag: '01', heading: 全域 1,248 个活跃节点, body: 正常}\n",
+            "slides:\n  - macro: asymmetric_3_7\n    title: 节点\n    points:\n      - {tag: '01', heading: 共计 1,248}\n",
+            "slides:\n  - title: 布局\n    layout:\n      type: row\n      children:\n        - {title: 吞吐, body: 峰值 48,200 req/s}\n",
+        ]
+        for idx, raw_yaml in enumerate(cases):
+            bp = self.d / f"bad_comma_{idx}.yaml"
+            bp.write_text(raw_yaml, encoding="utf8")
+            out = self.d / f"bad_deck_{idx}"
+            with self.assertRaisesRegex(ValueError, r"YAML mapping error|comma"):
+                compile_blueprint_to_pptd(bp, out)
+            self.assertFalse((out / "deck.pptd").exists())
+
+        # Unknown macro name fails fast before writing any page.
+        bp_unknown = self.d / "bad_macro.yaml"
+        bp_unknown.write_text("slides:\n  - {macro: kpi_row, title: 错拼宏名}\n", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, r"unknown macro 'kpi_row'"):
+            compile_blueprint_to_pptd(bp_unknown, self.d / "bad_macro_deck")
+        self.assertFalse((self.d / "bad_macro_deck/deck.pptd").exists())
+
+        # Properly quoted inline commas and explicit legitimate nulls must still pass cleanly.
+        bp_ok = self.d / "ok_comma.yaml"
+        bp_ok.write_text(
+            "slides:\n"
+            "  - macro: asymmetric_3_7\n"
+            "    title: 节点规模\n"
+            "    subtitle: null\n"
+            "    so_what: null\n"
+            "    points:\n"
+            "      - {tag: '01', heading: '全域 1,248 个活跃节点', body: '峰值 48,200 req/s'}\n",
+            encoding="utf8",
+        )
+        deck_ok = self.d / "ok_comma_deck"
+        compile_blueprint_to_pptd(bp_ok, deck_ok)
+        page = yaml.safe_load((deck_ok / "pages/01_content.page").read_text("utf8"))
+        texts = [e["content"]["text"] for e in page["elements"] if e["elementType"] == "text"]
+        self.assertTrue(any("1,248" in t for t in texts))
+        self.assertTrue(any("48,200" in t for t in texts))
+
+    def test_variants_content_preservation_and_unconsumed_warnings(self):
+        # 1. editorial profile: TOC preserves toc_heading/toc_desc, chapter with image preserves image,
+        #    chapter split_panel without items/cutout renders subtitle once, progress_bars warns on so_what,
+        #    timeline >5 stages warns in truncated_warnings.
+        bp = self.d / "bp_variants.yaml"
+        bp.write_text(yaml.safe_dump({
+            "theme_id": "cleanroom_optical_silver",
+            "slides": [
+                {"macro": "toc_editorial", "toc_heading": "核心议程", "toc_desc": "三步推进路线", "items": ["一", "二", "三"]},
+                {"macro": "chapter_divider", "number": "01", "title": "有图章节", "subtitle": "保留原图", "image": self.img.name},
+                {"macro": "chapter_divider", "variant": "split_panel", "number": "02", "title": "纯字分栏", "subtitle": "只出现一次"},
+                {"macro": "chapter_divider", "variant": "bottom_band", "number": "03", "title": "无图降级"},
+                {"macro": "progress_bars_board", "title": "进度看板", "so_what": "未被消费的结论", "items": [{"label": "A", "percent": 80}]},
+                {"macro": "timeline_horizontal", "title": "六阶段", "stages": [{"time": f"T{i}", "title": f"S{i}", "desc": "d"} for i in range(6)]},
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        rep = {}
+        deck = self.d / "deck_variants"
+        compile_blueprint_to_pptd(bp, deck, report=rep)
+        pages = [yaml.safe_load(f.read_text("utf8")) for f in sorted((deck / "pages").glob("*.page"))]
+
+        # P1 TOC: toc_heading & toc_desc preserved into header title/subtitle
+        p1_texts = [e["content"]["text"] for e in pages[0]["elements"] if e["elementType"] == "text"]
+        self.assertIn("核心议程", p1_texts)
+        self.assertIn("三步推进路线", p1_texts)
+
+        # P2 Chapter with image under editorial profile: auto-routed to bottom_band, image preserved
+        self.assertTrue(any(e["elementType"] == "image" for e in pages[1]["elements"]))
+        rv_by_page = {r["page"]: r["variant"] for r in rep["resolved_variants"]}
+        self.assertEqual(rv_by_page[2], "bottom_band")
+
+        # P3 split_panel without items/cutout: subtitle rendered exactly once
+        p3_subs = [e["content"]["text"] for e in pages[2]["elements"] if e["elementType"] == "text" and e["content"]["text"] == "只出现一次"]
+        self.assertEqual(len(p3_subs), 1)
+
+        # P4 bottom_band without image: resolved_variants truthfully reports split_panel
+        self.assertEqual(rv_by_page[4], "split_panel")
+
+        # P5 progress_bars_board: unconsumed 'so_what' warned in style_warnings
+        self.assertTrue(any("so_what" in w and "progress_bars_board" in w for w in rep["style_warnings"]), rep["style_warnings"])
+
+        # P6 timeline_horizontal >5 stages: warned in truncated_warnings
+        self.assertTrue(any("timeline_horizontal" in w and "stages" in w for w in rep["truncated_warnings"]), rep["truncated_warnings"])
+
+        # 2. poster profile: center_poster logo stays inside inner frame; closing_loop preserves next_steps
+        #    when variant is auto, and warns when variant is explicitly center_signoff.
+        bp2 = self.d / "bp_poster.yaml"
+        bp2.write_text(yaml.safe_dump({
+            "theme_id": "stone_burgundy_exec",
+            "brand_id": "byd",
+            "use_brand_logo": True,
+            "slides": [
+                {"macro": "cover_split_image", "title": "战略海报", "subtitle": "副标题"},
+                {"macro": "closing_loop", "title": "自动保行动", "next_steps": ["行动一", "行动二"]},
+                {"macro": "closing_loop", "variant": "center_signoff", "title": "显式海报尾页", "next_steps": ["显式丢弃应告警"]},
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        rep2 = {}
+        deck2 = self.d / "deck_poster"
+        compile_blueprint_to_pptd(bp2, deck2, report=rep2)
+        p2_pages = [yaml.safe_load(f.read_text("utf8")) for f in sorted((deck2 / "pages").glob("*.page"))]
+
+        logo = next(e for e in p2_pages[0]["elements"] if e["elementId"] == "cover_logo")
+        inner = next(e for e in p2_pages[0]["elements"] if e["elementId"] == "cover_frame_inner")
+        self.assertGreater(logo["bounds"][1], inner["bounds"][1])
+        self.assertLess(logo["bounds"][0] + logo["bounds"][2], inner["bounds"][0] + inner["bounds"][2])
+
+        close_auto_texts = [e["content"]["text"] for e in p2_pages[1]["elements"] if e["elementType"] == "text"]
+        self.assertTrue(any("行动一" in t for t in close_auto_texts))
+        self.assertTrue(any("next_steps" in w and "center_signoff" in w for w in rep2["style_warnings"]), rep2["style_warnings"])
+
+    def test_dark_muted_warm_dark_bg_contrast(self):
+        # Warm dark orange stage (#C2410C): legacy hardcoded #94A3B8/#CBD5E1 failed contrast at ~2.6:1.
+        bp = self.d / "bp_warm_dark.yaml"
+        bp.write_text(yaml.safe_dump({
+            "theme_id": "cleanroom_optical_silver",
+            "theme_override": {"colors": {"darkBg": "#C2410C", "darkAccent": "#FEF3C7"}},
+            "slides": [
+                {"macro": "cover_split_image", "variant": "left_solid_split", "title": "暖橙深底封面", "subtitle": "动态派生副文色测试", "org": "测试组", "date": "2026.12"},
+                {"macro": "chapter_divider", "variant": "classic_line", "number": "01", "title": "暖橙过渡页", "subtitle": "副标题对比度达标"},
+                {"macro": "closing_loop", "variant": "action_list", "dark": True, "title": "行动闭环收尾", "subtitle": "暖橙暗底副标题验证", "next_steps": ["推进项一", "推进项二"], "org": "测试组", "date": "2026.12"},
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        deck = self.d / "deck_warm_dark"
+        compile_blueprint_to_pptd(bp, deck)
+
+        pptd = yaml.safe_load((deck / "deck.pptd").read_text("utf8"))
+        self.assertIn("darkMuted", pptd["theme"]["colors"])
+        for pf in sorted((deck / "pages").glob("*.page")):
+            raw = pf.read_text("utf8")
+            self.assertNotIn("#94A3B8", raw)
+            self.assertNotIn("#CBD5E1", raw)
+            self.assertNotIn("#E2E8F0", raw)
+
+        code, res = self.cli("check", deck, "--json")
+        self.assertEqual(code, 0, res["lines"])
+        low_c = [i for i in res["issues"] if i["type"] == "LowContrast"]
+        self.assertEqual(low_c, [], low_c)
+
+    def test_convert_export_audit_roundtrip_and_outline(self):
+        # Build a realistic photo with mismatched aspect ratio + labeled AutoShapes containing key numbers.
+        photo = self.d / "grad_photo.jpg"
+        im = Image.new("RGB", (400, 250))
+        for x in range(400):
+            for y in range(250):
+                im.putpixel((x, y), ((x * 255) // 400, (y * 255) // 250, 120))
+        im.save(photo, quality=90)
+
+        prs = Presentation()
+        prs.slide_width = Pt(960)
+        prs.slide_height = Pt(540)
+        for idx, line in enumerate(("全域 1,248 万节点，同比 +32.5%", "峰值吞吐 48,200 req/s 稳定"), 1):
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            sl.shapes.add_picture(str(photo), Pt(48), Pt(60), Pt(200), Pt(180))
+            box = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(300), Pt(60), Pt(420), Pt(64))
+            box.text = line
+        src_pptx = self.d / "orig_roundtrip.pptx"
+        prs.save(src_pptx)
+
+        conv_dir = self.d / "conv_rt"
+        convert_pptx_to_pptd(src_pptx, conv_dir)
+        out_pptx = self.d / "out_rt.pptx"
+        export_pptd_to_pptx(conv_dir, out_pptx)
+
+        code, aud = self.cli("audit", out_pptx, "--source", src_pptx, "--reference", src_pptx, "--outline")
+        self.assertEqual(code, 0, aud)
+        self.assertEqual(aud["content"]["unmatched_count"], 0, aud["content"])
+        for sim in aud["content"]["similar_images"]:
+            self.assertTrue(sim["same_page"], sim)
+            self.assertEqual(sim["to"], sim["page"], sim)
+        self.assertEqual(aud["reference"]["geometry_changed"], [], aud["reference"])
+        self.assertEqual(aud["content"]["number_coverage"]["missing_count"], 0, aud["content"]["number_coverage"])
+        self.assertEqual(len(aud["outline"]), 2)
+        self.assertTrue(any("1,248万" in n for n in aud["outline"][0]["numbers"]), aud["outline"][0])
+
+        # Rewritten slide that drops a key number must be flagged by number_coverage even when prose is rewritten.
+        prs2 = Presentation()
+        prs2.slide_width = Pt(960)
+        prs2.slide_height = Pt(540)
+        s1 = prs2.slides.add_slide(prs2.slide_layouts[6])
+        s1.shapes.add_textbox(Pt(48), Pt(60), Pt(400), Pt(40)).text = "重排摘要：节点达 1,248 万，增长 32.5%"
+        rewritten = self.d / "rewritten.pptx"
+        prs2.save(rewritten)
+        _, aud_rw = self.cli("audit", rewritten, "--source", src_pptx)
+        cov = aud_rw["content"]["number_coverage"]
+        self.assertGreater(cov["missing_count"], 0)
+        self.assertTrue(any("48,200" in m for m in cov["missing"]), cov)
+
+    def test_cli_lazy_deps_partial_screenshot_and_font_parity(self):
+        from scripts.core.renderer_html import _font_family_css
+
+        # 1. Preview font fallback prioritizes Microsoft YaHei ahead of MiSans to match WPS export.
+        css_default = _font_family_css(None)
+        css_dict = _font_family_css({"latin": "Arial", "ea": "微软雅黑"})
+        self.assertLess(css_default.index("Microsoft YaHei"), css_default.index("MiSans"))
+        self.assertLess(css_dict.index("Microsoft YaHei"), css_dict.index("MiSans"))
+
+        # 2. Missing dependency returns structured JSON error instead of raw ModuleNotFoundError,
+        #    while pure-stdlib `media` subcommand continues working.
+        real_find_spec = byd_ppt.importlib.util.find_spec
+
+        def fake_find_spec(name, *a, **kw):
+            if name in ("PIL", "pptx"):
+                return None
+            return real_find_spec(name, *a, **kw)
+
+        with patch.object(byd_ppt.importlib.util, "find_spec", side_effect=fake_find_spec):
+            code, err = self.cli("export", self.d / "deck", "-o", self.d / "x.pptx")
+            self.assertEqual(code, 1)
+            self.assertFalse(err["ok"])
+            self.assertEqual(err["error_type"], "MissingDependency")
+            self.assertIn("Pillow", err["missing_packages"])
+            self.assertIn("python-pptx", err["missing_packages"])
+
+            code_m, media_res = self.cli("media", "--recommend-deck", "--query", "电池")
+            self.assertEqual(code_m, 0, media_res)
+            self.assertTrue(media_res["ok"])
+
+        # 3. Partial `-p 1` screenshot preserves existing full-deck contact_sheet.png untouched.
+        deck, _ = self.build([
+            {"title": "第一页", "layout": {"title": "A"}},
+            {"title": "第二页", "layout": {"title": "B"}},
+        ], name="deck_p_shots")
+        shots = self.d / "shots_partial"
+        c1, r1 = self.cli("screenshot", deck, "-o", shots, "--scale", "1")
+        self.assertEqual(c1, 0, r1)
+        sheet_path = Path(r1["contact_sheet"])
+        self.assertTrue(sheet_path.is_file())
+        before_bytes = sheet_path.read_bytes()
+
+        c2, r2 = self.cli("screenshot", deck, "-o", shots, "-p", "1", "--scale", "1")
+        self.assertEqual(c2, 0, r2)
+        self.assertIsNone(r2["contact_sheet"])
+        self.assertEqual(r2["rebuilt_sheets"], [])
+        self.assertEqual(sheet_path.read_bytes(), before_bytes)

@@ -511,7 +511,7 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
             if blip_fill is not None:
                 fname = local_picture(owner, blip_fill, layer, "background", [0, 0, w_pt, h_pt])
                 if fname:
-                    bg_fill = {"type": "image", "src": f"media/{fname}", "fit": {"mode": "cover"}}
+                    bg_fill = {"type": "image", "src": f"media/{fname}", "fit": {"mode": "fill"}}
                     if blip_fill.find(qn("a:tile")) is not None or blip_fill.find(qn("a:srcRect")) is not None:
                         losses.append([s_idx, 0, "background crop or tile"])
             else:
@@ -548,7 +548,7 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
                     "elementType": "image",
                     "bounds": bounds,
                     "src": f"media/{fname}",
-                    "fit": {"mode": "cover"},
+                    "fit": {"mode": "fill"},
                 }
                 blip_fill = shp._element.find(qn("p:blipFill"))
                 src_rect = blip_fill.find(qn("a:srcRect")) if blip_fill is not None else None

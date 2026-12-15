@@ -55,16 +55,16 @@ def _font_family_css(ff: Any) -> str:
             parts.append(f"'{ff['latin']}'")
         if ff.get("ea"):
             parts.append(f"'{ff['ea']}'")
-        parts.extend(["'MiSans'", "'Microsoft YaHei'", "sans-serif"])
+        parts.extend(["'微软雅黑'", "'Microsoft YaHei'", "'MiSans'", "sans-serif"])
         return ", ".join(parts)
     if isinstance(ff, str) and ff.strip():
         s = ff.strip()
         if s in ("思源黑体", "Noto Sans SC"):
-            return "'思源黑体', 'Noto Sans SC', 'MiSans', '微软雅黑', 'Microsoft YaHei', sans-serif"
+            return "'思源黑体', 'Noto Sans SC', '微软雅黑', 'Microsoft YaHei', 'MiSans', sans-serif"
         if s in ("黑体", "宋体", "Arial", "Calibri", "Segoe UI", "Helvetica", "Times New Roman", "Consolas"):
             return f"'{s}', '微软雅黑', 'Microsoft YaHei', 'MiSans', sans-serif"
         return "'微软雅黑', 'Microsoft YaHei', 'MiSans', sans-serif"
-    return "'MiSans', 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif"
+    return "'微软雅黑', 'Microsoft YaHei', 'MiSans', 'PingFang SC', Arial, sans-serif"
 
 
 def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> str:
@@ -1353,16 +1353,19 @@ def render_deck_screenshots(
                 page.route("**/*", make_intranet_route_blocker(blocked_urls))
             tmp_html = Path(temp) / f"page_{pnum}.html"
             tmp_html.write_text(html_str, encoding="utf-8")
+            blocked_before = len(blocked_urls)
             page.goto(tmp_html.as_uri(), wait_until="load")
             page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
             data = page.screenshot(path=str(png_path), full_page=False)
             rendered.append(pnum)
             cached.pop(str(pnum), None)
-            if key and not blocked_urls and page.evaluate("() => [...document.images].every(i => i.naturalWidth > 0)"):
+            if key and len(blocked_urls) == blocked_before and page.evaluate("() => [...document.images].every(i => i.naturalWidth > 0)"):
                 cached[str(pnum)] = {"key": key, "sha": hashlib.sha256(data).hexdigest()}
     sheet_paths: list[Path] = []
     rebuilt_sheets = []
-    if make_sheet:
+    # Partial `-p` renders inspect selected pages without clobbering the deck's full contact sheet(s).
+    effective_make_sheet = make_sheet and (page_spec is None)
+    if effective_make_sheet:
         for start in range(0, len(saved_paths), 9):
             chunk = saved_paths[start:start + 9]
             suffix = "" if len(saved_paths) <= 9 else f"_{start // 9 + 1}"
@@ -1379,6 +1382,14 @@ def render_deck_screenshots(
             build_contact_sheet(chunk, sheet, start_index=start + 1)
             rebuilt_sheets.append(sheet.name)
             cached[sheet.name] = {"key": signature, "sha": hashlib.sha256(sheet.read_bytes()).hexdigest()}
+        valid_sheet_names = {p.name for p in sheet_paths}
+        for stale in list(out_base.glob("contact_sheet*.png")):
+            if stale.name not in valid_sheet_names:
+                try:
+                    stale.unlink()
+                except OSError:
+                    pass
+                cached.pop(stale.name, None)
     if rendered or rebuilt_sheets:
         cache_file.write_text(json.dumps(cached), encoding="utf-8")
 

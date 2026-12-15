@@ -1,7 +1,7 @@
 ---
 name: byd-ppt-maker
 license: Proprietary
-description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .pptd v2 自由原子画布与编辑级骨架宏双轨架构，支持 7 大高频办公场景、154 张离线无字精选视觉、16 套主题速览墙、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（probe-media / media / compile / check / screenshot / export / convert / patch）。
+description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .pptd v2 自由原子画布与编辑级骨架宏双轨架构，支持 7 大高频办公场景、154 张离线无字精选视觉、16 套主题速览墙、7 大品牌 Opt-In 官方 VI 与 100% 纯 Python 原生可编辑 .pptx 双向工具链（probe-media / media / compile / check / screenshot / export / audit / convert / patch）。
 ---
 
 # 比亚迪集团企业级 PPT 制作 Skill（`byd-ppt-maker`）
@@ -15,7 +15,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG 与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
-  - `audit <pptx> [--source 原稿.pptx] [--reference 模板.pptx]`：只读核对内容去向与几何差异，详见 `references/pptd-spec.md` 末节。
+  - `audit <pptx> [--outline] [--source 原稿.pptx] [--reference 模板.pptx]`：只读核对内容去向、关键数字覆盖率、每页文本大纲与几何差异，详见 `references/pptd-spec.md` 末节。
   - `convert <in.pptx> -o <deck_dir>`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`，返回含配色、尺寸、图表及转换损失的 `summary` 回执；
   - `patch <text|el|theme|delete|rollback> <deck_dir> ...`：单页秒级无损微调（`patch el` 可直接修改单个元素的 `bounds / fontSize / fit / fill`）。
 

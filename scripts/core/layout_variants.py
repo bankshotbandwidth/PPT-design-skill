@@ -66,16 +66,18 @@ def resolve_macro_variant(
     spec: dict[str, Any],
     deck_meta: dict[str, Any],
 ) -> str:
-    """Resolve effective variant (explicit > theme layout_profile > classic) and record transparently."""
+    """Resolve effective variant (explicit > content-safe profile > classic) and record transparently."""
     allowed = ALLOWED_VARIANTS.get(macro_name, ())
     profile = str(deck_meta.get("layout_profile") or "classic").strip().lower()
     prof_map = LAYOUT_PROFILES.get(profile, LAYOUT_PROFILES["classic"])
     default_v = prof_map.get(macro_name, allowed[0] if allowed else "")
 
     raw_v = str(spec.get("variant") or "").strip().lower()
+    explicit = False
     if raw_v and raw_v != "auto":
         if raw_v in allowed:
             chosen = raw_v
+            explicit = True
         else:
             sw = deck_meta.get("style_warnings")
             if isinstance(sw, list):
@@ -85,25 +87,56 @@ def resolve_macro_variant(
                 )
             chosen = default_v
     else:
-        # Preserve V3 135-deg dark stage gradient when caller explicitly requests a 3D cutout chapter without variant
-        if macro_name == "chapter_divider" and spec.get("cutout") and not spec.get("image"):
-            chosen = "classic_line"
-        else:
-            chosen = default_v
+        chosen = default_v
+        # Never let an implicit theme layout_profile silently discard user-supplied slide content.
+        if macro_name == "cover_split_image":
+            if spec.get("status_line") and chosen != "split_overlay":
+                chosen = "split_overlay"
+        elif macro_name == "chapter_divider":
+            if spec.get("items") and chosen != "split_panel":
+                chosen = "split_panel"
+            elif spec.get("cutout") and not spec.get("image"):
+                chosen = "classic_line"
+            elif spec.get("image") and chosen in ("split_panel", "center_minimal"):
+                chosen = "bottom_band"
+        elif macro_name == "closing_loop":
+            if spec.get("next_steps") and chosen in ("center_signoff", "banner_echo"):
+                use_dark = bool(spec["dark"]) if "dark" in spec else bool(deck_meta.get("is_dark_theme", False))
+                chosen = "action_list" if use_dark else "split_summary"
 
+    # Resolve capability fallbacks up front so resolved_variants always reports the actual rendered variant.
+    if macro_name == "chapter_divider" and chosen == "bottom_band" and not spec.get("image"):
+        chosen = "split_panel"
+    elif macro_name == "toc_editorial" and chosen == "columns" and len(spec.get("items") or []) > 5:
+        chosen = "grid_cards"
+    elif macro_name == "closing_loop" and chosen == "banner_echo" and not (spec.get("image") or deck_meta.get("cover_image")):
+        chosen = "split_summary"
+
+    _ = explicit
+    deck_meta["_last_variant"] = chosen
     rv = deck_meta.setdefault("resolved_variants", [])
     rv.append({"page": int(deck_meta.get("_cur_page") or 0), "macro": macro_name, "variant": chosen})
     return chosen
 
 
-def _append_cover_logo(els: list[dict[str, Any]], deck_meta: dict[str, Any], on_dark_corner: bool) -> None:
+def _append_cover_logo(
+    els: list[dict[str, Any]],
+    deck_meta: dict[str, Any],
+    on_dark_corner: bool,
+    y_override: float | None = None,
+    right_x: float | None = None,
+) -> None:
     logo_rel = deck_meta.get("brand_logo_dark" if on_dark_corner else "brand_logo_light")
     if logo_rel:
-        logo_bounds = deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30]
+        logo_bounds = list(deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30])
+        if right_x is not None:
+            logo_bounds[0] = round(float(right_x) - float(logo_bounds[2]), 1)
+        if y_override is not None:
+            logo_bounds[1] = float(y_override)
         els.append({
             "elementId": "cover_logo",
             "elementType": "image",
-            "bounds": list(logo_bounds),
+            "bounds": logo_bounds,
             "src": logo_rel,
             "fit": {"mode": "contain"},
         })
@@ -134,7 +167,7 @@ def expand_cover_variant(
         bg_col = "$darkBg" if is_dark else "$bg"
         txt_col = "$darkText" if is_dark else "$text"
         pri_col = "$darkAccent" if is_dark else "$primary"
-        mut_col = "#CBD5E1" if is_dark else "$muted"
+        mut_col = "$darkMuted" if is_dark else "$muted"
         els: list[dict[str, Any]] = [
             {
                 "elementId": "cover_accent_bar",
@@ -288,7 +321,7 @@ def expand_cover_variant(
                 "content": {
                     "style": "$coverSub",
                     "fontSize": 13.5,
-                    "color": "#E2E8F0",
+                    "color": "$darkMuted",
                     "lineHeight": 1.5,
                     "text": sub_txt,
                     "align": ["left", "top"],
@@ -307,7 +340,7 @@ def expand_cover_variant(
                 "elementId": "cover_meta",
                 "elementType": "text",
                 "bounds": [48, 460, 316, 26],
-                "content": {"style": "$muted", "fontSize": 11, "color": "#CBD5E1", "text": meta_str, "align": ["left", "middle"]},
+                "content": {"style": "$muted", "fontSize": 11, "color": "$darkMuted", "text": meta_str, "align": ["left", "middle"]},
             })
         return {"pageType": "cover", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
@@ -315,7 +348,7 @@ def expand_cover_variant(
         bg_col = "$darkBg" if is_dark else "$bg"
         txt_col = "$darkText" if is_dark else "$text"
         pri_col = "$darkAccent" if is_dark else "$primary"
-        mut_col = "#CBD5E1" if is_dark else "$muted"
+        mut_col = "$darkMuted" if is_dark else "$muted"
         bg: dict[str, Any] = {"type": "image", "src": img, "fit": {"mode": "cover"}} if img else {"type": "solid", "color": bg_col}
         els = []
         if img:
@@ -344,7 +377,7 @@ def expand_cover_variant(
                 "border": {"style": "solid", "width": 0.5, "color": "$line"},
             },
         ])
-        _append_cover_logo(els, deck_meta, on_dark_corner=is_dark)
+        _append_cover_logo(els, deck_meta, on_dark_corner=is_dark, y_override=54.0, right_x=896.0)
         if kicker_txt:
             els.append({
                 "elementId": "cover_kicker",
@@ -432,9 +465,16 @@ def expand_chapter_variant(
     is_dark = bool(deck_meta.get("is_dark_theme", False))
     txt_col = "$darkText" if is_dark else "$text"
     pri_col = "$darkAccent" if is_dark else "$primary"
-    mut_col = "#CBD5E1" if is_dark else "$muted"
+    mut_col = "$darkMuted" if is_dark else "$muted"
 
     if variant == "split_panel":
+        raw_guide_items = list(spec.get("items") or [])
+        if len(raw_guide_items) > 4:
+            deck_meta.setdefault("truncated_warnings", []).append(
+                f"P{page_num} (chapter_divider/split_panel): items truncated from {len(raw_guide_items)} to 4"
+            )
+        guide_items = raw_guide_items[:4]
+        has_right_detail = bool(guide_items or spec.get("cutout"))
         els: list[dict[str, Any]] = [
             {
                 "elementId": "chapter_left_panel",
@@ -478,7 +518,8 @@ def expand_chapter_variant(
                 "fill": {"type": "solid", "color": "$darkAccent"},
             },
         ]
-        if sub_txt:
+        # Avoid rendering subtitle twice: show on left dark panel only when right panel holds items/cutout.
+        if sub_txt and has_right_detail:
             els.append({
                 "elementId": "chapter_left_note",
                 "elementType": "text",
@@ -486,7 +527,7 @@ def expand_chapter_variant(
                 "content": {
                     "style": "$body",
                     "fontSize": 12.5,
-                    "color": "#CBD5E1",
+                    "color": "$darkMuted",
                     "lineHeight": 1.55,
                     "text": sub_txt,
                     "align": ["left", "top"],
@@ -513,7 +554,6 @@ def expand_chapter_variant(
             "points": "0,1 512,1",
             "border": {"style": "solid", "width": 1.0, "color": "$line"},
         })
-        guide_items = list(spec.get("items") or [])[:4]
         if guide_items:
             els.append({
                 "elementId": "chapter_guide_lbl",
@@ -709,7 +749,7 @@ def expand_chapter_variant(
                 "elementId": "chapter_sub",
                 "elementType": "text",
                 "bounds": [224, 440, 660, 42],
-                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "#CBD5E1", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
+                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "$darkMuted", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
             })
         return {"pageType": "chapter", "background": {"type": "solid", "color": "$darkBg"}, "elements": els}
 
@@ -741,14 +781,20 @@ def expand_toc_variant(
     is_dark = bool(deck_meta.get("is_dark_theme", False))
     txt_col = "$darkText" if is_dark else "$text"
     pri_col = "$darkAccent" if is_dark else "$primary"
-    mut_col = "#CBD5E1" if is_dark else "$muted"
+    mut_col = "$darkMuted" if is_dark else "$muted"
+
+    hdr_spec = dict(spec)
+    if not hdr_spec.get("title") and hdr_spec.get("toc_heading"):
+        hdr_spec["title"] = hdr_spec["toc_heading"]
+    if not hdr_spec.get("subtitle") and hdr_spec.get("toc_desc"):
+        hdr_spec["subtitle"] = hdr_spec["toc_desc"]
 
     if variant == "grid_cards":
-        els = header_and_footer(spec, page_num, total_pages, deck_meta, dark=is_dark)
+        els = header_and_footer(hdr_spec, page_num, total_pages, deck_meta, dark=is_dark)
         cols = 2 if n <= 4 else 3
         rows = (n + cols - 1) // cols
         gap_x, gap_y = 18.0, 18.0
-        top_y = 126.0 if spec.get("subtitle") else 112.0
+        top_y = 126.0 if hdr_spec.get("subtitle") else 112.0
         avail_h = 482.0 - top_y
         cw = (864.0 - gap_x * (cols - 1)) / cols
         ch = (avail_h - gap_y * (rows - 1)) / rows
@@ -804,8 +850,8 @@ def expand_toc_variant(
         return {"pageType": "table_of_contents", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
     if variant == "columns":
-        els = header_and_footer(spec, page_num, total_pages, deck_meta, dark=is_dark)
-        top_y = 138.0 if spec.get("subtitle") else 126.0
+        els = header_and_footer(hdr_spec, page_num, total_pages, deck_meta, dark=is_dark)
+        top_y = 138.0 if hdr_spec.get("subtitle") else 126.0
         els.append({
             "elementId": "toc_top_rule",
             "elementType": "line",
@@ -870,6 +916,16 @@ def expand_toc_variant(
                 "shapeName": "rect",
                 "fill": {"type": "solid", "color": "$darkBg"},
             },
+            *(
+                [{
+                    "elementId": "toc_split_rule",
+                    "elementType": "line",
+                    "bounds": [324, 0, 2, 540],
+                    "viewBox": [2, 540],
+                    "points": "1,0 1,540",
+                    "border": {"style": "solid", "width": 1.0, "color": "$line"},
+                }] if is_dark else []
+            ),
             {
                 "elementId": "toc_left_bar",
                 "elementType": "shape",
@@ -909,7 +965,7 @@ def expand_toc_variant(
                 "elementId": "toc_desc",
                 "elementType": "text",
                 "bounds": [48, 280, 232, 128],
-                "content": {"style": "$body", "fontSize": 12.5, "color": "#CBD5E1", "lineHeight": 1.55, "text": str(spec["toc_desc"]), "align": ["left", "top"]},
+                "content": {"style": "$body", "fontSize": 12.5, "color": "$darkMuted", "lineHeight": 1.55, "text": str(spec["toc_desc"]), "align": ["left", "top"]},
             })
         top_y = 76.0
         avail_h = 408.0
@@ -988,7 +1044,7 @@ def expand_timeline_variant(
     txt_col = "$darkText" if is_dark else "$text"
     pri_col = "$darkAccent" if is_dark else "$primary"
     acc_col = "$darkAccent" if is_dark else "$accent"
-    mut_col = "#CBD5E1" if is_dark else "$muted"
+    mut_col = "$darkMuted" if is_dark else "$muted"
 
     els = header_and_footer(spec, page_num, total_pages, deck_meta, dark=is_dark)
     synth_els = make_synthesis_strip(spec, deck_meta)
@@ -1111,10 +1167,10 @@ def expand_closing_variant(
     sub_txt = str(spec.get("subtitle") or "").strip()
     meta_parts = [str(spec.get(k)).strip() for k in ("org", "contact", "date") if spec.get(k)]
     meta_str = "   |   ".join(meta_parts)
-    is_dark = bool(deck_meta.get("is_dark_theme", False))
+    is_dark = bool(spec["dark"]) if "dark" in spec else bool(deck_meta.get("is_dark_theme", False))
     txt_col = "$darkText" if is_dark else "$text"
     pri_col = "$darkAccent" if is_dark else "$primary"
-    mut_col = "#CBD5E1" if is_dark else "$muted"
+    mut_col = "$darkMuted" if is_dark else "$muted"
 
     if variant == "center_signoff":
         bg_col = "$darkBg" if is_dark else "$bg"
@@ -1243,7 +1299,7 @@ def expand_closing_variant(
                 "elementId": "close_sub",
                 "elementType": "text",
                 "bounds": [48, 300, 308, 76],
-                "content": {"style": "$coverSub", "fontSize": 13.5, "color": "#CBD5E1", "lineHeight": 1.55, "text": sub_txt, "align": ["left", "top"]},
+                "content": {"style": "$coverSub", "fontSize": 13.5, "color": "$darkMuted", "lineHeight": 1.55, "text": sub_txt, "align": ["left", "top"]},
             })
         els.append({
             "elementId": "close_meta",
@@ -1353,14 +1409,14 @@ def expand_closing_variant(
                 "elementId": "close_sub",
                 "elementType": "text",
                 "bounds": [48, 410, 620, 40],
-                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "#CBD5E1", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
+                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "$darkMuted", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
             })
         if meta_str:
             els.append({
                 "elementId": "close_meta",
                 "elementType": "text",
                 "bounds": [48, 474, 620, 24],
-                "content": {"style": "$muted", "fontSize": 11.5, "color": "#94A3B8", "text": meta_str, "align": ["left", "middle"]},
+                "content": {"style": "$muted", "fontSize": 11.5, "color": "$darkMuted", "text": meta_str, "align": ["left", "middle"]},
             })
         return {"pageType": "final", "background": {"type": "solid", "color": "$darkBg"}, "elements": els}
 

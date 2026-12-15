@@ -4,7 +4,7 @@
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
 - **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），或直接使用 `media` CLI 返回的内置图库短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库），严禁外网 HTTP URL。
   - 在 `blueprint.yaml` 中支持直接填写**用户本地图片绝对路径**或 `assets/curated_media/` 相对路径（如 `covers_16x9/cov_warm_01.jpg`、`cutouts_png/cut_02_battery.png`），`compile` 会自动拷贝进 `deck/media/`（含宏图片、背景图及自由 `elements` 图片）。
-- **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
+- **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $darkMuted / $darkAccent / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
 
 ## 二、 7 大原子元素（`.page` 中 `elements[]`）
 每个元素必填 `elementId`（页内唯一）、`elementType`、`bounds: [x, y, w, h]`，可选 `opacity`、`rotation`、`morphId`（导出为 PowerPoint `!!<morphId>` 平滑切换锚点）：
@@ -96,9 +96,9 @@
 
 ## 转换、核验与增量预览
 
-- 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
+- 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。行内 `{...}` YAML 中含英文逗号（如 `1,248`）的文本必须加引号或改用块级写法，`compile` 会拦截空值异常键，并在 `style_warnings` 中提示宏或变体未消费的字段。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
 - `convert` 保留可见普通母版及版式图形和常规嵌入背景图，跳过隐藏对象和上层样例占位符。零面积图片单独计数。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
 - `check --json` 保留静态错误。浏览器检查状态为 `complete / partial / unavailable / disabled`，`dom.checked / skipped / contrast_unknown` 均为页码。单页浏览器异常不阻断后续页面，未检查部分不视作通过。CLI 的 `elapsed_ms` 记录命令执行时间，不含 Python 启动、模型、排队或上传。
-- `audit 成品.pptx --source 原稿.pptx` 对照原生文本段落、表格单元格、图表缓存和嵌入图片的出现次数。先同页再跨页核对。查看 `unmatched`、`moved`、`similar_images` 和 `unreadable_source/output`。图片缩放重编码后只提供相似候选。改写、拆段、裁切和授权删减需按用户要求核实。明细各前 20 条，不把媒体目录文件数当作完整性标准。
+- `audit 成品.pptx --source 原稿.pptx` 对照原生文本段落、表格单元格、图表缓存、嵌入图片的出现次数以及关键数字覆盖率（`number_coverage`）。先同页再跨页核对。查看 `unmatched`、`moved`、`similar_images`、`number_coverage` 和 `unreadable_source/output`。图片重编码后优先同页匹配并标明 `same_page`。改写、拆段、裁切和授权删减需按用户要求核实。加 `--outline` 或单文件 `audit 成品.pptx` 可直接输出每页文本大纲与关键数字。明细各前 20 条，不把媒体目录文件数当作完整性标准。
 - `audit 参考.pptx` 查看对象分布和锚点。`audit 成品.pptx --reference 参考.pptx --pairs 1:1,3:5` 的页码为成品:模板，从 1 开始。未传 pairs 默认按相同页码比较共同部分。明细前 10 对，参考页长短不一时请指定相应页型。坐标按画布千分比给出，锚点只列前 6 项，字号仅统计显式设置值。几何相同不代表视觉一致，差异也不自动构成错误。可同时指定内容源与参考模板，`ok` 只表示命令执行成功。
-- `screenshot` 在同一会话的输出目录复用未变页面。图片、主题、缩放、页面内容或预览文件变化时重新生成，系统字体或环境更新后用 `--refresh`。仅查看部分页面用 `-p 2,4-5 --no-sheet`。核对最终 PPTX 仍应以实际办公软件呈现为准。
+- `screenshot` 在同一会话的输出目录复用未变页面。图片、主题、缩放、页面内容或预览文件变化时重新生成，系统字体或环境更新后用 `--refresh`。传 `-p 2,4-5` 查看局部页时默认不覆盖全套 `contact_sheet.png`。核对最终 PPTX 仍应以实际办公软件呈现为准。

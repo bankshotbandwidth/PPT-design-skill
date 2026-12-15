@@ -1,6 +1,7 @@
-"""Read-only OOXML evidence for preservation and template review, not a style score."""
+"""Read-only OOXML evidence for preservation, text/number inspection and template review."""
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from hashlib import sha256
 from io import BytesIO
@@ -11,6 +12,46 @@ from pptx import Presentation
 from pptx.oxml.ns import qn
 
 from .converter_pptx import picture_bytes, slide_background, visible_shapes
+
+_KEY_NUM_RE = re.compile(
+    r"(?<![A-Za-z0-9_])([¥$€±+\-]?\d[\d,.]*(?:\s*(?:%|‰|万亿|亿元|万元|亿|万|倍|[xX×]|ms|GB|TB|MB|kW|MW|GWh|MWh|kWh|req/s|QPS|TPS|FPS|nm|mm|km|kg))?)"
+)
+
+
+def _extract_key_numbers(text: str) -> list[str]:
+    """Extract objective numeric/metric tokens while skipping bare 1-digit list indices like '1'."""
+    out: list[str] = []
+    for m in _KEY_NUM_RE.finditer(text or ""):
+        raw = re.sub(r"\s+", "", m.group(1)).strip(".,")
+        if not raw:
+            continue
+        digits = re.sub(r"\D", "", raw)
+        has_unit_or_punct = bool(re.search(r"[%‰.,¥$€万亿倍xX×A-Za-z]", raw))
+        if len(digits) >= 2 or has_unit_or_punct:
+            out.append(raw)
+    return out
+
+
+def _normalize_geometry(geo: list[tuple[str, tuple[int, ...], float]]) -> list[tuple[str, tuple[int, ...], float]]:
+    """Collapse coincident (shape, text) pairs produced when convert decouples text-bearing AutoShapes."""
+    norm: list[tuple[str, tuple[int, ...], float]] = []
+    i = 0
+    n = len(geo)
+    while i < n:
+        kind, rect, angle = geo[i]
+        if (
+            i + 1 < n
+            and kind not in ("image", "table", "chart", "text")
+            and geo[i + 1][0] == "text"
+            and geo[i + 1][1] == rect
+            and abs(geo[i + 1][2] - angle) <= 0.1
+        ):
+            norm.append(geo[i + 1])
+            i += 2
+            continue
+        norm.append(geo[i])
+        i += 1
+    return norm
 
 
 def _read(path: Path, content: bool):
@@ -34,6 +75,8 @@ def _read(path: Path, content: bool):
 
     for n, slide in enumerate(prs.slides, 1):
         geometry, sizes, colors = [], [], Counter()
+        page_texts: list[str] = []
+        page_nums: list[str] = []
         layer, owner, bg = slide_background(slide)
         if bg is not None and bg.find(qn("p:bgPr") + "/" + qn("a:blipFill")) is not None:
             geometry.append(("image", (0, 0, 1000, 1000), 0.0))
@@ -54,40 +97,77 @@ def _read(path: Path, content: bool):
                 image_record(shp, xml, where)
             elif shp.has_table:
                 kind = "table"
+                cells = tuple(tuple(c.text.strip() for c in row.cells) for row in shp.table.rows)
+                for row_vals in cells:
+                    row_line = " | ".join(v for v in row_vals if v)
+                    if row_line:
+                        page_texts.append(row_line)
+                        page_nums.extend(_extract_key_numbers(row_line))
                 if content:
-                    cells = tuple(tuple(c.text.strip() for c in row.cells) for row in shp.table.rows)
                     records.append((kind, cells, where))
             elif shp.has_chart:
                 kind = "chart"
-                if content:
-                    try:
-                        # Preserve categories, values and series names from native chart caches.
-                        data = tuple(tuple((v.text or "") for v in ser.iter(qn("c:v")))
-                                     for ser in shp.chart._element.iter(qn("c:ser")))
-                        if not any(data):
-                            raise ValueError("empty chart cache")
+                try:
+                    # Preserve categories, values and series names from native chart caches.
+                    data = tuple(tuple((v.text or "") for v in ser.iter(qn("c:v")))
+                                 for ser in shp.chart._element.iter(qn("c:ser")))
+                    if not any(data):
+                        raise ValueError("empty chart cache")
+                    for ser_vals in data:
+                        for v_txt in ser_vals:
+                            page_nums.extend(_extract_key_numbers(v_txt))
+                    if content:
                         records.append((kind, data, where))
-                    except Exception as exc:
+                except Exception as exc:
+                    if content:
                         unreadable.append({**where, "reason": type(exc).__name__})
             elif shp.has_text_frame and shp.text.strip():
                 kind = "text"
                 for p in shp.text_frame.paragraphs:
-                    if content and p.text.strip():
-                        records.append((kind, p.text.strip(), where))
+                    txt = p.text.strip()
+                    if txt:
+                        page_texts.append(txt)
+                        page_nums.extend(_extract_key_numbers(txt))
+                        if content:
+                            records.append((kind, txt, where))
                     sizes.extend(r.font.size.pt for r in p.runs if r.font.size)
             else:
                 preset = xml.xpath("./p:spPr/a:prstGeom")
                 if preset:
                     kind = preset[0].get("prst") or kind
             geometry.append((kind, rect, angle))
-        pages.append({"geometry": geometry, "sizes": sorted(set(sizes)), "colors": list(dict(colors.most_common(5)))})
+        pages.append({
+            "geometry": geometry,
+            "sizes": sorted(set(sizes)),
+            "colors": list(dict(colors.most_common(5))),
+            "texts": page_texts,
+            "numbers": list(dict.fromkeys(page_nums)),
+        })
     return pages, records, thumbs, unreadable
+
+
+def _number_coverage(src_pages, dst_pages):
+    src_map: dict[str, list[int]] = defaultdict(list)
+    for idx, p in enumerate(src_pages, 1):
+        for num in p.get("numbers") or []:
+            if idx not in src_map[num]:
+                src_map[num].append(idx)
+    dst_set = {num for p in dst_pages for num in (p.get("numbers") or [])}
+    missing = [num for num in src_map if num not in dst_set]
+    missing_pages = sorted({pg for num in missing for pg in src_map[num]})
+    return {
+        "source_unique": len(src_map),
+        "matched": len(src_map) - len(missing),
+        "missing_count": len(missing),
+        "missing": missing[:30],
+        "missing_pages": missing_pages,
+    }
 
 
 def _preservation(before, after):
     # Consume exact instances first, preferring the same page even for repeated logos.
-    _, src, old_thumbs, errors = before
-    _, dst, new_thumbs, failed = after
+    src_pages, src, old_thumbs, errors = before
+    dst_pages, dst, new_thumbs, failed = after
     available = defaultdict(list)
     for kind, value, loc in dst:
         available[kind, value].append(loc)
@@ -102,15 +182,32 @@ def _preservation(before, after):
     unmatched = []
     for kind, key, loc in missing:
         if available[kind, key]:
-            moved.append({**loc, "kind": kind, "to": available[kind, key].pop()["page"]})
+            moved.append({**loc, "kind": kind, "to": available[kind, key].pop(0)["page"]})
             continue
         if kind == "image":
             a = old_thumbs[key]
-            # Re-encoded photos are review candidates only, never proof of exact preservation.
-            near = next((k for k, b in new_thumbs.items() if available[kind, k] and
-                         sum(abs(x-y) for x, y in zip(a, b)) <= 3 * len(a)), None)
-            if near is not None:
-                similar.append({**loc, "to": available[kind, near].pop()["page"]})
+            # Re-encoded photos are review candidates; prefer same-page match before cross-page match.
+            near_same = None
+            near_any = None
+            for k, b in new_thumbs.items():
+                pool = available[kind, k]
+                if not pool:
+                    continue
+                if sum(abs(x - y) for x, y in zip(a, b)) <= 6 * len(a):
+                    here = next((i for i, target in enumerate(pool) if target["page"] == loc["page"]), None)
+                    if here is not None:
+                        near_same = (k, here)
+                        break
+                    if near_any is None:
+                        near_any = k
+            if near_same is not None:
+                k, here = near_same
+                target_pg = available[kind, k].pop(here)["page"]
+                similar.append({**loc, "to": target_pg, "same_page": True})
+                continue
+            if near_any is not None:
+                target_pg = available[kind, near_any].pop(0)["page"]
+                similar.append({**loc, "to": target_pg, "same_page": False})
                 continue
         unmatched.append({**loc, "kind": kind})
     result = {"source_counts": dict(Counter(k for k, _, _ in src)),
@@ -121,6 +218,7 @@ def _preservation(before, after):
         result[label] = rows[:20]
     result["review_pages"] = sorted({r["page"] for r in unmatched + errors + moved + similar})
     result["review_output_pages"] = sorted({r["page"] for r in failed} | {r["to"] for r in moved + similar})
+    result["number_coverage"] = _number_coverage(src_pages, dst_pages)
     return result
 
 
@@ -131,7 +229,7 @@ def _describe(page):
             "anchors": [(k, box) for k, box, _ in geo[:6]]}
 
 
-def audit_pptx(output: Path, source=None, reference=None, pairs=None):
+def audit_pptx(output: Path, source=None, reference=None, pairs=None, outline: bool = False):
     """Page pairs are output:reference. No template or content similarity thresholds."""
     current = _read(output, source is not None)
     pages = current[0]
@@ -149,12 +247,23 @@ def audit_pptx(output: Path, source=None, reference=None, pairs=None):
             if not (1 <= i <= len(pages) and 1 <= j <= len(ref)):
                 raise ValueError(f"Invalid output:reference pair {i}:{j}")
             a, b = pages[i-1], ref[j-1]
+            same_geo = (a["geometry"] == b["geometry"]) or (
+                _normalize_geometry(a["geometry"]) == _normalize_geometry(b["geometry"])
+            )
             rows.append({"output_page": i, "reference_page": j,
-                         "same_geometry": a["geometry"] == b["geometry"],
+                         "same_geometry": same_geo,
                          "output": _describe(a), "reference": _describe(b)})
         report["reference"] = {"pages": len(ref), "compared": len(rows),
                                "geometry_changed": [r["output_page"] for r in rows if not r["same_geometry"]],
                                "pairs": rows[:10]}
     elif not source:
-        report["profiles"] = [{"page": i, **_describe(p)} for i, p in enumerate(pages, 1)]
+        report["profiles"] = [
+            {"page": i, **_describe(p), "texts": p["texts"][:20], "numbers": p["numbers"][:20]}
+            for i, p in enumerate(pages, 1)
+        ]
+    if outline:
+        report["outline"] = [
+            {"page": i, "texts": p["texts"], "numbers": p["numbers"]}
+            for i, p in enumerate(pages, 1)
+        ]
     return report

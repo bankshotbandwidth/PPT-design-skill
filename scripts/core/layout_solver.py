@@ -15,8 +15,95 @@ from typing import Any, Callable
 
 from .schema import VALID_ELEMENT_TYPES
 
+# Legitimate blueprint / slide / macro / layout / element keys that may validly carry an explicit YAML `null`.
+# Any non-string key or unknown key with value `None` is a strong signal of an unquoted ASCII comma
+# inside inline `{...}` YAML (e.g. `{heading: 全域 1,248 个节点}` -> `'248 个节点': None`).
+KNOWN_NULLABLE_BLUEPRINT_KEYS: frozenset[str] = frozenset({
+    # Top-level blueprint & theme keys
+    "title", "size", "theme_id", "layout_profile", "brand_id", "use_brand_logo",
+    "footer_text", "style_reference", "auto_palette_from_cover", "cover_image",
+    "morph", "theme_override", "colors", "textStyles", "tableStyles", "chartPalette",
+    "slides", "pages",
+    # Common slide / chrome / metadata keys
+    "macro", "slug", "pageType", "variant", "dark", "chrome", "notes", "transition",
+    "watermark", "kicker", "section", "subtitle", "source", "tags", "badge",
+    "so_what", "so_what_label", "synthesis", "background", "layout", "elements",
+    "connectors", "connect",
+    # Macro content & visual keys
+    "image", "cutout", "tag", "status_line", "title_size", "org", "author", "date",
+    "contact", "number", "toc_heading", "toc_desc", "items", "left_metric",
+    "left_heading", "left_body", "points", "metrics", "pill_deltas", "takeaway",
+    "takeaway_label", "chart", "callout_number", "callout_label", "insights",
+    "left", "right", "stages", "headers", "rows", "columnWidths", "rowHeights",
+    "note", "layers", "image_fit", "image_shape", "image_frame", "frame_title",
+    "image_caption", "floating_badge", "quote", "attribution", "font_size",
+    "next_steps", "hero", "top_right", "bottom_left", "bottom_right", "tiles",
+    "center_title", "center_sub", "icon", "total", "active", "value", "headline",
+    "body", "active_label", "inactive_label", "active_color", "inactive_color",
+    "quadrants", "x_label", "y_label",
+    # Nested macro item keys
+    "heading", "desc", "delta", "time", "name", "highlight", "modules", "tone",
+    "percent", "status", "before", "after", "x", "y", "color", "label",
+    # Layout solver & connector keys
+    "id", "type", "children", "nodes", "bounds", "flex", "width", "height", "gap",
+    "row_gap", "cols", "padding", "inset", "surface", "fill", "border", "outline",
+    "shadow", "accent_bar", "accent_color", "title_color", "title_size", "text_color",
+    "muted_color", "body_size", "metric", "metric_size", "align", "from", "to",
+    "route", "clearance", "style", "arrow", "curve",
+    # Atomic .page element / text / shape / image / table / chart keys
+    "elementId", "elementType", "opacity", "rotation", "morphId", "morph_id",
+    "content", "text", "fontSize", "fontFamily", "bold", "italic", "lineHeight",
+    "lineHeightPx", "letterSpacing", "wrap", "backgroundColor", "textDirection",
+    "marginTop", "shapeName", "adjustments", "path", "viewBox", "points", "src",
+    "fit", "mode", "crop", "cropShape", "iconName", "rowSpan", "colSpan",
+    "textStyle", "data", "series", "encode", "yAxisIndex", "stack", "legend",
+    "innerRadius", "yAxis", "xAxis", "highlight_categories", "highlight_color",
+    "dim_color", "dimColor", "target_line", "growth_bridge", "alpha", "gradientType",
+    "angle", "stops", "position", "offset", "blur", "cap", "join", "href",
+    "latin", "ea", "top", "bottom",
+})
 
-def validate_layout_inputs(slides: list[dict[str, Any]]) -> None:
+
+def validate_blueprint_null_keys(bp: Any) -> None:
+    """Reject non-string keys and unknown null-valued keys caused by unquoted ASCII commas in inline YAML."""
+    problems: list[str] = []
+
+    def _walk(node: Any, path: str) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if not isinstance(k, str):
+                    problems.append(
+                        f"{path}: unexpected non-string key {k!r} "
+                        "(likely an unquoted ASCII comma inside inline '{...}' YAML truncating a number like 1,248; "
+                        "quote strings containing ',' or use block YAML)"
+                    )
+                    continue
+                if v is None and k not in KNOWN_NULLABLE_BLUEPRINT_KEYS:
+                    problems.append(
+                        f"{path}: unexpected null key {k!r} "
+                        "(likely an unquoted ASCII comma inside inline '{...}' YAML truncating text; "
+                        "quote strings containing ',' or use block YAML)"
+                    )
+                    continue
+                if k in ("slides", "pages") and path == "blueprint" and isinstance(v, list):
+                    for idx, item in enumerate(v, 1):
+                        _walk(item, f"P{idx}")
+                else:
+                    child_path = f"{path}.{k}" if path else k
+                    _walk(v, child_path)
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                _walk(item, f"{path}[{idx}]")
+
+    _walk(bp, "blueprint")
+    if problems:
+        raise ValueError(f"{len(problems)} YAML mapping error(s): " + " | ".join(problems[:10]))
+
+
+def validate_layout_inputs(
+    slides: list[dict[str, Any]],
+    valid_macros: set[str] | frozenset[str] | None = None,
+) -> None:
     """Catch ambiguous or discarded input before writing even the first page."""
     problems = []
 
@@ -63,9 +150,12 @@ def validate_layout_inputs(slides: list[dict[str, Any]]) -> None:
         if not isinstance(slide, dict):
             problems.append(f"{prefix}: expected a slide mapping")
             continue
-        if slide.get("macro") and any(slide.get(k) for k in ("layout", "elements", "connectors", "connect")):
+        macro = slide.get("macro")
+        if macro and valid_macros is not None and macro not in valid_macros:
+            problems.append(f"{prefix}: unknown macro '{macro}'")
+        if macro and any(slide.get(k) for k in ("layout", "elements", "connectors", "connect")):
             problems.append(f"{prefix}: macro would discard layout/elements/connectors; choose one entry")
-        if not slide.get("macro") and (slide.get("image") or slide.get("cutout")):
+        if not macro and (slide.get("image") or slide.get("cutout")):
             problems.append(f"{prefix}: place images in layout/elements using elementType: image and src")
         if "layout" in slide:
             visit(slide["layout"], prefix + ".layout")
@@ -413,7 +503,7 @@ class LayoutSolver:
         fill_col_str = str((fill_cfg or {}).get("color") or "").lower()
         dark_fill = self.is_dark or fill_col_str in ("$primary", "$darkbg", "$accent")
         txt_col = str(node.get("text_color") or ("#FFFFFF" if dark_fill else "$text"))
-        muted_col = str(node.get("muted_color") or ("#CBD5E1" if dark_fill else "$muted"))
+        muted_col = str(node.get("muted_color") or ("$darkMuted" if dark_fill else "$muted"))
         accent_col = str(node.get("accent_color") or ("$darkAccent" if dark_fill else "$primary"))
 
         accent_bar = node.get("accent_bar")

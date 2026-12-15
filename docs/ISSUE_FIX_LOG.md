@@ -49,7 +49,8 @@
 | `ISS-034` | 2026-12-15 | 2026-12-15 | 编译输入歧义、转换丢图与母版装饰遗漏 | 输入预检、对象级容错、继承图形与缺失页回执 | 本地验证 | V3 |
 | `ISS-035` | 2026-12-15 | 2026-12-15 | 浏览器检查异常吞没整稿结果 | 隔离异常、记录覆盖范围和 CLI 耗时 | 本地验证 | V3 |
 | `ISS-036` | 2026-12-15 | 2026-12-15 | 旧稿与参考稿核对困难、重复截图 | 只读成品对照与会话内预览复用 | 本地验证 | V3 |
-| `ISS-037` | 2026-12-15 | 2026-12-15 | SkillHub 打包自检与解压验证 | 调整列表局部变量名，复核标准包与 V3 包 | 本地验证通过 | V3 |
+| `ISS-037` | 2026-12-15 | 2026-12-15 | SkillHub 打包自检与解压验证 | 调整列表局部变量名，复核标准包与 V3 包 | 本地验证通过 | `118cdf2` |
+| `ISS-038` | 2026-12-16 | 2026-12-16 00:45 | V3 全链路逻辑消缺（YAML 逗号截断拦截 / 变体保内容与告警 / `$darkMuted` / 往返巡检 / CLI 懒加载与局部截图） | 阻断行内 `{...}` YAML 未加引号英文逗号导致的空值键静默截断与未知宏名；治理 `layout_variants.py` 与 `layout_profile` 静默丢内容、`split_panel` 副标题重复渲染、`center_poster` Logo 撞框及 `resolved_variants` 真实性，补齐 20 套宏与变体未消费字段告警；清零深底 25 处硬编码冷灰改动态 `$darkMuted`；修复 `convert` 默认 `cover` 裁边与 `audit` 同页相似匹配/拆分形状误报并新增 `--outline` 与 `number_coverage`；CLI 按子命令懒加载与缺包友好 JSON 提示、`-p` 局部截图不覆写全套九宫格及预览字体优先对齐 `Microsoft YaHei` | 已修复（5 套全量回归 100% PASS） | 本次提交 |
 
 ---
 
@@ -999,3 +1000,42 @@
 - 标准包与 V3 包各 201 个文件，安全自检、CRC、文件清单、内网工具名与源码逐文件比对通过。V3 包按预期改写技能名。两包各 48 张透明 PNG 均可解码并含透明像素。
 - 标准包解压后，专项 8 项、核心流水线 6 步、版式 6 项及 7 个场景共 39 页通过。场景检查无硬错误，8D 和品牌发布封面仍各有一处标题末行单字提醒。源码单元与边界测试通过。该套测试额外依赖打包规则排除的研发总览图 `cutouts_sheet.jpg`，首次在包内运行时断言失败，仅向测试副本补入该图后全套通过。
 - 23 页局改副本复核通过。浏览器覆盖全部页面，0 个错误、1 个提醒。导出 23 张图片均保留，138 段文字仅第 13 页标题按预期变化，无几何差异。重复预览复用 23 页，改标题后仅重绘第 13 页并重建第二张总览图。以上均为本机验证，未覆盖内网 WPS 与实际 SkillHub 安装。
+
+---
+
+### `ISS-038`：V3 全链路深度审计与实战反馈 5 项核心逻辑收口修复
+
+- **发现时间**：2026-12-16
+- **修复时间**：2026-12-16 00:45
+- **问题分类**：编译底线拦截 / 变体保内容与透明度 / 深底动态对比度 / 往返巡检保真 / CLI 与预览工程底座（`feat/v3-visual-and-canvas` 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与根因
+结合 `AGENTS.md` 原则开展 V3 源码审计与内部智能体实跑反馈复核，定位出 5 类核心逻辑问题：
+1. **行内 YAML 英文逗号静默截断（P0）**：蓝图流式映射 `{heading: 全域 1,248 个节点}` 中未加引号的 ASCII 逗号被 PyYAML 拆为 `heading: '全域 1'` 与多余空值键 `'248 个节点': None`（纯数字拆为 `int` 键 `248: None`），原预检未拦截导致静默腰斩核心数据；
+2. **`layout_variants.py` 与 `layout_profile` 静默丢字段、重复渲染与 Logo 撞框（P0）**：`editorial`/`split` 主题下 `chapter_divider`（`split_panel`）在无 `items`/`cutout` 时将 `subtitle` 在左右两栏各渲染 1 遍且丢弃 `image`；`poster`/`showcase` 主题下 `closing_loop` 默认 `center_signoff`/`banner_echo` 静默丢弃 `next_steps` 并忽略 `dark` 参数；`toc_editorial` 的 `grid_cards`/`columns` 忽略 `toc_heading`/`toc_desc`；`center_poster` 封面 Logo 与内外双边框重叠；`resolved_variants` 未反映降级后的实际变体；`progress_bars_board` 等宏写了不支持的 `so_what` 或 `timeline_horizontal` 超 5 阶段均静默忽略；
+3. **深底 25 处硬编码冷灰（`#94A3B8` / `#CBD5E1` / `#E2E8F0`）在暖色暗底掉对比度**：换暖橙/酒红等非深蓝 `$darkBg` 后副标题与落款对比度跌破 WCAG 阈值；
+4. **`convert -> export -> audit` 往返误判与缺少轻巡检摘要**：`converter_pptx.py` 将无 `srcRect` 的原图默认设为 `cover` 导致导出静默裁边、`audit --source` 误报 `unmatched`；`similar_images` 跨页倒序弹出未优先同页匹配；带文字形状拆分后导致 `same_geometry` 在无改动往返时恒报 `False`；重写重排场景缺少每页文本大纲与关键数字覆盖率汇总；
+5. **CLI 启动无依赖预检、局部 `-p` 截图覆写全套九宫格及预览字宽回退偏差**：`byd_ppt.py` 顶层全量 eager import 导致缺任一依赖直接抛原始 `ModuleNotFoundError`；`screenshot -p 1,3` 复用目录时直接覆写 `contact_sheet.png`；`blocked_urls` 跨页污染缓存；`renderer_html.py` 默认中文回退将 `MiSans` 排在 `Microsoft YaHei` 之前，与 WPS 导出字宽存在偏差。
+
+#### 2. 修复方案与改动文件
+1. **`scripts/core/layout_solver.py` + `scripts/core/skeleton_expander.py`**：
+   - 新增 `validate_blueprint_null_keys()` 与 `KNOWN_NULLABLE_BLUEPRINT_KEYS`，在建目录写页前拦截所有非字符串键与未知空值键；`validate_layout_inputs()` 同步校验未知 `macro` 名称；
+   - 新增 `MACRO_CONSUMED_FIELDS`、`VARIANT_UNCONSUMED_FIELDS` 与 `_warn_unconsumed_macro_fields()`，对 20 套宏与显式变体中所有非空未消费字段输出明确 `style_warnings`；补齐 `_header_and_footer` 对 `kicker` 的承接及 `timeline_horizontal` 的 `_cap_items(..., 5)` 截断告警；
+   - 新增 `derive_dark_muted_color()` 动态派生满足 WCAG `>= 5.2:1` 的 `$darkMuted`（随 `theme_override` 修改 `darkBg`/`darkText` 自动重算），清零 `skeleton_expander.py`、`layout_variants.py`、`layout_solver.py` 共 25 处深底冷灰硬编码。
+2. **`scripts/core/layout_variants.py`**：
+   - `resolve_macro_variant()` 在未显式指定 `variant` 时优先保全用户已填内容（`next_steps`、`image`、`items`、`status_line`），并前置全部能力降级使 `resolved_variants` 100% 真实；
+   - 修复 `split_panel` 副标题双重渲染（仅当右侧有 `items`/`cutout` 时才显示 `chapter_left_note`）及 `items > 4` 截断告警；修复 `center_poster` Logo 缩进至内框线内（`y=54, right_x=896`）；`toc_editorial` 的 `grid_cards`/`columns` 回退承接 `toc_heading`/`toc_desc`、`dark_split` 深色主题加竖分隔线；`closing_loop` 变体尊重显式 `dark` 参数。
+3. **`scripts/core/converter_pptx.py` + `scripts/core/exporter_pptx.py` + `scripts/core/audit_pptx.py`**：
+   - `convert` 无 `srcRect` 的常规图与背景图默认改为 `fit: {mode: fill}`（导出端背景图同步尊重 `bg.fit.mode`）；
+   - `audit_pptx.py` 改为 `similar_images` 优先同页匹配并标明 `same_page`；新增 `_normalize_geometry()` 消除拆分形状伪几何变化误报；新增 `--outline` 每页文本与关键数字大纲及 `number_coverage` 关键数字覆盖率只读核对。
+4. **`scripts/byd_ppt.py` + `scripts/core/renderer_html.py` + `README.md` + `SKILL.md` + `references/pptd-spec.md`**：
+   - CLI 改为按子命令懒加载并增加 `_find_missing_deps()` 依赖预检（返回结构化 `MissingDependency` JSON 与 `pip install` 提示），纯离线 `media` 零三方依赖可直跑；
+   - `screenshot -p` 局部渲染默认不覆写全套 `contact_sheet.png`，全套重截跨 9 页阈值时自动清理残留旧分页图，修复 `blocked_urls` 按单页统计；`_font_family_css()` 调整 `微软雅黑 / Microsoft YaHei` 优先于 `MiSans`；同步对齐文档口径。
+5. **`tests/test_feedback_regression.py`**：
+   - 新增 5 组专项回归测试（`test_yaml_inline_comma_guard`、`test_variants_content_preservation_and_unconsumed_warnings`、`test_dark_muted_warm_dark_bg_contrast`、`test_convert_export_audit_roundtrip_and_outline`、`test_cli_lazy_deps_partial_screenshot_and_font_parity`）。
+
+#### 3. 验证结果
+- `python -m compileall -q scripts`：0 错误；
+- `test_feedback_regression.py`：**13/13 PASS**；`test_core_pipeline.py`：**6/6 PASS**（`0 error / 0 warning`）；`test_layout_regression.py`：**6/6 PASS**；`test_unit_and_edge_cases.py`：**15/15 组 PASS**；`run_e2e_7scenarios_benchmark.py`：**7/7 场景（39 页）PASS**（全量 `0 Error`）；
+- 重新打包 `dist/byd-ppt-maker.zip` 与 `dist/byd-ppt-maker-v3.zip`（安全特征自检 0 命中）并同步本机验证环境。

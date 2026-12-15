@@ -14,6 +14,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sys
 from time import perf_counter
@@ -24,18 +25,29 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.core.checker import check_deck_full
-from scripts.core.converter_pptx import convert_pptx_to_pptd
-from scripts.core.exporter_pptx import export_pptd_to_pptx
-from scripts.core.patch_deck import (
-    delete_slide,
-    patch_slide_element,
-    patch_slide_text,
-    rollback_deck,
-    switch_deck_theme,
-)
-from scripts.core.renderer_html import render_deck_screenshots
-from scripts.core.skeleton_expander import compile_blueprint_to_pptd
+_CMD_DEPS: dict[str, tuple[tuple[str, str], ...]] = {
+    "compile": (("yaml", "PyYAML"),),
+    "check": (("yaml", "PyYAML"), ("PIL", "Pillow")),
+    "screenshot": (("yaml", "PyYAML"), ("PIL", "Pillow"), ("playwright", "playwright")),
+    "export": (("yaml", "PyYAML"), ("PIL", "Pillow"), ("lxml", "lxml"), ("pptx", "python-pptx")),
+    "convert": (("yaml", "PyYAML"), ("PIL", "Pillow"), ("lxml", "lxml"), ("pptx", "python-pptx")),
+    "audit": (("PIL", "Pillow"), ("lxml", "lxml"), ("pptx", "python-pptx")),
+    "patch": (("yaml", "PyYAML"),),
+    "style-dna": (("PIL", "Pillow"),),
+    "probe-media": (("PIL", "Pillow"),),
+    "media": (),
+}
+
+
+def _find_missing_deps(cmd: str, include_playwright: bool = True) -> list[str]:
+    reqs = list(_CMD_DEPS.get(cmd, ()))
+    if cmd == "check" and include_playwright:
+        reqs.append(("playwright", "playwright"))
+    missing: list[str] = []
+    for mod_name, pip_name in reqs:
+        if importlib.util.find_spec(mod_name) is None and pip_name not in missing:
+            missing.append(pip_name)
+    return missing
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -75,11 +87,12 @@ def main(argv: list[str] | None = None) -> int:
     p_conv.add_argument("pptx", type=Path)
     p_conv.add_argument("-o", "--output", type=Path, default=None)
 
-    p_audit = sub.add_parser("audit", help="Inspect PPTX geometry or compare output with original and reference")
+    p_audit = sub.add_parser("audit", help="Inspect PPTX geometry, text/number outline, or compare output with original and reference")
     p_audit.add_argument("pptx", type=Path)
     p_audit.add_argument("--source", type=Path, help="Original PPTX whose content should be preserved")
     p_audit.add_argument("--reference", type=Path, help="Reference PPTX for layout comparison")
     p_audit.add_argument("--pairs", help="Output:reference page pairs, e.g. 1:1,3:5")
+    p_audit.add_argument("--outline", action="store_true", help="Include per-page text outline and key numbers")
 
     # patch
     p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
@@ -123,6 +136,16 @@ def main(argv: list[str] | None = None) -> int:
         payload["elapsed_ms"] = round((perf_counter() - started) * 1000, 1)
         print(json.dumps(payload, ensure_ascii=False))
 
+    missing = _find_missing_deps(args.cmd, include_playwright=not getattr(args, "no_dom", False))
+    if missing:
+        emit({
+            "ok": False,
+            "error": f"Missing required Python package(s) for '{args.cmd}': {', '.join(missing)}. Install with: pip install {' '.join(missing)}",
+            "missing_packages": missing,
+            "error_type": "MissingDependency",
+        })
+        return 1
+
     try:
         return _run(args, emit)
     except Exception as exc:
@@ -132,12 +155,14 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args, emit) -> int:
     if args.cmd == "compile":
+        from scripts.core.skeleton_expander import compile_blueprint_to_pptd
         report: dict[str, object] = {}
         entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report)
         emit({"ok": True, "pptd": str(entry), **report})
         return 0
 
     if args.cmd == "check":
+        from scripts.core.checker import check_deck_full
         res = check_deck_full(
             args.deck,
             page_spec=args.page,
@@ -153,6 +178,7 @@ def _run(args, emit) -> int:
         return 0 if res["ok"] else 1
 
     if args.cmd == "screenshot":
+        from scripts.core.renderer_html import render_deck_screenshots
         res = render_deck_screenshots(
             args.deck,
             out_dir=args.output,
@@ -165,6 +191,7 @@ def _run(args, emit) -> int:
         return 0
 
     if args.cmd == "export":
+        from scripts.core.exporter_pptx import export_pptd_to_pptx
         report: dict[str, object] = {}
         out = export_pptd_to_pptx(
             args.deck,
@@ -176,6 +203,7 @@ def _run(args, emit) -> int:
         return 0
 
     if args.cmd == "convert":
+        from scripts.core.converter_pptx import convert_pptx_to_pptd
         summary = {}
         entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary)
         emit({"ok": True, "pptd": str(entry), "summary": summary})
@@ -183,10 +211,17 @@ def _run(args, emit) -> int:
 
     if args.cmd == "audit":
         from scripts.core.audit_pptx import audit_pptx
-        emit({"ok": True, **audit_pptx(args.pptx, args.source, args.reference, args.pairs)})
+        emit({"ok": True, **audit_pptx(args.pptx, args.source, args.reference, args.pairs, outline=args.outline)})
         return 0
 
     if args.cmd == "patch":
+        from scripts.core.patch_deck import (
+            delete_slide,
+            patch_slide_element,
+            patch_slide_text,
+            rollback_deck,
+            switch_deck_theme,
+        )
         if args.action == "text":
             res = patch_slide_text(args.deck, args.page, args.element_id, args.text)
         elif args.action == "el":
