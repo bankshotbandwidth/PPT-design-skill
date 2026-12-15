@@ -9,6 +9,8 @@ Design Principles:
   3. Graceful Fallback: If a brand ID or SVG file is missing, silently falls back to
      the original crisp text brand_mark without ever breaking rendering.
 """
+from __future__ import annotations
+
 import json
 import re
 from functools import lru_cache

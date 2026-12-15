@@ -6,6 +6,8 @@ Extracts dominant & accent colors from any local hero image (< 30ms via Pillow)
 and derives a cohesive set of poster theme_tokens (bg, surface, ink, muted,
 accent, accent2, border) so typography and cards naturally harmonize with the art.
 """
+from __future__ import annotations
+
 import argparse
 import colorsys
 import json

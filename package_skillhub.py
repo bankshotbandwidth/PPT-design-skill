@@ -63,6 +63,8 @@ SECURITY_PATTERNS = [
     (r"0x5412", "XOR 0x5412"),
     (r"setuid", "setuid"),
     (r"(?i)bullet", "bullet (SkillHub sensitive word)"),
+    (r"\bexec\(", "exec("),
+    (r"\beval\(", "eval("),
 ]
 
 

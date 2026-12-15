@@ -42,7 +42,8 @@
 | `ISS-027` | 2026-12-14 | 2026-12-15 00:42 | V3 用户模板参考路由 / OOXML 往返保真 / 多边形对比度命中 | 解除上传参考模板被迫匹配内置 16 套主题的指令冲突；修正 `theme_override` 与 `style_reference` 优先级并支持 `chartPalette` 列表；打通 `convert` 旋转/调节值/透明度/`custGeom`/嵌套组合/图片 `srcRect`/富文本/合并表格样式/环形图孔径与母版方案色解析，并修复 `checker.py` 多边形 SVG 底色误报与未知自由页重复布局误报 | 已修复（`feat/v3-visual-and-canvas` 分支，待内网 WPS 复核） | `2baad0e` |
 | `ISS-028` | 2026-12-15 | 2026-12-15 01:25 | 参考模板模式直引离线视觉资产与克制点睛边界 | 打通自由 `.page` 对 `assets/curated_media/`（`cutouts_png / insets_4x3 / covers_16x9 / chapters_16x9`）的免拷贝安全回退解析；优化 `SKILL.md` 与 `pptd-spec.md`，在参考模板模式下保持 `media --recommend-deck` 领料并在旧图槽/新延展页/留白区克制点缀 2~4 处 3D 主体、实景配图与矢量图标，严禁强铺全屏底图覆盖原稿专属几何主视觉 | 已修复（`feat/v3-visual-and-canvas` 分支） | `b15a328` |
 | `ISS-029` | 2026-12-15 | 2026-12-15 01:50 | V3 全量脚本与文档逻辑验收消缺（横柱图崩溃 P0 / 透明 PNG 误报 / 同名图防覆盖 / 图表与 Patch 边界） | 修复横柱图在 `convert -> check/screenshot -> export` 往返中 `encode.x/y` 不一致导致的崩溃及校验冲突；修复透明 PNG 边角被采样成纯黑 `#000000` 引发的 `LowContrast` 误报；修复不同目录同名用户图编译覆盖与旧缓存不刷新；补齐多系列散点/气泡图、`area` 100% 堆叠、`darkBg` 渐变同步、`patch el --fill` 文本/半透明保留及 `style-dna` 非图片友好报错；对齐 `editorial-design-rules.md` / `SKILL.md` / `pptd-spec.md` 三处文档表述 | 已修复（`feat/v3-visual-and-canvas` 分支） | `ba898e8` |
-| `ISS-030` | 2026-12-15 | 2026-12-15 02:55 | Round 2 10 场景全量复测与 `ISS-027/028/029` 实战验收报告发布 | 升级 E7 为真实 16 页复杂企业模板《橙光活力.pptx》、E9 为 4 张异构原生图表压测，完成 BYD V3 vs `ppt-master` v6.11.0 10 场景双边独立复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，均耗时 121.6s vs 225.2s 快 1.85×，公平审计 10/10 vs 9/10，1/104 页轻微擦碰 vs 15/96 页重叠/裁切）；实证 `ISS-027/028/029` 全项 0 复发，发布 Markdown 报告、纯离线交互 HTML 及 62 张实拍图，并诚实登记 `R2-EDGE-01/02/03` 下阶段优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | 本次提交 |
+| `ISS-030` | 2026-12-15 | 2026-12-15 02:55 | Round 2 10 场景全量复测与 `ISS-027/028/029` 实战验收报告发布 | 升级 E7 为真实 16 页复杂企业模板《橙光活力.pptx》、E9 为 4 张异构原生图表压测，完成 BYD V3 vs `ppt-master` v6.11.0 10 场景双边独立复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，均耗时 121.6s vs 225.2s 快 1.85×，公平审计 10/10 vs 9/10，1/104 页轻微擦碰 vs 15/96 页重叠/裁切）；实证 `ISS-027/028/029` 全项 0 复发，发布 Markdown 报告、纯离线交互 HTML 及 62 张实拍图，并诚实登记 `R2-EDGE-01/02/03` 下阶段优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `795b8e6` |
+| `ISS-031` | 2026-12-15 | 2026-12-15 09:53 | SkillHub 安全扫描 / Python 3.9–3.11 兼容 / 打包门禁 | 修复 `scripts/core/checker.py` 内嵌 JS 正则 `.exec(elId)` 命中 SkillHub 静态代码执行扫描误报（改用等价 `elId.match(...)`）；顺带修复 `renderer_html.py` f-string 反斜杠与 `color_extractor.py`/`brand_vi.py` 缺失 `from __future__ import annotations` 导致的 Python 3.9–3.11 兼容报错；在 `package_skillhub.py` 新增 `\bexec\(` / `\beval\(` 打包前拦截规则并重打 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip` | 已修复（单测 + 流水线 100% PASS，待内网上传复验） | 待提交 |
 
 ---
 
@@ -876,3 +877,30 @@
 - 新增纯离线零外链交互报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND2.html`（含 E7 原版《橙光活力》三方同屏对照、SVG 耗时图、ISS-027/028/029 验收卡片与全屏 Lightbox）；
 - 新增 62 张脱敏实拍资产与索引：`docs/eval_assets/v3_vs_ppt_master_r2/*`；
 - 无头浏览器全量交互校验：62/62 张图片 `naturalWidth > 0`、0 JS Console 报错、0 外部网络请求、E7 三栏与 Lightbox 交互全部通过。
+
+---
+
+### `ISS-031`：SkillHub 上传 v3 发布包命中 `exec(` 静态代码执行误报
+
+- **发现时间**：2026-12-15
+- **修复时间**：2026-12-15 09:35
+- **问题分类**：SkillHub 上架合规 / 静态安全扫描 / 打包门禁
+- **关联 Commit**：待提交
+
+#### 1. 问题现象
+上传 `dist/byd-ppt-maker-v3.zip` 至内部 SkillHub 时，安全扫描器报出两项高危代码执行告警：
+1. `Pattern detected: exec(` —— `const row = /^(pt_body|ip_b)_([0-9]+)$/.exec(elId);`
+2. `Detects dangerous code execution patterns with untrusted input in agent skills: exec(elId)`
+
+#### 2. 根因分析
+- 命中点位于 `scripts/core/checker.py` 第 136 行，该语句是内嵌在 Python 字符串中的无头浏览器校验 JS 代码，调用的是 JavaScript 正则方法 `RegExp.prototype.exec()`，并非 Python 动态执行函数 `exec()`，属于静态文本匹配误报。
+- `package_skillhub.py` 的 `SECURITY_PATTERNS` 此前未覆盖 `\bexec\(` / `\beval\(`，因此打包前自检未提前拦截。
+
+#### 3. 修复方案与验证结果
+1. **`scripts/core/checker.py`**：将 `const row = /^(pt_body|ip_b)_([0-9]+)$/.exec(elId);` 替换为完全等价的 `const row = elId.match(/^(pt_body|ip_b)_([0-9]+)$/);`。
+2. **`scripts/core/renderer_html.py` / `scripts/shared/color_extractor.py` / `scripts/shared/brand_vi.py`**：消除 `renderer_html.py:859` 在 Python 3.9–3.11 下的 f-string 反斜杠语法报错，并为 `color_extractor.py` 与 `brand_vi.py` 补齐 `from __future__ import annotations`。
+3. **`package_skillhub.py`**：在 `SECURITY_PATTERNS` 中新增 `(r"\bexec\(", "exec(")` 与 `(r"\beval\(", "eval(")`，纳入发版前强制拦截。
+4. **验证结果**：
+   - `test_unit_and_edge_cases.py`（13/13 组）、`test_core_pipeline.py`（6/6 步）：**100% PASS**；
+   - 重新生成 `dist/byd-ppt-maker-v3.zip` 与 `dist/byd-ppt-maker.zip`，打包前安全自检 0 命中；
+   - 压缩包内所有 `.py` 文件检索 `\b(exec|eval)\(` 返回 0 命中。

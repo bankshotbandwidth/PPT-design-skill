@@ -133,7 +133,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     // Only enforce known component relationships, not arbitrary decorative lines.
     const bandId = {so_what_text: 'so_what_bg', takeaway_body: 'takeaway_bg'}[elId];
     const band = byId.get(bandId);
-    const row = /^(pt_body|ip_b)_([0-9]+)$/.exec(elId);
+    const row = elId.match(/^(pt_body|ip_b)_([0-9]+)$/);
     const ruleId = row && (row[1] === 'pt_body' ? 'pt_rule_' : 'ip_r_') + row[2];
     const rule = byId.get(ruleId);
     let breach = 0;

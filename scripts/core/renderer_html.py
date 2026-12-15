@@ -856,7 +856,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         for ci, cat in enumerate(cats):
             cy_mid = top_pad + (ci + 0.5) * slot_h
             is_hl_cat = bool(hl_cats) and cat in hl_cats
-            parts.append(f'<text x="{lbl_pad - 8:.1f}" y="{cy_mid + 3.5:.1f}" font-size="10.5"{" font-weight=\"700\"" if is_hl_cat else ""} text-anchor="end" fill="{text_col if is_hl_cat else muted_col}">{html_lib.escape(cat)}</text>')
+            fw_attr = ' font-weight="700"' if is_hl_cat else ''
+            parts.append(f'<text x="{lbl_pad - 8:.1f}" y="{cy_mid + 3.5:.1f}" font-size="10.5"{fw_attr} text-anchor="end" fill="{text_col if is_hl_cat else muted_col}">{html_lib.escape(cat)}</text>')
         for s_idx, s in enumerate(series):
             s_enc = s.get("encode") or {}
             vi = col_idx.get(s_enc.get(val_key) or s_enc.get(cat_key), default_vi)
