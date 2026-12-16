@@ -35,9 +35,11 @@ from .layout_variants import (
 )
 from .schema import (
     HEX_RE,
+    atomic_write_text,
     cap_items_with_feedback,
     check_compile_overwrite_guard,
     contrast_ratio,
+    deck_write_lock,
     dump_yaml_clean,
     load_yaml_safe,
     make_image_fit,
@@ -3277,6 +3279,19 @@ def compile_blueprint_to_pptd(
     slides_in = list(bp.get("slides") or bp.get("pages") or [])
     validate_layout_inputs(slides_in, valid_macros=frozenset(MACRO_REGISTRY.keys()))
 
+    with deck_write_lock(out_dir, action="compile_force" if force else "compile"):
+        return _compile_blueprint_locked(blueprint_path, out_dir, bp, slides_in, report=report, force=force)
+
+
+def _compile_blueprint_locked(
+    blueprint_path: Path,
+    out_dir: Path,
+    bp: dict[str, Any],
+    slides_in: list[Any],
+    report: dict[str, Any] | None = None,
+    *,
+    force: bool = False,
+) -> Path:
     overwrite_backup_rev = check_compile_overwrite_guard(out_dir, force=force)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -3559,7 +3574,7 @@ def compile_blueprint_to_pptd(
 
         slug = str(spec_copy.get("slug") or page_obj.get("pageType") or "slide")
         fname = f"{idx:02d}_{slug}.page"
-        (pages_dir / fname).write_text(dump_yaml_clean(page_obj), encoding="utf-8")
+        atomic_write_text(pages_dir / fname, dump_yaml_clean(page_obj))
         page_refs.append(f"pages/{fname}")
 
     pptd_obj: dict[str, Any] = {
@@ -3575,7 +3590,7 @@ def compile_blueprint_to_pptd(
     if brand_id:
         pptd_obj["brandId"] = brand_id
     entry_path = out_dir / "deck.pptd"
-    entry_path.write_text(dump_yaml_clean(pptd_obj), encoding="utf-8")
+    atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
     write_deck_state(
         out_dir,
         source="compile",

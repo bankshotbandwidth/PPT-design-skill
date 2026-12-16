@@ -155,6 +155,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(args, emit)
     except Exception as exc:
+        if type(exc).__name__ == "DeckWriteLockError":
+            emit({"ok": False, "error": str(exc), "error_type": "DeckConcurrentWriteConflict", **getattr(exc, "details", {})})
+            return 1
         emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__})
         return 1
 

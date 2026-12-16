@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
 import sys
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,7 @@ from .schema import (
     find_pptd_entry,
     parse_fit_position,
     parse_hex_rgba,
+    record_deck_export,
     resolve_color,
     resolve_deck_media_path,
     validate_deck_static,
@@ -287,11 +290,14 @@ def _write_rich_text_frame(
         p = tf.paragraphs[0] if pi == 0 else tf.add_paragraph()
         al_key = pinfo.get("align") or align[0]
         p.alignment = H_ALIGN_MAP.get(al_key, PP_ALIGN.LEFT)
-        # Office percentage spacing scales font metrics, CSS scales the em.
-        # Use exact points for plain body copy only. Preserve mixed-size rich runs.
+        # Office percentage spacing (spcPct) scales CJK font metrics (~1.32x em for Microsoft YaHei),
+        # pushing titles & body text 4-6pt downward vs CSS line-height (which scales the em directly).
+        # Use exact spcPts for plain text; preserve percentage spacing for rich HTML runs.
         exact = plain and base_style.get("lineHeightPx")
         if exact:
             p.line_spacing = Pt(float(exact))
+        elif plain and base_lh:
+            p.line_spacing = Pt(round(base_fs * max(1.12, float(base_lh)), 2))
         elif base_lh:
             p.line_spacing = float(base_lh)
         if pi > 0:
@@ -791,10 +797,14 @@ def export_pptd_to_pptx(
                         else:
                             cell.fill.background()
 
+                        cell_align = merged.get("align") or ["left", "middle"]
                         cell.margin_left = Pt(6)
                         cell.margin_right = Pt(6)
                         cell.margin_top = Pt(4)
                         cell.margin_bottom = Pt(4)
+                        # In OOXML tables, vertical alignment lives on <a:tcPr anchor="ctr"/> (cell.vertical_anchor),
+                        # NOT on <a:txBody><a:bodyPr/>; set it explicitly so Office/WPS matches HTML vertical-align.
+                        cell.vertical_anchor = V_ALIGN_MAP.get(cell_align[1] if len(cell_align) > 1 else "middle", MSO_ANCHOR.MIDDLE)
                         apply_cell_borders_ooxml(cell._tc, merged.get("border"), tc)
                         lat_f, ea_f = _split_font_family(merged.get("fontFamily"), safe_office_fonts=safe_office_fonts)
                         used_fonts.update(f for f in (lat_f, ea_f) if f)
@@ -802,16 +812,17 @@ def export_pptd_to_pptx(
                             cell.text_frame,
                             cell_spec.get("text", ""),
                             merged,
-                            merged.get("align") or ["left", "middle"],
+                            cell_align,
                             True,
                             tc,
                             safe_office_fonts=safe_office_fonts,
                         )
-                        # Re-apply cell padding after _write_rich_text_frame zeros margins
+                        # Re-apply cell padding & vertical anchor after _write_rich_text_frame zeros margins
                         cell.text_frame.margin_left = Pt(6)
                         cell.text_frame.margin_right = Pt(6)
                         cell.text_frame.margin_top = Pt(3)
                         cell.text_frame.margin_bottom = Pt(3)
+                        cell.vertical_anchor = V_ALIGN_MAP.get(cell_align[1] if len(cell_align) > 1 else "middle", MSO_ANCHOR.MIDDLE)
                         ci += 1
 
             elif et == "chart":
@@ -820,7 +831,17 @@ def export_pptd_to_pptx(
         svg_pool.close()
 
     out_pptx.parent.mkdir(parents=True, exist_ok=True)
-    prs.save(str(out_pptx))
+    tmp_pptx = out_pptx.parent / f".{out_pptx.name}.{os.getpid()}.{time.time_ns()}.tmp.pptx"
+    try:
+        prs.save(str(tmp_pptx))
+        os.replace(tmp_pptx, out_pptx)
+    finally:
+        if tmp_pptx.exists():
+            try:
+                tmp_pptx.unlink()
+            except OSError:
+                pass
+    record_deck_export(deck_root, out_pptx)
     if report is not None:
         for st_def in (theme.get("textStyles") or {}).values():
             if isinstance(st_def, dict) and st_def.get("fontFamily"):

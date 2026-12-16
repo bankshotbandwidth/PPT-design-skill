@@ -11,10 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from .schema import (
+    atomic_write_text,
+    deck_write_lock,
     dump_yaml_clean,
     find_pptd_entry,
     load_yaml_safe,
     parse_hex_rgba,
+    restore_deck_snapshot,
     snapshot_deck_dir,
     write_deck_state,
 )
@@ -87,30 +90,31 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
-    rev = _snapshot_deck(root)
-    pptd, err = load_yaml_safe(entry)
-    if err or not isinstance(pptd, dict):
-        raise ValueError(err)
-    pages = pptd.get("pages") or []
-    if page_num < 1 or page_num > len(pages):
-        raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
-    pfile = root / pages[page_num - 1]
-    pdata, perr = load_yaml_safe(pfile)
-    if perr or not isinstance(pdata, dict):
-        raise ValueError(perr)
+    with deck_write_lock(root, action="patch_text"):
+        rev = _snapshot_deck(root)
+        pptd, err = load_yaml_safe(entry)
+        if err or not isinstance(pptd, dict):
+            raise ValueError(err)
+        pages = pptd.get("pages") or []
+        if page_num < 1 or page_num > len(pages):
+            raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
+        pfile = root / pages[page_num - 1]
+        pdata, perr = load_yaml_safe(pfile)
+        if perr or not isinstance(pdata, dict):
+            raise ValueError(perr)
 
-    updated = False
-    for el in pdata.get("elements") or []:
-        if el.get("elementId") == element_id and el.get("elementType") == "text":
-            el.setdefault("content", {})["text"] = new_text
-            updated = True
-            break
-    if not updated:
-        raise KeyError(f"Text element '{element_id}' not found on page {page_num}")
+        updated = False
+        for el in pdata.get("elements") or []:
+            if el.get("elementId") == element_id and el.get("elementType") == "text":
+                el.setdefault("content", {})["text"] = new_text
+                updated = True
+                break
+        if not updated:
+            raise KeyError(f"Text element '{element_id}' not found on page {page_num}")
 
-    pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
-    write_deck_state(root, source="patch", patched=True, action="patch_text")
-    return {"rev_backup": rev, "page": page_num, "elementId": element_id, "status": "patched"}
+        atomic_write_text(pfile, dump_yaml_clean(pdata))
+        st = write_deck_state(root, source="patch", patched=True, action="patch_text")
+        return {"rev_backup": rev, "version": st["version"], "page": page_num, "elementId": element_id, "status": "patched"}
 
 
 def patch_slide_element(
@@ -128,76 +132,78 @@ def patch_slide_element(
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
-    rev = _snapshot_deck(root)
-    pptd, err = load_yaml_safe(entry)
-    if err or not isinstance(pptd, dict):
-        raise ValueError(err)
-    pages = pptd.get("pages") or []
-    if page_num < 1 or page_num > len(pages):
-        raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
-    pfile = root / pages[page_num - 1]
-    pdata, perr = load_yaml_safe(pfile)
-    if perr or not isinstance(pdata, dict):
-        raise ValueError(perr)
+    with deck_write_lock(root, action="patch_el"):
+        rev = _snapshot_deck(root)
+        pptd, err = load_yaml_safe(entry)
+        if err or not isinstance(pptd, dict):
+            raise ValueError(err)
+        pages = pptd.get("pages") or []
+        if page_num < 1 or page_num > len(pages):
+            raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
+        pfile = root / pages[page_num - 1]
+        pdata, perr = load_yaml_safe(pfile)
+        if perr or not isinstance(pdata, dict):
+            raise ValueError(perr)
 
-    target_el = None
-    for el in pdata.get("elements") or []:
-        if el.get("elementId") == element_id:
-            target_el = el
-            break
-    if target_el is None:
-        raise KeyError(f"Element '{element_id}' not found on page {page_num}")
+        target_el = None
+        for el in pdata.get("elements") or []:
+            if el.get("elementId") == element_id:
+                target_el = el
+                break
+        if target_el is None:
+            raise KeyError(f"Element '{element_id}' not found on page {page_num}")
 
-    changed: list[str] = []
-    if bounds is not None:
-        if len(bounds) != 4:
-            raise ValueError("bounds must have exactly 4 numbers: x,y,w,h")
-        target_el["bounds"] = [float(v) for v in bounds]
-        changed.append("bounds")
-    if font_size is not None:
-        target_el.setdefault("content", {})["fontSize"] = float(font_size)
-        changed.append("fontSize")
-    if fit is not None or fit_position is not None:
-        existing_fit = dict(target_el.get("fit") or {}) if isinstance(target_el.get("fit"), dict) else {}
-        if fit is not None:
-            raw_fit = fit.strip()
-            if ":" in raw_fit and fit_position is None:
-                fit_m, fit_position = (part.strip() for part in raw_fit.split(":", 1))
-                fit_m = fit_m.lower()
+        changed: list[str] = []
+        if bounds is not None:
+            if len(bounds) != 4:
+                raise ValueError("bounds must have exactly 4 numbers: x,y,w,h")
+            target_el["bounds"] = [float(v) for v in bounds]
+            changed.append("bounds")
+        if font_size is not None:
+            target_el.setdefault("content", {})["fontSize"] = float(font_size)
+            changed.append("fontSize")
+        if fit is not None or fit_position is not None:
+            existing_fit = dict(target_el.get("fit") or {}) if isinstance(target_el.get("fit"), dict) else {}
+            if fit is not None:
+                raw_fit = fit.strip()
+                if ":" in raw_fit and fit_position is None:
+                    fit_m, fit_position = (part.strip() for part in raw_fit.split(":", 1))
+                    fit_m = fit_m.lower()
+                else:
+                    fit_m = raw_fit.lower()
+                if fit_m not in ("cover", "contain", "fill"):
+                    raise ValueError(f"Unsupported fit mode: {fit}")
+                existing_fit["mode"] = fit_m
             else:
-                fit_m = raw_fit.lower()
-            if fit_m not in ("cover", "contain", "fill"):
-                raise ValueError(f"Unsupported fit mode: {fit}")
-            existing_fit["mode"] = fit_m
-        else:
-            existing_fit.setdefault("mode", "cover")
-        if fit_position is not None:
-            pos_clean = fit_position.strip()
-            if pos_clean:
-                existing_fit["position"] = pos_clean
-        target_el["fit"] = existing_fit
-        changed.append("fit")
-    if fill is not None:
-        if target_el.get("elementType") == "text":
-            target_el.setdefault("content", {})["color"] = fill.strip()
-            changed.append("color")
-        else:
-            existing_fill = target_el.get("fill")
-            new_fill: dict[str, Any] = {"type": "solid", "color": fill.strip()}
-            if isinstance(existing_fill, dict) and "alpha" in existing_fill:
-                new_fill["alpha"] = existing_fill["alpha"]
-            target_el["fill"] = new_fill
-            changed.append("fill")
+                existing_fit.setdefault("mode", "cover")
+            if fit_position is not None:
+                pos_clean = fit_position.strip()
+                if pos_clean:
+                    existing_fit["position"] = pos_clean
+            target_el["fit"] = existing_fit
+            changed.append("fit")
+        if fill is not None:
+            if target_el.get("elementType") == "text":
+                target_el.setdefault("content", {})["color"] = fill.strip()
+                changed.append("color")
+            else:
+                existing_fill = target_el.get("fill")
+                new_fill: dict[str, Any] = {"type": "solid", "color": fill.strip()}
+                if isinstance(existing_fill, dict) and "alpha" in existing_fill:
+                    new_fill["alpha"] = existing_fill["alpha"]
+                target_el["fill"] = new_fill
+                changed.append("fill")
 
-    pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
-    write_deck_state(root, source="patch", patched=True, action="patch_el")
-    return {
-        "rev_backup": rev,
-        "page": page_num,
-        "elementId": element_id,
-        "changed": changed,
-        "status": "patched",
-    }
+        atomic_write_text(pfile, dump_yaml_clean(pdata))
+        st = write_deck_state(root, source="patch", patched=True, action="patch_el")
+        return {
+            "rev_backup": rev,
+            "version": st["version"],
+            "page": page_num,
+            "elementId": element_id,
+            "changed": changed,
+            "status": "patched",
+        }
 
 
 def switch_deck_theme(
@@ -210,6 +216,17 @@ def switch_deck_theme(
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
+    with deck_write_lock(root, action="patch_theme"):
+        return _switch_deck_theme_locked(root, entry, theme_id=theme_id, brand_id=brand_id, enable_brand_logo=enable_brand_logo)
+
+
+def _switch_deck_theme_locked(
+    root: Path,
+    entry: Path,
+    theme_id: str | None = None,
+    brand_id: str | None = None,
+    enable_brand_logo: bool | None = None,
+) -> dict[str, Any]:
     rev = _snapshot_deck(root)
     pptd, err = load_yaml_safe(entry)
     if err or not isinstance(pptd, dict):
@@ -312,9 +329,9 @@ def switch_deck_theme(
                 pd["elements"] = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
                 pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
 
-    entry.write_text(dump_yaml_clean(pptd), encoding="utf-8")
-    write_deck_state(root, source="patch", patched=True, action="patch_theme")
-    return {"rev_backup": rev, "themeId": pptd.get("themeId"), "brandId": pptd.get("brandId")}
+    atomic_write_text(entry, dump_yaml_clean(pptd))
+    st = write_deck_state(root, source="patch", patched=True, action="patch_theme")
+    return {"rev_backup": rev, "version": st["version"], "themeId": pptd.get("themeId"), "brandId": pptd.get("brandId")}
 
 
 def delete_slide(deck_dir: Path, page_num: int) -> dict[str, Any]:
@@ -322,29 +339,23 @@ def delete_slide(deck_dir: Path, page_num: int) -> dict[str, Any]:
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
-    rev = _snapshot_deck(root)
-    pptd, _ = load_yaml_safe(entry)
-    pages = list(pptd.get("pages") or [])
-    if page_num < 1 or page_num > len(pages):
-        raise IndexError(f"Page {page_num} out of range")
-    removed = pages.pop(page_num - 1)
-    pptd["pages"] = pages
-    entry.write_text(dump_yaml_clean(pptd), encoding="utf-8")
-    write_deck_state(root, source="patch", patched=True, action="delete_slide")
-    return {"rev_backup": rev, "removed": removed, "remaining": len(pages)}
+    with deck_write_lock(root, action="delete_slide"):
+        rev = _snapshot_deck(root)
+        pptd, _ = load_yaml_safe(entry)
+        pages = list(pptd.get("pages") or [])
+        if page_num < 1 or page_num > len(pages):
+            raise IndexError(f"Page {page_num} out of range")
+        removed = pages.pop(page_num - 1)
+        pptd["pages"] = pages
+        atomic_write_text(entry, dump_yaml_clean(pptd))
+        st = write_deck_state(root, source="patch", patched=True, action="delete_slide")
+        return {"rev_backup": rev, "version": st["version"], "removed": removed, "remaining": len(pages)}
 
 
 def rollback_deck(deck_dir: Path, rev: int) -> dict[str, Any]:
     entry = find_pptd_entry(deck_dir)
     root = entry.parent if entry else deck_dir
-    snap = root / ".snapshots" / f"rev_{rev}"
-    if not snap.exists():
-        raise FileNotFoundError(f"Snapshot rev_{rev} not found")
-    for f in snap.glob("*.pptd"):
-        shutil.copy2(f, root / f.name)
-    if (snap / "pages").exists():
-        if (root / "pages").exists():
-            shutil.rmtree(root / "pages")
-        shutil.copytree(snap / "pages", root / "pages")
-    write_deck_state(root, source="patch", patched=True, action=f"rollback_rev_{rev}")
-    return {"restored_rev": rev}
+    with deck_write_lock(root, action=f"rollback_rev_{rev}"):
+        info = restore_deck_snapshot(root, rev)
+        st = write_deck_state(root, source="patch", patched=True, action=f"rollback_rev_{rev}")
+        return {**info, "version": st["version"]}

@@ -25,7 +25,7 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import qn
 
-from .schema import contrast_ratio, dump_yaml_clean
+from .schema import atomic_write_text, contrast_ratio, deck_write_lock, dump_yaml_clean, write_deck_state
 
 EMU_PER_PT = 12700.0
 
@@ -879,5 +879,7 @@ def convert_pptx_to_pptd(
         "pages": page_refs,
     }
     entry_path = target_dir / f"{pptx_path.stem}.pptd"
-    entry_path.write_text(dump_yaml_clean(pptd_obj), encoding="utf-8")
+    with deck_write_lock(target_dir, action="convert"):
+        atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
+        write_deck_state(target_dir, source="convert", patched=False, action="convert")
     return entry_path

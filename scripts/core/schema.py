@@ -7,14 +7,17 @@ extensions (optional brand VI header/footer metadata & high-level macro support)
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import json
+import os
 import re
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import yaml
 
@@ -691,7 +694,10 @@ def validate_deck_static(
                 ))
 
         if page_dirty and auto_fix:
-            ppath.write_text(dump_yaml_clean(pdata), encoding="utf-8")
+            with deck_write_lock(root, action="check_auto_fix"):
+                snapshot_deck_dir(root)
+                atomic_write_text(ppath, dump_yaml_clean(pdata))
+                write_deck_state(root, source="patch", patched=True, action="check_auto_fix")
 
         loaded_pages.append((pnum, rel, pdata))
 
@@ -749,6 +755,8 @@ def cap_items_with_feedback(
 
 
 DECK_STATE_FILE = ".deck_state.json"
+DECK_LOCK_FILE = ".deck.lock"
+MEDIA_CAS_DIR = "_media_cas"
 
 
 class DeckOverwriteConflictError(RuntimeError):
@@ -759,8 +767,141 @@ class DeckOverwriteConflictError(RuntimeError):
         self.details = details
 
 
+class DeckWriteLockError(RuntimeError):
+    """Raised when concurrent writers contend for the same deck directory or optimistic version check fails."""
+
+    def __init__(self, message: str, details: dict[str, Any]):
+        super().__init__(message)
+        self.details = details
+
+
+def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    """Write text to a sibling temporary file and atomically replace target so interrupted writes never corrupt files."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{time.time_ns()}.tmp"
+    try:
+        with open(tmp, "w", encoding=encoding) as fh:
+            fh.write(text)
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@contextlib.contextmanager
+def deck_write_lock(
+    deck_root: Path,
+    *,
+    action: str = "write",
+    timeout_s: float = 1.5,
+    stale_s: float = 120.0,
+) -> Iterator[Path]:
+    """Acquire an exclusive per-deck lockfile via atomic O_CREAT|O_EXCL to prevent concurrent write corruption."""
+    deck_root.mkdir(parents=True, exist_ok=True)
+    lock_file = deck_root / DECK_LOCK_FILE
+    deadline = time.monotonic() + max(0.0, float(timeout_s))
+    acquired = False
+    payload = json.dumps({"pid": os.getpid(), "action": action, "ts": time.time()}, ensure_ascii=False)
+    while True:
+        try:
+            fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                os.write(fd, payload.encode("utf-8"))
+            finally:
+                os.close(fd)
+            acquired = True
+            break
+        except FileExistsError:
+            # Break obviously stale locks left by crashed processes
+            try:
+                age = time.time() - lock_file.stat().st_mtime
+                if age > stale_s:
+                    lock_file.unlink(missing_ok=True)
+                    continue
+            except OSError:
+                continue
+            if time.monotonic() >= deadline:
+                holder: dict[str, Any] = {}
+                try:
+                    holder = json.loads(lock_file.read_text(encoding="utf-8"))
+                except Exception:
+                    holder = {}
+                raise DeckWriteLockError(
+                    f"Deck '{deck_root}' is currently locked by another write operation ({holder.get('action') or 'unknown'}).",
+                    {
+                        "deck_dir": str(deck_root),
+                        "lock_file": str(lock_file),
+                        "requested_action": action,
+                        "holder": holder,
+                        "reason": "concurrent_write_lock",
+                    },
+                )
+            time.sleep(0.03)
+    try:
+        yield lock_file
+    finally:
+        if acquired:
+            try:
+                lock_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def collect_deck_media_refs(deck_root: Path) -> list[str]:
+    """Collect sorted unique deck-local relative media paths referenced by deck.pptd and all its .page files."""
+    entry = find_pptd_entry(deck_root)
+    if not entry or not entry.is_file():
+        return []
+    root = entry.parent.resolve()
+    pptd, _ = load_yaml_safe(entry)
+    if not isinstance(pptd, dict):
+        return []
+    refs: set[str] = set()
+
+    def _add_src(src_val: Any) -> None:
+        s = str(src_val or "").strip()
+        if not s or s.startswith(("http://", "https://", "data:")):
+            return
+        cand = (root / s).resolve()
+        try:
+            rel = cand.relative_to(root)
+        except ValueError:
+            return
+        if cand.is_file():
+            refs.add(rel.as_posix())
+
+    for rel_p in pptd.get("pages") or []:
+        pf = root / str(rel_p)
+        pd, _ = load_yaml_safe(pf)
+        if not isinstance(pd, dict):
+            continue
+        bg = pd.get("background")
+        if isinstance(bg, dict) and bg.get("src"):
+            _add_src(bg.get("src"))
+        for el in pd.get("elements") or []:
+            if isinstance(el, dict) and el.get("src"):
+                _add_src(el.get("src"))
+    return sorted(refs)
+
+
 def compute_deck_fingerprint(deck_root: Path) -> str:
-    """Compute a short deterministic SHA-256 fingerprint of deck.pptd and all referenced .page files."""
+    """Compute a deterministic SHA-256 fingerprint of deck.pptd, all referenced .page files, and referenced local media."""
     entry = find_pptd_entry(deck_root)
     h = hashlib.sha256()
     if not entry or not entry.exists():
@@ -778,6 +919,13 @@ def compute_deck_fingerprint(deck_root: Path) -> str:
         h.update(b"\0")
         if pf.is_file():
             h.update(pf.read_bytes())
+    for m_rel in collect_deck_media_refs(root):
+        mf = root / m_rel
+        h.update(b"\0M:")
+        h.update(m_rel.encode("utf-8"))
+        h.update(b"\0")
+        if mf.is_file():
+            h.update(_sha256_file(mf).encode("ascii"))
     return h.hexdigest()[:16]
 
 
@@ -793,9 +941,11 @@ def list_deck_snapshots(deck_root: Path) -> list[int]:
 
 
 def snapshot_deck_dir(deck_root: Path) -> int:
-    """Save a restorable rev_N snapshot of *.pptd and pages/ before destructive or patch edits."""
+    """Save a restorable rev_N snapshot of *.pptd, pages/, and content-addressed immutable copies of referenced media."""
     snap_root = deck_root / ".snapshots"
     snap_root.mkdir(exist_ok=True)
+    cas_root = snap_root / MEDIA_CAS_DIR
+    cas_root.mkdir(exist_ok=True)
     existing = list_deck_snapshots(deck_root)
     next_rev = (existing[-1] + 1) if existing else 1
     dst = snap_root / f"rev_{next_rev}"
@@ -804,7 +954,102 @@ def snapshot_deck_dir(deck_root: Path) -> int:
         shutil.copy2(f, dst / f.name)
     if (deck_root / "pages").exists():
         shutil.copytree(deck_root / "pages", dst / "pages", dirs_exist_ok=True)
+
+    # Deduplicated immutable CAS media backup (same content hash is never copied twice across revisions)
+    media_manifest: dict[str, dict[str, Any]] = {}
+    for m_rel in collect_deck_media_refs(deck_root):
+        src_m = deck_root / m_rel
+        if not src_m.is_file():
+            continue
+        digest = _sha256_file(src_m)
+        ext = src_m.suffix.lower() or ".bin"
+        cas_name = f"{digest}{ext}"
+        cas_dst = cas_root / cas_name
+        if not cas_dst.exists():
+            tmp_cas = cas_root / f".{cas_name}.{os.getpid()}.tmp"
+            try:
+                shutil.copy2(src_m, tmp_cas)
+                os.replace(tmp_cas, cas_dst)
+            finally:
+                if tmp_cas.exists():
+                    tmp_cas.unlink(missing_ok=True)
+        media_manifest[m_rel] = {
+            "sha256": digest,
+            "cas": cas_name,
+            "size": src_m.stat().st_size,
+        }
+    atomic_write_text(
+        dst / "media_manifest.json",
+        json.dumps(media_manifest, ensure_ascii=False, indent=2),
+    )
     return next_rev
+
+
+def restore_deck_snapshot(deck_root: Path, rev: int) -> dict[str, Any]:
+    """Restore *.pptd, pages/, and immutable CAS media files for rev_N with SHA-256 verification."""
+    snap_root = deck_root / ".snapshots"
+    snap = snap_root / f"rev_{rev}"
+    if not snap.exists():
+        raise FileNotFoundError(f"Snapshot rev_{rev} not found")
+    cas_root = snap_root / MEDIA_CAS_DIR
+
+    # Stage pages restoration safely so an interruption never leaves deck without pages/
+    if (snap / "pages").exists():
+        stage_pages = deck_root / f".pages_restore_{os.getpid()}_{time.time_ns()}"
+        old_pages = deck_root / f".pages_old_{os.getpid()}_{time.time_ns()}"
+        try:
+            shutil.copytree(snap / "pages", stage_pages)
+            if (deck_root / "pages").exists():
+                os.replace(deck_root / "pages", old_pages)
+            os.replace(stage_pages, deck_root / "pages")
+        except Exception:
+            if not (deck_root / "pages").exists() and old_pages.exists():
+                os.replace(old_pages, deck_root / "pages")
+            raise
+        finally:
+            if stage_pages.exists():
+                shutil.rmtree(stage_pages, ignore_errors=True)
+            if old_pages.exists():
+                shutil.rmtree(old_pages, ignore_errors=True)
+
+    for f in snap.glob("*.pptd"):
+        atomic_write_text(deck_root / f.name, f.read_text(encoding="utf-8"))
+
+    restored_media: list[str] = []
+    missing_media: list[str] = []
+    mf_path = snap / "media_manifest.json"
+    if mf_path.is_file():
+        try:
+            manifest = json.loads(mf_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            manifest = {}
+        for m_rel, info in sorted(manifest.items()):
+            cas_file = cas_root / str(info.get("cas") or "")
+            expected_sha = str(info.get("sha256") or "")
+            target_m = deck_root / m_rel
+            if not cas_file.is_file():
+                missing_media.append(m_rel)
+                continue
+            target_m.parent.mkdir(parents=True, exist_ok=True)
+            # Only overwrite target if missing or digest differs
+            if not target_m.is_file() or _sha256_file(target_m) != expected_sha:
+                tmp_m = target_m.parent / f".{target_m.name}.{os.getpid()}.tmp"
+                try:
+                    shutil.copy2(cas_file, tmp_m)
+                    os.replace(tmp_m, target_m)
+                finally:
+                    if tmp_m.exists():
+                        tmp_m.unlink(missing_ok=True)
+            if target_m.is_file() and (not expected_sha or _sha256_file(target_m) == expected_sha):
+                restored_media.append(m_rel)
+            else:
+                missing_media.append(m_rel)
+
+    return {
+        "restored_rev": rev,
+        "restored_media": restored_media,
+        "missing_media": missing_media,
+    }
 
 
 def read_deck_state(deck_root: Path) -> dict[str, Any] | None:
@@ -825,10 +1070,25 @@ def write_deck_state(
     patched: bool,
     action: str,
     blueprint: str | None = None,
+    expected_version: int | None = None,
 ) -> dict[str, Any]:
     prev = read_deck_state(deck_root) or {}
+    prev_ver = int(prev.get("version") or 0)
+    if expected_version is not None and prev_ver != int(expected_version):
+        raise DeckWriteLockError(
+            f"Optimistic version mismatch on '{deck_root}': expected v{expected_version}, found v{prev_ver}.",
+            {
+                "deck_dir": str(deck_root),
+                "expected_version": int(expected_version),
+                "actual_version": prev_ver,
+                "reason": "stale_version_conflict",
+            },
+        )
     fp = compute_deck_fingerprint(deck_root)
+    new_ver = prev_ver + 1
     state: dict[str, Any] = {
+        "version": new_ver,
+        "parent_version": prev_ver if prev_ver > 0 else None,
         "source": source if not patched else str(prev.get("source") or source),
         "compiled_fingerprint": fp if (source == "compile" and not patched) else str(prev.get("compiled_fingerprint") or ""),
         "current_fingerprint": fp,
@@ -839,8 +1099,26 @@ def write_deck_state(
     bp_val = blueprint if blueprint is not None else prev.get("blueprint")
     if bp_val:
         state["blueprint"] = str(bp_val)
-    (deck_root / DECK_STATE_FILE).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    if prev.get("last_export"):
+        state["last_export"] = prev["last_export"]
+    atomic_write_text(deck_root / DECK_STATE_FILE, json.dumps(state, ensure_ascii=False, indent=2))
     return state
+
+
+def record_deck_export(deck_root: Path, out_pptx: Path) -> None:
+    """Record the latest exported PPTX path & deck version in .deck_state.json (best-effort)."""
+    try:
+        prev = read_deck_state(deck_root)
+        if not isinstance(prev, dict):
+            return
+        prev["last_export"] = {
+            "path": str(out_pptx),
+            "version": int(prev.get("version") or 1),
+            "fingerprint": compute_deck_fingerprint(deck_root),
+        }
+        atomic_write_text(deck_root / DECK_STATE_FILE, json.dumps(prev, ensure_ascii=False, indent=2))
+    except OSError:
+        pass
 
 
 def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int | None:

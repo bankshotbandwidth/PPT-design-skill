@@ -1172,3 +1172,438 @@ class Feedback(unittest.TestCase):
         self.assertEqual(r2["rebuilt_sheets"], ["contact_sheet.png"])
         self.assertEqual(r2["overview_metrics"]["title_jump_pages"], [])
         self.assertNotEqual(sheet_path.read_bytes(), sheet_before)
+
+    def test_task13_numeric_attribution_and_chart_editability(self):
+        """Task 13: catch swapped attribution/years/YoY-MoM, dropped sign, unit change, renamed series & chart editability."""
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.oxml.ns import qn
+        from pptx.util import Inches
+
+        def _make_deck(
+            path: Path,
+            *,
+            texts: list[str] | None = None,
+            kpi_cards: list[tuple[str, str]] | None = None,
+            table_rows: list[list[str]] | None = None,
+            chart_spec: dict | None = None,
+        ) -> Path:
+            prs = Presentation()
+            prs.slide_width = Inches(13.333)
+            prs.slide_height = Inches(7.5)
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            for idx, t in enumerate(texts or []):
+                tb = sl.shapes.add_textbox(Inches(0.5), Inches(0.4 + idx * 0.55), Inches(12), Inches(0.45))
+                tb.text_frame.text = t
+            for idx, (lbl, val) in enumerate(kpi_cards or []):
+                x = 0.6 + idx * 3.0
+                sl.shapes.add_textbox(Inches(x), Inches(2.2), Inches(2.4), Inches(0.4)).text_frame.text = lbl
+                sl.shapes.add_textbox(Inches(x), Inches(2.65), Inches(2.4), Inches(0.5)).text_frame.text = val
+            if table_rows:
+                tbl = sl.shapes.add_table(
+                    len(table_rows), len(table_rows[0]), Inches(0.5), Inches(3.4), Inches(5.5), Inches(1.4)
+                ).table
+                for r_i, row in enumerate(table_rows):
+                    for c_i, cell_v in enumerate(row):
+                        tbl.cell(r_i, c_i).text = cell_v
+            if chart_spec:
+                cd = CategoryChartData()
+                cd.categories = chart_spec["categories"]
+                for s_name, s_vals in chart_spec["series"]:
+                    cd.add_series(s_name, s_vals, number_format=chart_spec.get("number_format", "General"))
+                ch = sl.shapes.add_chart(
+                    XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(6.5), Inches(3.2), Inches(6.0), Inches(3.5), cd
+                ).chart
+                if chart_spec.get("strip_workbook"):
+                    ext = ch._element.find(qn("c:externalData"))
+                    if ext is not None:
+                        ch._element.remove(ext)
+            prs.save(str(path))
+            return path
+
+        # Baseline source deck with prose, KPI cards, table, and native chart
+        src = _make_deck(
+            self.d / "t13_src.pptx",
+            texts=[
+                "甲组 60%，乙组 20%",
+                "2024年 120万元，2025年 180万元",
+                "营收同比 +15%，毛利率 -12%",
+            ],
+            kpi_cards=[("北区占比", "68%"), ("南区占比", "32%")],
+            table_rows=[
+                ["指标", "2024", "2025"],
+                ["营收", "120万元", "180万元"],
+                ["同比增速", "+15%", "-12%"],
+            ],
+            chart_spec={
+                "categories": ["Q1", "Q2"],
+                "series": [("营收", [0.6, 0.2])],
+                "number_format": "0%",
+            },
+        )
+
+        # 1. Clean equivalent deck (120.0 == 120 + benign label expansion 'Q3营收同比') -> 0 attribution mismatches
+        eq = _make_deck(
+            self.d / "t13_eq.pptx",
+            texts=[
+                "甲组 60.0%，乙组 20.0%",
+                "2024年 120.0万元，2025年 180.0万元",
+                "Q3营收同比 +15.0%，毛利率 -12.0%",
+            ],
+            kpi_cards=[("北区占比", "68.0%"), ("南区占比", "32.0%")],
+            table_rows=[
+                ["指标", "2024", "2025"],
+                ["营收", "120.0万元", "180.0万元"],
+                ["同比增速", "+15.0%", "-12.0%"],
+            ],
+            chart_spec={
+                "categories": ["Q1", "Q2"],
+                "series": [("营收", [0.60, 0.20])],
+                "number_format": "0.0%",
+            },
+        )
+        c_eq, r_eq = self.cli("audit", eq, "--source", src)
+        self.assertEqual(c_eq, 0, r_eq)
+        self.assertTrue(r_eq["content"]["attribution"]["clean"], r_eq["content"]["attribution"])
+        self.assertEqual(r_eq["content"]["attribution"]["mismatch_count"], 0)
+        self.assertTrue(r_eq["chart_editability"]["ooxml_editable"], r_eq["chart_editability"])
+        self.assertEqual(r_eq["chart_editability"]["with_embedded_workbook"], 1)
+        self.assertFalse(r_eq["chart_editability"]["ui_edit_verified"])
+
+        # 2. Swapped percentages, years, YoY->MoM, KPI cards, table columns, and chart points
+        #    Flat number_coverage sees 0 missing numbers, while attribution MUST catch every swap!
+        swapped = _make_deck(
+            self.d / "t13_swapped.pptx",
+            texts=[
+                "甲组 20%，乙组 60%",
+                "2024年 180万元，2025年 120万元",
+                "营收环比 +15%，毛利率 -12%",
+            ],
+            kpi_cards=[("北区占比", "32%"), ("南区占比", "68%")],
+            table_rows=[
+                ["指标", "2025", "2024"],
+                ["营收", "120万元", "180万元"],
+                ["环比增速", "+15%", "-12%"],
+            ],
+            chart_spec={
+                "categories": ["Q1", "Q2"],
+                "series": [("营收", [0.2, 0.6])],
+                "number_format": "0%",
+            },
+        )
+        c_sw, r_sw = self.cli("audit", swapped, "--source", src, "--full")
+        self.assertEqual(c_sw, 0, r_sw)
+        # Flat number_coverage misses all of these swaps (0 missing numbers)
+        self.assertEqual(r_sw["content"]["number_coverage"]["missing_count"], 0)
+        attr_sw = r_sw["content"]["attribution"]
+        self.assertFalse(attr_sw["clean"], attr_sw)
+        self.assertGreaterEqual(attr_sw["by_kind"].get("text", 0), 7, attr_sw)
+        self.assertGreaterEqual(attr_sw["by_kind"].get("table", 0), 4, attr_sw)
+        self.assertEqual(attr_sw["by_kind"].get("chart", 0), 2, attr_sw)
+        self.assertIn("attribution_swapped", attr_sw["by_reason"])
+        self.assertIn("qualifier_changed", attr_sw["by_reason"])
+        self.assertIn("value_swapped", attr_sw["by_reason"])
+
+        # 3. Dropped negative sign (-12% -> 12%) across prose, table, and chart
+        src_sign = _make_deck(
+            self.d / "t13_src_sign.pptx",
+            texts=["毛利率 -12%"],
+            table_rows=[["指标", "Q1"], ["增速", "-12%"]],
+            chart_spec={"categories": ["Q1", "Q2"], "series": [("利润", [-12, 40])]},
+        )
+        dst_sign = _make_deck(
+            self.d / "t13_dst_sign.pptx",
+            texts=["毛利率 12%"],
+            table_rows=[["指标", "Q1"], ["增速", "12%"]],
+            chart_spec={"categories": ["Q1", "Q2"], "series": [("利润", [12, 40])]},
+        )
+        _, r_sign = self.cli("audit", dst_sign, "--source", src_sign)
+        attr_sign = r_sign["content"]["attribution"]
+        self.assertFalse(attr_sign["clean"])
+        self.assertEqual(attr_sign["by_reason"].get("sign_changed"), 3, attr_sign)
+
+        # 4. Unit change (120万元 -> 120元, 60% -> 60, chart 0% -> General)
+        src_unit = _make_deck(
+            self.d / "t13_src_unit.pptx",
+            texts=["预算 120万元，占比 60%"],
+            chart_spec={"categories": ["Q1"], "series": [("占比", [0.6])], "number_format": "0%"},
+        )
+        dst_unit = _make_deck(
+            self.d / "t13_dst_unit.pptx",
+            texts=["预算 120元，占比 60"],
+            chart_spec={"categories": ["Q1"], "series": [("占比", [0.6])], "number_format": "General"},
+        )
+        _, r_unit = self.cli("audit", dst_unit, "--source", src_unit)
+        attr_unit = r_unit["content"]["attribution"]
+        self.assertFalse(attr_unit["clean"])
+        self.assertEqual(attr_unit["by_reason"].get("unit_changed"), 3, attr_unit)
+
+        # 5. Renamed chart series (营收 -> 利润) with identical values
+        src_ser = _make_deck(
+            self.d / "t13_src_ser.pptx",
+            chart_spec={"categories": ["Q1", "Q2"], "series": [("营收", [120, 180])]},
+        )
+        dst_ser = _make_deck(
+            self.d / "t13_dst_ser.pptx",
+            chart_spec={"categories": ["Q1", "Q2"], "series": [("利润", [120, 180])]},
+        )
+        _, r_ser = self.cli("audit", dst_ser, "--source", src_ser)
+        attr_ser = r_ser["content"]["attribution"]
+        self.assertFalse(attr_ser["clean"])
+        self.assertEqual(attr_ser["by_reason"].get("series_renamed"), 2, attr_ser)
+
+        # 6. Chart editability: stripped embedded workbook & rasterized chart detection
+        dst_nowb = _make_deck(
+            self.d / "t13_nowb.pptx",
+            chart_spec={"categories": ["Q1", "Q2"], "series": [("营收", [120, 180])], "strip_workbook": True},
+        )
+        _, r_nowb = self.cli("audit", dst_nowb, "--source", src_ser)
+        ce_nowb = r_nowb["chart_editability"]
+        self.assertFalse(ce_nowb["ooxml_editable"], ce_nowb)
+        self.assertEqual(ce_nowb["with_cache"], 1)
+        self.assertEqual(ce_nowb["with_embedded_workbook"], 0)
+        self.assertEqual(ce_nowb["missing_workbook_pages"], [1])
+
+        dst_raster = _make_deck(self.d / "t13_raster.pptx", texts=["仅放了图表截图"])
+        _, r_rast = self.cli("audit", dst_raster, "--source", src_ser)
+        ce_rast = r_rast["chart_editability"]
+        self.assertFalse(ce_rast["ooxml_editable"], ce_rast)
+        self.assertEqual(ce_rast["chart_count"], 0)
+        self.assertEqual(ce_rast["source_chart_count"], 1)
+        self.assertEqual(ce_rast["dropped_or_rasterized_charts"], 1)
+
+    def test_task14_parity_harness_and_samples(self):
+        """Task 14: 8-sample Browser-vs-Office parity suite compiles cleanly with 0 check errors and editable native PPTX."""
+        from tests import render_parity_regression as rpr
+
+        out_dir = self.d / "parity_smoke"
+        # Always verify checkpoints 1-3 (compile, DOM check, native PPTX + editable chart) cleanly & quickly.
+        rep = rpr.run_parity_suite(out_dir, skip_office=True)
+        self.assertEqual(rep["checkpoint_compile"]["pages"], 8)
+        self.assertEqual(rep["checkpoint_compile"]["missing_media"], [])
+        self.assertEqual(rep["checkpoint_compile"]["style_warnings"], [])
+        self.assertTrue(rep["checkpoint_check"]["ok"], rep["checkpoint_check"]["issues"])
+        self.assertEqual(rep["checkpoint_check"]["error_count"], 0)
+        self.assertTrue(rep["checkpoint_ooxml"]["chart_editability"]["ooxml_editable"])
+        self.assertFalse(rep["checkpoint_ooxml"]["chart_editability"]["ui_edit_verified"])
+        self.assertTrue((out_dir / "parity_report.json").is_file())
+        self.assertTrue((out_dir / "parity_8samples.pptx").is_file())
+
+    def test_task15_rendering_parity_ooxml_fixes(self):
+        """Task 15: verify OOXML fixes for bar zero-baseline, table cell tcPr vertical anchor, and exact spcPts title line spacing."""
+        from pptx import Presentation
+        from pptx.enum.text import MSO_ANCHOR
+        from pptx.oxml.ns import qn
+
+        bp = self.d / "bp_t15.yaml"
+        bp.write_text(yaml.safe_dump({
+            "title": "渲染一致性三项修复验证",
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "bar_zero",
+                    "macro": "chart_left_insights",
+                    "title": "窄区间非负柱状图强制零基线校验",
+                    "subtitle": "副标题与标题保持精确行距对齐",
+                    "chart": {
+                        "data": {"cols": ["Q", "A"], "rows": [["Q1", 92], ["Q2", 95], ["Q3", 98]]},
+                        "series": [{"type": "bar", "name": "达标率", "encode": {"x": "Q", "y": "A"}}],
+                    },
+                    "insights": [{"title": "要点", "body": "柱图必须从 0 起画"}],
+                },
+                {
+                    "slug": "bar_neg_and_custom",
+                    "macro": "chart_left_insights",
+                    "title": "含负值柱图不得被错误截零",
+                    "chart": {
+                        "data": {"cols": ["Q", "A"], "rows": [["Q1", -15], ["Q2", 25]]},
+                        "series": [{"type": "bar", "name": "增速", "encode": {"x": "Q", "y": "A"}}],
+                    },
+                    "insights": [{"title": "要点", "body": "保留负值区"}],
+                },
+                {
+                    "slug": "tbl_valign",
+                    "macro": "table_three_line",
+                    "title": "表格表头单元格垂直居中校验",
+                    "headers": ["项", "数值"],
+                    "rows": [["甲组", "60%"], ["乙组", "20%"]],
+                },
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        deck = self.d / "deck_t15"
+        out_pptx = self.d / "out_t15.pptx"
+        self.assertEqual(self.cli("compile", bp, "-o", deck)[0], 0)
+        self.assertEqual(self.cli("export", deck, "-o", out_pptx)[0], 0)
+
+        prs = Presentation(str(out_pptx))
+        # 1. P1 bar chart: non-negative narrow range [92,95,98] explicitly sets minimum_scale == 0.0
+        ch1 = next(s.chart for s in prs.slides[0].shapes if s.has_chart)
+        self.assertEqual(ch1.value_axis.minimum_scale, 0.0)
+
+        # 2. P1 action_title: exact spcPts (not spcPct) prevents 4-6pt downward sink in Office/LibreOffice
+        title_shp = next(
+            s for s in prs.slides[0].shapes
+            if s.has_text_frame and "窄区间非负柱状图" in s.text
+        )
+        pPr = title_shp.text_frame.paragraphs[0]._p.pPr
+        self.assertIsNotNone(pPr.find(".//" + qn("a:spcPts")), pPr.xml)
+        self.assertIsNone(pPr.find(".//" + qn("a:spcPct")), pPr.xml)
+
+        # 3. P2 negative bar chart: minimum_scale must NOT be forced to 0.0
+        ch2 = next(s.chart for s in prs.slides[1].shapes if s.has_chart)
+        self.assertNotEqual(ch2.value_axis.minimum_scale, 0.0)
+
+        # 4. P3 table header & body cells: explicit <a:tcPr anchor="ctr"/> via cell.vertical_anchor
+        tbl = next(s.table for s in prs.slides[2].shapes if s.has_table)
+        self.assertEqual(tbl.cell(0, 0).vertical_anchor, MSO_ANCHOR.MIDDLE)
+        self.assertEqual(tbl.cell(1, 0).vertical_anchor, MSO_ANCHOR.MIDDLE)
+        self.assertEqual(tbl.cell(0, 0)._tc.tcPr.get("anchor"), "ctr")
+
+    def test_task16_cas_media_rollback_atomic_export_and_write_lock(self):
+        """Task 16: CAS media snapshot rollback, atomic PPTX export on interruption, concurrent write lock & state lineage."""
+        import threading
+        from PIL import Image
+        from pptx import Presentation
+        from scripts.core import patch_deck, schema
+
+        # 0. Build 2-slide deck with a red hero image
+        red_src = self.d / "hero.png"
+        Image.new("RGB", (200, 120), (220, 30, 30)).save(red_src)
+        bp = self.d / "bp_t16.yaml"
+        bp.write_text(yaml.safe_dump({
+            "title": "版本与媒体恢复测试",
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "p1",
+                    "macro": "image_left_points",
+                    "title": "原始标题V1",
+                    "image": str(red_src),
+                    "points": [{"heading": "要点1", "body": "内容1"}],
+                },
+                {
+                    "slug": "p2",
+                    "macro": "two_col_compare",
+                    "title": "未修改的第二页",
+                    "left": {"title": "A", "items": ["左1"]},
+                    "right": {"title": "B", "items": ["右1"]},
+                },
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+        deck = self.d / "deck_t16"
+        c0, r0 = self.cli("compile", bp, "-o", deck)
+        self.assertEqual(c0, 0, r0)
+        p2_orig_bytes = (deck / "pages" / "02_p2.page").read_bytes()
+        st1 = schema.read_deck_state(deck)
+        self.assertEqual(st1["version"], 1)
+        self.assertIsNone(st1["parent_version"])
+
+        # 1. Patch title (creates rev_1 with red hero.png in CAS), then overwrite SAME-NAME media/hero.png with BLUE!
+        cp1, rp1 = self.cli("patch", "text", deck, "-p", "1", "--id", "action_title", "--text", "修改标题V2")
+        self.assertEqual(cp1, 0, rp1)
+        self.assertEqual(rp1["rev_backup"], 1)
+        self.assertEqual(rp1["version"], 2)
+
+        deck_hero = deck / "media" / "hero.png"
+        self.assertTrue(deck_hero.is_file())
+        red_bytes = deck_hero.read_bytes()
+        Image.new("RGB", (200, 120), (20, 70, 220)).save(deck_hero)
+        blue_bytes = deck_hero.read_bytes()
+        self.assertNotEqual(red_bytes, blue_bytes)
+
+        # Patch again (creates rev_2 with blue hero.png in CAS), verify CAS stores both hashes deduplicated
+        cp2, rp2 = self.cli("patch", "text", deck, "-p", "1", "--id", "action_title", "--text", "修改标题V3")
+        self.assertEqual(cp2, 0, rp2)
+        cas_files = list((deck / ".snapshots" / "_media_cas").glob("*"))
+        self.assertEqual(len(cas_files), 2)
+        # Re-snapshotting without media change must NOT add duplicate CAS files
+        schema.snapshot_deck_dir(deck)
+        self.assertEqual(len(list((deck / ".snapshots" / "_media_cas").glob("*"))), 2)
+
+        # Rollback to rev_1 -> BOTH title ('原始标题V1') AND red hero.png bytes restored! Untouched P2 intact!
+        crb, rrb = self.cli("patch", "rollback", deck, "--rev", "1")
+        self.assertEqual(crb, 0, rrb)
+        self.assertEqual(rrb["missing_media"], [])
+        self.assertIn("media/hero.png", rrb["restored_media"])
+        self.assertEqual(deck_hero.read_bytes(), red_bytes)
+        p1_doc = yaml.safe_load((deck / "pages" / "01_p1.page").read_text("utf-8"))
+        t1 = next(e["content"]["text"] for e in p1_doc["elements"] if e["elementId"] == "action_title")
+        self.assertEqual(t1, "原始标题V1")
+        self.assertEqual((deck / "pages" / "02_p2.page").read_bytes(), p2_orig_bytes)
+
+        # 2. Atomic PPTX export + interruption safety: existing valid PPTX stays intact when a later export fails mid-save
+        out_pptx = self.d / "deliverable.pptx"
+        ce1, re1 = self.cli("export", deck, "-o", out_pptx)
+        self.assertEqual(ce1, 0, re1)
+        valid_bytes = out_pptx.read_bytes()
+        self.assertEqual(len(Presentation(str(out_pptx)).slides), 2)
+        st_exp = schema.read_deck_state(deck)
+        self.assertEqual(st_exp["last_export"]["path"], str(out_pptx))
+        self.assertEqual(st_exp["last_export"]["version"], st_exp["version"])
+
+        from pptx.presentation import Presentation as PptxPresentationCls
+
+        def _broken_save(self_prs, target_path):
+            Path(target_path).write_bytes(b"corrupted-half-written-zip")
+            raise OSError("simulated disk full during export")
+
+        with patch.object(PptxPresentationCls, "save", _broken_save):
+            ce2, re2 = self.cli("export", deck, "-o", out_pptx)
+        self.assertEqual(ce2, 1)
+        self.assertFalse(re2["ok"])
+        self.assertEqual(out_pptx.read_bytes(), valid_bytes)
+        self.assertEqual(len(Presentation(str(out_pptx)).slides), 2)
+        self.assertEqual(list(self.d.glob("*.tmp.pptx")), [])
+
+        # 3a. Concurrent write lock conflict: when lock is held, second writer fails cleanly without corrupting deck
+        with schema.deck_write_lock(deck, action="external_editor"):
+            with self.assertRaises(schema.DeckWriteLockError) as ctx:
+                with schema.deck_write_lock(deck, action="competing_patch", timeout_s=0.05):
+                    pass
+            self.assertEqual(ctx.exception.details["reason"], "concurrent_write_lock")
+            self.assertEqual(ctx.exception.details["holder"]["action"], "external_editor")
+
+        # 3b. Optimistic version mismatch detection
+        with self.assertRaises(schema.DeckWriteLockError) as vctx:
+            schema.write_deck_state(deck, source="patch", patched=True, action="stale_write", expected_version=1)
+        self.assertEqual(vctx.exception.details["reason"], "stale_version_conflict")
+
+        # 3c. Real two-thread concurrent patch on P1 & P2: lock serializes cleanly with ZERO lost updates
+        errors: list[Exception] = []
+
+        def _worker(pg: int, txt: str):
+            try:
+                patch_deck.patch_slide_text(deck, pg, "action_title", txt)
+            except Exception as exc:
+                errors.append(exc)
+
+        t_a = threading.Thread(target=_worker, args=(1, "并发修改第一页"))
+        t_b = threading.Thread(target=_worker, args=(2, "并发修改第二页"))
+        t_a.start()
+        t_b.start()
+        t_a.join()
+        t_b.join()
+        self.assertEqual(errors, [], errors)
+        p1_txt = next(
+            e["content"]["text"]
+            for e in yaml.safe_load((deck / "pages" / "01_p1.page").read_text("utf-8"))["elements"]
+            if e["elementId"] == "action_title"
+        )
+        p2_txt = next(
+            e["content"]["text"]
+            for e in yaml.safe_load((deck / "pages" / "02_p2.page").read_text("utf-8"))["elements"]
+            if e["elementId"] == "action_title"
+        )
+        self.assertEqual(p1_txt, "并发修改第一页")
+        self.assertEqual(p2_txt, "并发修改第二页")
+
+        # 4. Same-name image replacement on a clean compiled deck changes fingerprint -> compile without --force is blocked!
+        deck_m = self.d / "deck_t16_media_fp"
+        self.assertEqual(self.cli("compile", bp, "-o", deck_m)[0], 0)
+        Image.new("RGB", (200, 120), (10, 200, 90)).save(deck_m / "media" / "hero.png")
+        c_blk, r_blk = self.cli("compile", bp, "-o", deck_m)
+        self.assertEqual(c_blk, 1, r_blk)
+        self.assertEqual(r_blk["error_type"], "PatchedDeckConflict")
+        self.assertEqual(r_blk["reason"], "deck_modified_after_compile")

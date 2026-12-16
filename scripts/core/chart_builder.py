@@ -775,6 +775,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             cs_el.insert(list(cs_el).index(chart_node), st_el)
 
         # Soften axes & gridlines
+        is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
         if hasattr(chart, "value_axis"):
             va = chart.value_axis
             va.tick_labels.font.size = Pt(9)
@@ -786,6 +787,39 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             if first_type == "radar":
                 # Hide cluttered radial 0/20/40/60/80/100 numeric labels that collide with top axis category label in WPS
                 va.tick_label_position = XL_TICK_LABEL_POSITION.NONE
+            else:
+                # Honor explicit axis bounds if provided; enforce honest zero baseline on non-negative bar/area charts
+                # so Office/WPS/LibreOffice never auto-crops narrow ranges (e.g. 92~99 -> 86~100).
+                val_axis_cfg = el.get("xAxis") if is_horiz_c else el.get("yAxis")
+                exp_min = val_axis_cfg.get("min") if isinstance(val_axis_cfg, dict) else None
+                exp_max = val_axis_cfg.get("max") if isinstance(val_axis_cfg, dict) else None
+                if exp_min is not None:
+                    try:
+                        va.minimum_scale = float(exp_min)
+                    except (ValueError, TypeError):
+                        pass
+                elif first_type in ("bar", "area"):
+                    prim_vals: list[float] = []
+                    for scfg in series:
+                        st_t = str(scfg.get("type", first_type))
+                        if st_t not in ("bar", "area"):
+                            continue
+                        enc = scfg.get("encode") or {}
+                        vk = enc.get("x") if is_horiz_c else enc.get("y")
+                        vi = cidx.get(vk, 1)
+                        for r in rows:
+                            if vi < len(r) and r[vi] is not None:
+                                try:
+                                    prim_vals.append(float(r[vi]))
+                                except (ValueError, TypeError):
+                                    pass
+                    if prim_vals and min(prim_vals) >= 0.0:
+                        va.minimum_scale = 0.0
+                if exp_max is not None:
+                    try:
+                        va.maximum_scale = float(exp_max)
+                    except (ValueError, TypeError):
+                        pass
         if hasattr(chart, "category_axis"):
             ca = chart.category_axis
             ca.tick_labels.font.size = Pt(9.5)
@@ -802,7 +836,6 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             _upgrade_to_dual_axis_combo_ooxml(chart, series, palette, tc)
 
         # Optional native target_line dashed benchmark + growth_bridge top-corridor bracket
-        is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
         if first_type in ("bar", "line", "area") and not is_horiz_c:
             tl_cfg = el.get("target_line") or el.get("targetLine")
             gb_cfg2 = el.get("growth_bridge") or el.get("growthBridge")

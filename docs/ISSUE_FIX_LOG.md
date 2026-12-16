@@ -56,7 +56,8 @@
 | `ISS-041` | 2026-12-16 | 2026-12-16 17:45 | `compile` 缺图门禁、全链路图片裁切锚点 `fit.position` 与 20 套宏完整范例补齐 | ① `compile` 存在 `missing_media` 时直接返回 `ok: false`（退出码 `1`，`error_type: MissingMedia`）并在 `missing_media_details` 中给出实际检索过的路径（蓝图相对目录与内置图库），不再亮绿灯拖到 `check` 才报错，并同步覆盖 `elements[]` 图片填充本地化；② 在 `schema.py` 统一实现 `parse_fit_position` / `format_css_object_position` / `make_image_fit`，打通 `renderer_html.py`（`object-position` / `background-position`）、`exporter_pptx.py`（Pillow 同口径偏移裁切/贴图）、5 大带图宏 `image_position`（封底 `banner_echo` 自动继承封面锚点）与 `patch el --fit-pos` / `--fit cover:bottom`，解决宽幅框居中裁掉主体问题；③ 顺带修复 `_expand_progress_bars_board` 截断告警宏名笔误与 `matrix_2x2` `so_what` 声明不一致；④ 将 `references/blueprint-examples.yaml` 扩写为覆盖全部 20 套宏 + 自由画布的 21 页零告警范例（0 Error / 0 Warning），并在 `references/pptd-spec.md` 补齐全部容量上限、路径基准与变体不消费字段，彻底消除翻源码开销 | 已修复（4 套全量回归 100% PASS） | `7a3944e` |
 | `ISS-042` | 2026-12-16 | 2026-12-16 22:40 | V3 第一阶段轻量优化（任务 01~06：去冲突审美原则 / 同材料三轨范例 / 按需 `brief.md` / 风险页 4 维点射） | 面向 `deepseek v4.1 flash 1017` 与未来模型升级，落实「更少结构，更多智能」第一阶段 6 项轻量优化（零引擎代码破坏、不增加常规页推理与读图耗时）：① 重写 `SKILL.md` 交付底线与设计原则，精简 `references/editorial-design-rules.md` 消除「等宽等面积 vs 反呆板均分」「表格≤2页且不连续」「100~200字」等规则冲突，补齐事实/推断/建议与计划/结果证据边界，并在 `references/scenarios.md` 新增同材料多任务中性示范；② 在 `references/blueprint-examples.yaml` 新增第 22~24 页「同一流程提速材料 × 快捷宏 / 弹性布局+连线 / 自由画布 `elements`」可编译三轨示范，在 `references/pptd-spec.md` 新增三轨选型对照表；③ 在 `SKILL.md` 与 `references/pptd-spec.md` 补齐复杂任务按需 `brief.md` 边界记录与开工/切版本/交付前三核对点（简单任务不写）；④ 升级 `SKILL.md` 风险页点射与 `references/editorial-design-rules.md` 4 维定向 `patch` 对照表，覆盖 `check` 跳过页并维持 `Max Retry <= 1` | 已完成（已推送） | `e70c05f` |
 | `ISS-043` | 2026-12-16 | 2026-12-16 23:25 | V3 第二阶段核心 P0 工程反馈修复（任务 07~10：统一宏截断明细 / `audit` 全量展开 / 图表 `120` vs `120.0` 数值等价 / `compile` 防覆盖保护） | ① **任务 07（消除静默截断）**：在 `schema.py` 新增统一 `cap_items_with_feedback`，补齐 `two_col_compare`（`left.items`/`right.items` 独立上报）、`architecture_layers`（`layers` 与嵌套 `layers[i].modules` 含父层名）、`chart_left_insights`、`bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`matrix_2x2`、`chapter_divider/split_panel` 与页眉 `tags` 共 10 处静默切片，并修复 `toc_editorial` 截断宏名误报 `progress_bars_board`；在 `compile` 回执兼容保留 `truncated_warnings` 并新增结构化 `truncated_details`；② **任务 08（`audit` 全量明细）**：为 `audit` 新增 `--full` 与 `--limit N`（`0` 不限），显式传入 `--pairs` 时不再硬砍为 10 组，默认截断时明确返回 `pairs_truncated / omitted_pairs / truncated_fields / missing_truncated`；③ **任务 09（图表数值等价）**：在 `audit_pptx.py` 对图表 `<c:numCache>/<c:numLit>` 及 `number_coverage` 引入 `Decimal` 精确去尾零比对（`120` == `120.0`、`22.8%` == `22.80%`），同时严格保留编号 `"001"`、单位与正负号差异不误放行；④ **任务 10（最小版本防覆盖保护）**：通过 `.deck_state.json` 指纹与快照检测阻止 `compile` 覆盖已局改或无状态目录（返回 `PatchedDeckConflict` 保护原稿），支持 `--force` 先自动保存可回滚快照再重建 | 已修复（已推送 V4 分支） | `c26bfce` |
-| `ISS-044` | 2026-12-16 | 2026-12-16 23:45 | V4 第二阶段收官（任务 11~12：模板样例残留毫秒级核对 / 按需跨页总览与增量九宫格刷新） | ① **任务 11（模板残留检测）**：在 `audit_pptx.py` 的 `--reference` 核对中新增 `template_residue`，纯本地毫秒级检测成品中残留的模板样例文字、演讲者备注与 `slide` 层旧业务图并定位页码，自动排除 `--source` 原稿已有内容及通用结构词防误报（常规新建任务 0 耗时）；② **任务 12（按需整套视觉总览）**：在 `renderer_html.py` 与 `byd_ppt.py` 补齐 `overview_metrics`（自动发现跨页标题上下跳动 `title_jump_pages`）与 `cache_summary`，为 `screenshot -p N` 新增 `--update-sheet` 支持局改后仅重渲单页并复用缓存瞬间刷新九宫格；在 `SKILL.md` 明确仅多页重排/双模板/全局换主题按需看总览，常规页继续免读图极速直出 | 已完成（3 套全量回归 100% PASS） | 本次提交 |
+| `ISS-044` | 2026-12-16 | 2026-12-16 23:45 | V4 第二阶段收官（任务 11~12：模板样例残留毫秒级核对 / 按需跨页总览与增量九宫格刷新） | ① **任务 11（模板残留检测）**：在 `audit_pptx.py` 的 `--reference` 核对中新增 `template_residue`，纯本地毫秒级检测成品中残留的模板样例文字、演讲者备注与 `slide` 层旧业务图并定位页码，自动排除 `--source` 原稿已有内容及通用结构词防误报（常规新建任务 0 耗时）；② **任务 12（按需整套视觉总览）**：在 `renderer_html.py` 与 `byd_ppt.py` 补齐 `overview_metrics`（自动发现跨页标题上下跳动 `title_jump_pages`）与 `cache_summary`，为 `screenshot -p N` 新增 `--update-sheet` 支持局改后仅重渲单页并复用缓存瞬间刷新九宫格；在 `SKILL.md` 明确仅多页重排/双模板/全局换主题按需看总览，常规页继续免读图极速直出 | 已完成（已推送 V4 分支） | `435727a` |
+| `ISS-045` | 2026-12-17 | 2026-12-17 00:25 | V4 第三阶段工程可靠性升级（任务 13~16：数字归属与图表可编辑体检 / 8 页跨端渲染对照 / 三项导出保真修复 / CAS 媒体快照与并发写锁） | ① **任务 13（归属与图表可编辑性）**：在 `audit_pptx.py` 并行新增 `content.attribution`（绑定文字邻近标签/KPI 邻框、表格行列头与图表系列/分类/位置/格式，检出对调、同比改环比、丢负号、改单位及系列改名，同时 `120 == 120.0` 保持 0 误报）与 `chart_editability`（分查图表缓存、内嵌 `.xlsx` 并明示界面编辑需目标 WPS 复核）；② **任务 14（预览 vs 真实办公软件回归集）**：新增 `tests/render_parity_regression.py` 8 页脱敏高风险样本与四检查点自动对照（支持 LibreOffice 与 `--backend wps`），在浏览器 0 报错下暴露 3 类真实渲染偏差；③ **任务 15（三项渲染根因修复）**：在 `chart_builder.py` 为非负柱状/面积图显式写入 `min=0`（支持 `yAxis.min` 覆盖，不误截负值），在 `exporter_pptx.py` 对纯文本改用精确 `spcPts` 行距消除全页文字下沉 4–6pt、在表格单元格 `tcPr` 显式写 `anchor="ctr"` 对齐表头垂直居中（LibreOffice 实测 8 页头部平均差异 `10.9% -> 6.1%`，总均差异 `7.33% -> 5.70%`）；④ **任务 16（不可变媒体快照、原子导出与并发写锁）**：在 `schema.py`、`patch_deck.py`、`exporter_pptx.py`、`converter_pptx.py`、`skeleton_expander.py` 与 `byd_ppt.py` 落地 `.snapshots/_media_cas` SHA-256 去重媒体回滚、PPTX 临时文件原子替换（导出中断不损旧稿）、跨平台 `O_EXCL` 目录独占写锁与乐观版本校验及 `.deck_state.json` 导出血缘记录 | 已完成（4 套全量回归 100% PASS，待内网 WPS 复核） | 本次提交 |
 
 ---
 
@@ -1190,7 +1191,7 @@
 - **发现时间**：2026-12-16
 - **修复时间**：2026-12-16 23:45
 - **问题分类**：多模板交付核对 / 跨页视觉总览与缓存刷新（Phase 2 收官，V4 分支）
-- **关联 Commit**：本次提交
+- **关联 Commit**：`435727a`
 
 #### 1. 问题现象
 1. **参考模板做 PPT 易残留模板样例（任务 11）**：此前 `audit --reference` 仅核对几何结构，无法识别成品中忘删的模板示例文字、演讲者备注与正文旧业务图片。
@@ -1203,4 +1204,30 @@
 #### 3. 验证结果
 - `tests/test_feedback_regression.py`：**21/21 PASS**（新增 `test_task11` 与 `test_task12`）；
 - `tests/test_core_pipeline.py`：**6/6 PASS**；`tests/test_unit_and_edge_cases.py`：**100% PASS**；
+- `python byd-ppt-maker/package_skillhub.py` 双包打包与安全自检 **0 告警通过**。
+
+---
+
+### `ISS-045`：V4 第三阶段工程可靠性升级（任务 13 归属与图表可编辑体检 / 任务 14–15 跨端渲染对照与修复 / 任务 16 CAS 媒体回滚与原子并发保护）
+
+- **发现时间**：2026-12-17
+- **修复时间**：2026-12-17 00:25
+- **问题分类**：审计可信度 / 跨端渲染保真 / 资产快照与并发安全（Phase 3，V4 分支）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+1. **数字“张冠李戴”与图表可编辑性盲区（任务 13）**：旧版 `number_coverage` 仅核对数字是否出现，把“甲组 60%/乙组 20%”对调、年份/表格两列对调或同比改成环比均会假通过；且缺少对图表缓存与内嵌 `.xlsx` 工作簿的专项核验。
+2. **浏览器零报错但真实办公软件存在 3 类渲染偏差（任务 14–15）**：搭建 8 页脱敏高风险样本对照 LibreOffice 26.2 实测暴露：① 窄区间柱状图（92~99）未显式设 `min=0`，办公软件自动从 86 起画造成视觉夸大；② 纯文本使用 `spcPct` 按中文字库 1.32× 放大导致全页标题与正文整体下沉 4–6pt；③ 表格单元格仅设 `text_frame.vertical_anchor` 而未写 `<a:tcPr anchor="ctr"/>`，表头在办公软件贴顶对齐。
+3. **版本快照缺媒体、导出非原子、无并发写锁（任务 16）**：旧快照仅备份 `.pptd` 与 `pages/`，同名替换 `media/` 图片后回滚找不回原图；`prs.save` 直接覆盖目标 `.pptx`，导出中途报错可能损坏旧成品；多入口并发写入缺少目录写锁与版本核对。
+
+#### 2. 修复方案
+1. **任务 13**：在 `scripts/core/audit_pptx.py` 保留旧字段兼容，并行新增 `content.attribution`（文字邻近标签/KPI 邻框、表格行列头、图表系列/分类/位置/格式四维归属比对，补强 `元/万元/百分点` 单位正则）与 `chart_editability`（分查图表缓存、内嵌 `.xlsx`、识别拍扁丢图并明确标注 `ui_edit_verified: false` 范围说明）。
+2. **任务 14**：新增 `tests/render_parity_regression.py`（8 页脱敏高风险样本 + 4 检查点自动化脚本，支持本地 LibreOffice 与内网 `--backend wps` 复跑，输出分带差异热图与 `parity_report.json`）。
+3. **任务 15**：在 `scripts/core/chart_builder.py` 为非负柱状/面积图显式写入 `minimum_scale = 0.0`（支持 `yAxis.min/max` 覆盖，不误截负值）；在 `scripts/core/exporter_pptx.py` 对纯文本段落改用精确 `spcPts` 行距（富文本保持 `spcPct` 不破坏混排）并为表格单元格写入 `cell.vertical_anchor`（`<a:tcPr anchor="ctr"/>`）。
+4. **任务 16**：在 `scripts/core/schema.py` 实现 `.snapshots/_media_cas` 内容寻址不可变媒体存储与回滚哈希校验、`atomic_write_text`、`deck_write_lock`（跨平台 `O_EXCL`）与 `version / parent_version / last_export` 血缘追踪，并接入 `patch_deck.py`、`exporter_pptx.py`（`.tmp.pptx` 原子替换）、`converter_pptx.py`、`skeleton_expander.py`、`validate_deck_static(auto_fix=True)` 与 `byd_ppt.py`。
+
+#### 3. 验证结果
+- LibreOffice 26.2 8 页跨端对照实测：头部平均像素差异 **`10.9% -> 6.1%`**（P1 降幅 58%），8 页总均差异 **`7.33% -> 5.70%`**，P7 柱状图 Y 轴起点 `86 -> 0`，P5 表头垂直居中对齐（发版前仍建议在内网目标 WPS 运行 `--backend wps` 最终复核）；
+- 4MB 高清图 CAS 快照实测：首次 `70.2 ms`、二次局改去重复用 `69.6 ms`，硬盘仅存 1 份副本；
+- 4 套全量自动化回归 100% PASS：`test_feedback_regression.py` **25/25**、`test_layout_regression.py` **6/6**、`test_core_pipeline.py` **6/6**、`test_unit_and_edge_cases.py` **100%**；
 - `python byd-ppt-maker/package_skillhub.py` 双包打包与安全自检 **0 告警通过**。
