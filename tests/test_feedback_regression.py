@@ -338,7 +338,7 @@ class Feedback(unittest.TestCase):
             "theme_id": "cleanroom_optical_silver",
             "theme_override": {"colors": {"darkBg": "#C2410C", "darkAccent": "#FEF3C7"}},
             "slides": [
-                {"macro": "cover_split_image", "variant": "left_solid_split", "title": "暖橙深底封面", "subtitle": "动态派生副文色测试", "org": "测试组", "date": "2026.12"},
+                {"macro": "cover_split_image", "variant": "top_bottom_editorial", "dark": True, "title": "暖橙深底封面", "subtitle": "动态派生副文色测试", "org": "测试组", "date": "2026.12"},
                 {"macro": "chapter_divider", "variant": "classic_line", "number": "01", "title": "暖橙过渡页", "subtitle": "副标题对比度达标"},
                 {"macro": "closing_loop", "variant": "action_list", "dark": True, "title": "行动闭环收尾", "subtitle": "暖橙暗底副标题验证", "next_steps": ["推进项一", "推进项二"], "org": "测试组", "date": "2026.12"},
             ],
@@ -358,6 +358,79 @@ class Feedback(unittest.TestCase):
         self.assertEqual(code, 0, res["lines"])
         low_c = [i for i in res["issues"] if i["type"] == "LowContrast"]
         self.assertEqual(low_c, [], low_c)
+
+    def test_iss040_layout_polarity_title_wrap_audit_and_example(self):
+        # 1. Bundled references/blueprint-examples.yaml must compile & check cleanly with 0 errors
+        ex_bp = ROOT / "references" / "blueprint-examples.yaml"
+        self.assertTrue(ex_bp.is_file())
+        ex_deck = self.d / "example_deck"
+        rep_ex = {}
+        compile_blueprint_to_pptd(ex_bp, ex_deck, report=rep_ex)
+        self.assertEqual(rep_ex["missing_media"], [])
+        self.assertEqual(rep_ex["style_warnings"], [])
+        code_ex, res_ex = self.cli("check", ex_deck, "--level", "auto", "--json")
+        self.assertEqual(code_ex, 0, res_ex["lines"])
+
+        # 2. C2 (narrow grid multiline title) + C3 (transparent child in primary dark parent) + C5 (surface: transparent, valign)
+        bp = self.d / "bp_c2_c3.yaml"
+        bp.write_text(yaml.safe_dump({
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "c2_c3_test",
+                    "chrome": True,
+                    "section": "测试",
+                    "title": "深色父容器继承与窄列标题折行自适应验证",
+                    "layout": {
+                        "type": "row",
+                        "gap": 18,
+                        "children": [
+                            {
+                                "type": "col",
+                                "flex": 1,
+                                "surface": "primary",
+                                "padding": 16,
+                                "children": [
+                                    {
+                                        "id": "dark_child",
+                                        "surface": "transparent",
+                                        "valign": "middle",
+                                        "metric": "99.8%",
+                                        "title": "深底透明子块继承浅色文字",
+                                        "body": "在 primary 深蓝父容器内不应出现同色 1:1 隐身文字。",
+                                    }
+                                ],
+                            },
+                            {
+                                "type": "grid",
+                                "flex": 1,
+                                "cols": 2,
+                                "gap": 12,
+                                "children": [
+                                    {"id": "g1", "title": "这是一个故意写得很长会自动换行的窄列卡片标题", "body": "正文内容不应与两行标题发生重叠或裁切。"},
+                                    {"id": "g2", "title": "另一张测试多行标题自适应高度的窄列网格卡片", "body": "第二张卡片正文清晰可读且无溢出。"},
+                                ],
+                            },
+                        ],
+                    },
+                }
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        deck_c = self.d / "deck_c2_c3"
+        compile_blueprint_to_pptd(bp, deck_c)
+        code_c, res_c = self.cli("check", deck_c, "--json")
+        self.assertEqual(code_c, 0, res_c["lines"])
+        bad_types = [i for i in res_c["issues"] if i["type"] in ("LowContrast", "TextOverlap", "TextOverflow") and i["severity"] == "Error"]
+        self.assertEqual(bad_types, [], bad_types)
+
+        # 3. D4: audit number coverage normalizes thousand commas ('70,730' == '70730')
+        from scripts.core.audit_pptx import _number_coverage
+        cov = _number_coverage(
+            [{"numbers": ["70,730", "32 %"]}],
+            [{"numbers": ["70730", "32%"]}],
+        )
+        self.assertEqual(cov["missing_count"], 0, cov)
+        self.assertEqual(cov["matched"], 2, cov)
 
     def test_convert_export_audit_roundtrip_and_outline(self):
         # Build a realistic photo with mismatched aspect ratio + labeled AutoShapes containing key numbers.

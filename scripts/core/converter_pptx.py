@@ -425,11 +425,11 @@ def _iter_flattened_shapes(
             yield shp, bounds, round(w_rot, 2), w_fh, w_fv
 
 
-def visible_shapes(slide):
+def visible_shapes(slide, *, content_only: bool = False):
     """Enumerate drawing layers in paint order without sample placeholders."""
     layout = slide.slide_layout
     layers = []
-    if slide._element.get("showMasterSp", "1") not in ("0", "false"):
+    if not content_only and slide._element.get("showMasterSp", "1") not in ("0", "false"):
         if layout._element.get("showMasterSp", "1") not in ("0", "false"):
             layers.append(("master", layout.slide_master))
         layers.append(("layout", layout))
@@ -459,7 +459,49 @@ def picture_bytes(owner, node):
     return owner.part.related_part(rid).blob
 
 
-def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report: dict | None = None) -> Path:
+def _build_media_contact_sheet(media_dir: Path, media_index: list[dict[str, Any]], out_file: Path) -> Path | None:
+    """Create a labeled contact sheet of extracted media so agents can identify images without guessing (E2)."""
+    valid = [m for m in media_index if (media_dir / m["file"]).is_file()]
+    if len(valid) < 2:
+        return None
+    from PIL import ImageDraw
+    cols = min(4, len(valid))
+    rows = (len(valid) + cols - 1) // cols
+    tw, th, pad, hdr = 260, 160, 14, 24
+    W = cols * tw + (cols + 1) * pad
+    H = rows * (th + hdr) + (rows + 1) * pad
+    canvas = Image.new("RGB", (W, H), (244, 246, 250))
+    draw = ImageDraw.Draw(canvas)
+    for idx, item in enumerate(valid[:32]):
+        r, c = divmod(idx, cols)
+        x = pad + c * (tw + pad)
+        y = pad + r * (th + hdr + pad)
+        draw.rectangle([x, y, x + tw, y + hdr], fill=(30, 41, 59))
+        pg_txt = ",".join(str(p) for p in item.get("pages", [])[:3])
+        label = f"P{pg_txt} | {item['file']} ({item['width']}x{item['height']})"
+        draw.text((x + 6, y + 6), label[:36], fill=(255, 255, 255))
+        try:
+            with Image.open(media_dir / item["file"]) as im:
+                im_rgb = im.convert("RGB")
+                im_rgb.thumbnail((tw, th), Image.Resampling.LANCZOS)
+                ox = x + (tw - im_rgb.width) // 2
+                oy = y + hdr + (th - im_rgb.height) // 2
+                draw.rectangle([x, y + hdr, x + tw, y + hdr + th], fill=(255, 255, 255))
+                canvas.paste(im_rgb, (ox, oy))
+        except Exception:
+            pass
+        draw.rectangle([x, y, x + tw, y + hdr + th], outline=(185, 194, 208), width=1)
+    canvas.save(out_file, quality=88)
+    return out_file
+
+
+def convert_pptx_to_pptd(
+    pptx_path: Path,
+    out_dir: Path | None = None,
+    *,
+    report: dict | None = None,
+    content_only: bool = False,
+) -> Path:
     """Convert an existing .pptx file into a self-contained .pptd v2 directory."""
     if not pptx_path.exists():
         raise FileNotFoundError(f"PPTX not found: {pptx_path}")
@@ -476,9 +518,10 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
     page_refs: list[str] = []
     backgrounds, fills, texts = Counter(), Counter(), Counter()
     charts, losses = [], []
-    image_issues, empty_images = [], 0
+    image_issues, empty_images, off_canvas_skipped = [], 0, 0
     inherited = Counter()
-    media_names = {}
+    media_names: dict[str, str] = {}
+    media_meta: dict[str, dict[str, Any]] = {}
     palette = []
 
     def local_picture(owner, node, layer, shape_id, bounds):
@@ -486,9 +529,13 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
             blob = picture_bytes(owner, node)
             digest = hashlib.sha256(blob).hexdigest()
             if digest in media_names:
-                return media_names[digest]
+                fname_existing = media_names[digest]
+                if fname_existing in media_meta and s_idx not in media_meta[fname_existing]["pages"]:
+                    media_meta[fname_existing]["pages"].append(s_idx)
+                return fname_existing
             with Image.open(BytesIO(blob)) as image:
                 image.load()
+                iw, ih = image.size
                 ext = "jpg" if image.format == "JPEG" else image.format.lower()
         except Exception as exc:
             reason = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
@@ -499,6 +546,13 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
         fname = f"{digest[:12]}.{ext}"
         (media_dir / fname).write_bytes(blob)
         media_names[digest] = fname
+        media_meta[fname] = {
+            "file": fname,
+            "pages": [s_idx],
+            "width": iw,
+            "height": ih,
+            "aspect_ratio": round(iw / max(1, ih), 2),
+        }
         return fname
 
     for s_idx, slide in enumerate(prs.slides, start=1):
@@ -524,12 +578,16 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
             backgrounds[bg_fill["color"]] += 1
         elements: list[dict[str, Any]] = []
 
-        for layer, (shp, bounds, rot_deg, flip_h, flip_v) in visible_shapes(slide):
+        for layer, (shp, bounds, rot_deg, flip_h, flip_v) in visible_shapes(slide, content_only=content_only):
             if layer != "slide":
                 inherited[layer] += 1
+            bx, by, bw, bh = bounds
+            # Drop completely off-canvas ghost shapes outside slide area (E1)
+            if bx >= w_pt - 0.5 or by >= h_pt - 0.5 or (bx + bw) <= 0.5 or (by + bh) <= 0.5:
+                off_canvas_skipped += 1
+                continue
             el_counter += 1
             start = len(elements)
-            bx, by, bw, bh = bounds
             sp = shp._element.find(qn("p:spPr"))
             style_el = shp._element.find(qn("p:style"))
             prst_el = sp.find(qn("a:prstGeom")) if sp is not None else None
@@ -799,12 +857,18 @@ def convert_pptx_to_pptd(pptx_path: Path, out_dir: Path | None = None, *, report
     colors = {role: counter.most_common(1)[0][0] for role, counter in
               (("bg", backgrounds), ("text", texts)) if counter}
     palette = list(dict.fromkeys(palette))
+    media_index = list(media_meta.values())
+    media_sheet = _build_media_contact_sheet(media_dir, media_index, target_dir / "media_contact_sheet.png")
     if report is not None:
         report.update(pages=len(page_refs), size=[w_pt, h_pt],
+                      content_only=content_only,
                       backgrounds=dict(backgrounds.most_common(8)),
                       fills=dict(fills.most_common(8)), text_colors=dict(texts.most_common(8)),
                       charts=charts[:20], loss_count=len(losses), losses=losses[:20],
                       inherited_shapes=dict(inherited), empty_images=empty_images,
+                      off_canvas_skipped=off_canvas_skipped,
+                      media_index=media_index[:32],
+                      media_contact_sheet=str(media_sheet) if media_sheet else None,
                       unresolved_images=len(image_issues), image_issues=image_issues[:20],
                       unresolved_pages=sorted({issue["page"] for issue in image_issues}))
     pptd_obj = {

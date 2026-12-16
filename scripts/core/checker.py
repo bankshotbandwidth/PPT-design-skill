@@ -158,7 +158,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     } else if (contentH > boxH + 4) {
       const overPx = Math.round(contentH - boxH);
       issues.push({
-        severity: band || row || overPx > Math.max(14, boxH * 0.35) ? 'Error' : 'Warning',
+        severity: (band || row || overPx > 4) ? 'Error' : 'Warning',
         type: 'TextOverflow',
         elementId: elId,
         detail: `Text overflows vertically by ${overPx}px (content ${Math.round(contentH)}px > bounds.h ${Math.round(boxH)}px) ${ctxTag}`
@@ -631,6 +631,9 @@ def _check_page_layout_and_image_contrast(
             continue
         if el.get("elementType") == "text" and not str((el.get("content") or {}).get("text") or "").strip():
             continue
+        # Ignore empty layout/container backdrop rectangles so half-empty stretched boxes do not mask PageUnderfilled (D1)
+        if el.get("elementType") == "shape" and eid.endswith(("_bg", "_bar", "_frame", "_panel")):
+            continue
         body_boxes.append((bx, by, bw, bh))
 
     if not has_title:
@@ -743,9 +746,7 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         return "raw:table"
     if type_counts.get("chart", 0) > 0:
         return "raw:chart"
-    if type_counts.get("image", 0) > 0:
-        return "raw:image"
-    return None  # Absence of a known signature is not evidence of repetition.
+    return None  # Free-canvas image layouts vary widely; do not false-warn on raw:image (D3).
 
 
 def _check_header_alignment(pages, issues, height):

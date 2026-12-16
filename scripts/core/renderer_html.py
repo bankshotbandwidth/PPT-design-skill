@@ -1351,12 +1351,20 @@ def render_deck_screenshots(
                 ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
                 page = ctx.new_page()
                 page.route("**/*", make_intranet_route_blocker(blocked_urls))
+                # Warm up compositor frames so HiDPI device_scale_factor=2 never tiles the first screenshot on macOS
+                page.set_content("<!doctype html><html><body style='margin:0;background:#fff'></body></html>")
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             tmp_html = Path(temp) / f"page_{pnum}.html"
             tmp_html.write_text(html_str, encoding="utf-8")
             blocked_before = len(blocked_urls)
             page.goto(tmp_html.as_uri(), wait_until="load")
             page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
-            data = page.screenshot(path=str(png_path), full_page=False)
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            try:
+                data = page.screenshot(path=str(png_path), full_page=False)
+            except Exception:
+                page.wait_for_timeout(120)
+                data = page.screenshot(path=str(png_path), full_page=False)
             rendered.append(pnum)
             cached.pop(str(pnum), None)
             if key and len(blocked_urls) == blocked_before and page.evaluate("() => [...document.images].every(i => i.naturalWidth > 0)"):

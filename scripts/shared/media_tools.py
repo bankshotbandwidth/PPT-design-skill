@@ -16,8 +16,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
-
 from .icons import ICON_PATHS
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
@@ -133,6 +131,7 @@ def _expand_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
 
 def _probe_one_image(img_file: Path) -> dict[str, Any] | None:
     try:
+        from PIL import Image
         with Image.open(img_file) as im:
             w, h = im.size
             gray = im.convert("L").resize((64, 64), Image.Resampling.BILINEAR)
@@ -316,12 +315,16 @@ def recommend_deck_media(
     merged_icons = list(dict.fromkeys(extra_icons + icons))[:8]
     candidates = covers + chapters + cutouts + insets
     hits = sum(not item.get("fallback") for item in candidates)
+    cover_hits = sum(not item.get("fallback") for item in covers)
+    chapter_hits = sum(not item.get("fallback") for item in chapters)
 
     return {
         "ok": True,
         "scenario": scen_norm,
         "fallback": not hits,
         "matched_images": hits,
+        "matched_covers": cover_hits,
+        "matched_chapters": chapter_hits,
         "tone": tone_norm,
         "covers": covers,
         "chapters": chapters,

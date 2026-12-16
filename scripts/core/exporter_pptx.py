@@ -449,7 +449,12 @@ class _SvgRasterizerPool:
                 f'</body></html>'
             )
             page.set_content(html_s)
-            self._cache[key] = page.screenshot(omit_background=True)
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            try:
+                self._cache[key] = page.screenshot(omit_background=True)
+            except Exception:
+                page.wait_for_timeout(120)
+                self._cache[key] = page.screenshot(omit_background=True)
         return io.BytesIO(self._cache[key])
 
     def rasterize_file(self, svg_path: Path, w: int, h: int) -> io.BytesIO:

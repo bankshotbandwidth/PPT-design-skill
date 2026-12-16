@@ -48,7 +48,7 @@ KNOWN_NULLABLE_BLUEPRINT_KEYS: frozenset[str] = frozenset({
     "id", "type", "children", "nodes", "bounds", "flex", "width", "height", "gap",
     "row_gap", "cols", "padding", "inset", "surface", "fill", "border", "outline",
     "shadow", "accent_bar", "accent_color", "title_color", "title_size", "text_color",
-    "muted_color", "body_size", "metric", "metric_size", "align", "from", "to",
+    "muted_color", "body_size", "metric", "metric_size", "align", "valign", "from", "to",
     "route", "clearance", "style", "arrow", "curve",
     # Atomic .page element / text / shape / image / table / chart keys
     "elementId", "elementType", "opacity", "rotation", "morphId", "morph_id",
@@ -243,11 +243,13 @@ def _r1(v: float) -> float:
 
 
 def _surface_fill(surface: Any, is_dark: bool) -> dict[str, Any] | None:
-    if surface is None or surface is False or surface == "none":
+    if surface is None or surface is False:
         return None
     if isinstance(surface, dict):
         return dict(surface)
     s = str(surface).strip().lower()
+    if s in ("", "none", "transparent", "clear"):
+        return None
     if s in ("card", "elevated", "white"):
         return {"type": "solid", "color": "$surface" if is_dark else "#FFFFFF"}
     if s in ("surface", "tonal", "muted", "zone"):
@@ -257,6 +259,29 @@ def _surface_fill(surface: Any, is_dark: bool) -> dict[str, Any] | None:
     if s.startswith("#") or s.startswith("$"):
         return {"type": "solid", "color": str(surface).strip()}
     return {"type": "solid", "color": "$surface"}
+
+
+def _is_dark_fill_cfg(fill_cfg: dict[str, Any] | None, parent_dark: bool) -> bool:
+    """Resolve effective background polarity: transparent inherits parent_dark; explicit fill overrides."""
+    if not fill_cfg:
+        return parent_dark
+    col = str(fill_cfg.get("color") or "").strip().lower()
+    if not col or col == "none":
+        return parent_dark
+    if col in ("$primary", "$darkbg", "$accent"):
+        return True
+    if col in ("#ffffff", "#fff", "$bg", "$surface"):
+        return parent_dark if col == "$surface" else False
+    if col.startswith("#") and len(col) in (7, 9):
+        try:
+            r = int(col[1:3], 16)
+            g = int(col[3:5], 16)
+            b = int(col[5:7], 16)
+            luma = 0.299 * r + 0.587 * g + 0.114 * b
+            return luma < 140.0
+        except ValueError:
+            pass
+    return parent_dark
 
 
 def _surface_border(node: dict[str, Any], is_dark: bool) -> dict[str, Any] | None:
@@ -336,10 +361,11 @@ class LayoutSolver:
             if eid and isinstance(b, list) and len(b) == 4:
                 self.anchors[eid] = [float(v) for v in b]
 
-    def solve_node(self, node: dict[str, Any], bounds: list[float]) -> None:
+    def solve_node(self, node: dict[str, Any], bounds: list[float], parent_dark: bool | None = None) -> None:
         bx, by, bw, bh = [float(v) for v in bounds]
         if bw <= 0 or bh <= 0:
             return
+        eff_parent_dark = self.is_dark if parent_dark is None else bool(parent_dark)
 
         nid = str(node.get("id") or node.get("elementId") or "").strip()
         if nid:
@@ -379,8 +405,9 @@ class LayoutSolver:
         if ntype in ("row", "col", "grid"):
             prefix = nid or self._next_id(ntype)
             # Optional container backdrop frame (swimlane / tonal zone / panel)
-            fill_cfg = node.get("fill") or _surface_fill(node.get("surface"), self.is_dark)
-            border_cfg = _surface_border(node, self.is_dark)
+            fill_cfg = node.get("fill") or _surface_fill(node.get("surface"), eff_parent_dark)
+            border_cfg = _surface_border(node, eff_parent_dark)
+            container_dark = _is_dark_fill_cfg(fill_cfg, eff_parent_dark)
             if fill_cfg or border_cfg:
                 sname = str(node.get("shapeName") or "rect")
                 frame_el: dict[str, Any] = {
@@ -400,7 +427,7 @@ class LayoutSolver:
             # Optional container accent bar (top or left 3pt strip)
             accent_bar = node.get("accent_bar")
             if accent_bar:
-                bar_col = str(node.get("accent_color") or ("$darkAccent" if self.is_dark else "$primary"))
+                bar_col = str(node.get("accent_color") or ("$darkAccent" if container_dark else "$primary"))
                 if accent_bar == "left":
                     bar_b = [_r1(bx), _r1(by), 3.0, _r1(bh)]
                 else:
@@ -423,7 +450,7 @@ class LayoutSolver:
             # Optional container header title (e.g. swimlane / layer label)
             ctitle = str(node.get("title") or "").strip()
             if ctitle:
-                t_col = str(node.get("title_color") or ("$darkAccent" if self.is_dark else "$primary"))
+                t_col = str(node.get("title_color") or ("$darkAccent" if container_dark else "$primary"))
                 t_fs = float(node.get("title_size") or 11.5)
                 t_h = max(18.0, t_fs + 7.0)
                 self.elements.append({
@@ -452,14 +479,14 @@ class LayoutSolver:
                 widths = _distribute_sizes(iw, children, gap, "width")
                 cx = ix
                 for ch, cw in zip(children, widths):
-                    self.solve_node(ch, [cx, iy, cw, ih])
+                    self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark)
                     cx += cw + gap
             elif ntype == "col":
                 gap = float(node.get("gap", 12.0))
                 heights = _distribute_sizes(ih, children, gap, "height")
                 cy = iy
                 for ch, ch_h in zip(children, heights):
-                    self.solve_node(ch, [ix, cy, iw, ch_h])
+                    self.solve_node(ch, [ix, cy, iw, ch_h], parent_dark=container_dark)
                     cy += ch_h + gap
             else:  # grid
                 cols = max(1, int(node.get("cols", 2)))
@@ -471,37 +498,38 @@ class LayoutSolver:
                 for idx, ch in enumerate(children):
                     r = idx // cols
                     c = idx % cols
-                    self.solve_node(ch, [ix + c * (cw + gap), iy + r * (ch_h + rgap), cw, ch_h])
+                    self.solve_node(ch, [ix + c * (cw + gap), iy + r * (ch_h + rgap), cw, ch_h], parent_dark=container_dark)
             return
 
         # 3. Leaf box node (structured tonal card / diagram node / KPI tile)
-        self._emit_box_node(node, [bx, by, bw, bh], nid or self._next_id("box"))
+        self._emit_box_node(node, [bx, by, bw, bh], nid or self._next_id("box"), parent_dark=eff_parent_dark)
 
-    def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str) -> None:
+    def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str, parent_dark: bool = False) -> None:
         bx, by, bw, bh = bounds
-        fill_cfg = node.get("fill") or _surface_fill(node.get("surface", "card"), self.is_dark)
+        raw_surf = node.get("surface", "card")
+        fill_cfg = node.get("fill") or _surface_fill(raw_surf, parent_dark)
         border_cfg = _surface_border(
-            {**node, "surface": node.get("surface", "card")},
-            self.is_dark,
+            {**node, "surface": raw_surf},
+            parent_dark,
         )
-        sname = str(node.get("shapeName") or "rect")
-        shape_el: dict[str, Any] = {
-            "elementId": f"{prefix}_bg",
-            "elementType": "shape",
-            "bounds": [_r1(bx), _r1(by), _r1(bw), _r1(bh)],
-            "shapeName": sname,
-        }
-        if sname == "roundRect":
-            shape_el["adjustments"] = list(node.get("adjustments") or [5000])
-        if fill_cfg:
-            shape_el["fill"] = fill_cfg
-        if border_cfg:
-            shape_el["border"] = border_cfg
-        self.elements.append(shape_el)
+        if fill_cfg or border_cfg:
+            sname = str(node.get("shapeName") or "rect")
+            shape_el: dict[str, Any] = {
+                "elementId": f"{prefix}_bg",
+                "elementType": "shape",
+                "bounds": [_r1(bx), _r1(by), _r1(bw), _r1(bh)],
+                "shapeName": sname,
+            }
+            if sname == "roundRect":
+                shape_el["adjustments"] = list(node.get("adjustments") or [5000])
+            if fill_cfg:
+                shape_el["fill"] = fill_cfg
+            if border_cfg:
+                shape_el["border"] = border_cfg
+            self.elements.append(shape_el)
 
-        # Determine text color polarity from fill
-        fill_col_str = str((fill_cfg or {}).get("color") or "").lower()
-        dark_fill = self.is_dark or fill_col_str in ("$primary", "$darkbg", "$accent")
+        # Determine text color polarity from effective fill (inheriting parent_dark when transparent)
+        dark_fill = _is_dark_fill_cfg(fill_cfg, parent_dark)
         txt_col = str(node.get("text_color") or ("#FFFFFF" if dark_fill else "$text"))
         muted_col = str(node.get("muted_color") or ("$darkMuted" if dark_fill else "$muted"))
         accent_col = str(node.get("accent_color") or ("$darkAccent" if dark_fill else "$primary"))
@@ -595,8 +623,16 @@ class LayoutSolver:
                 tw = max(16.0, tw - bw_pill - 6.0)
             if title_txt:
                 has_body = bool(body_txt or items)
-                t_h = max(18.0, t_fs * 1.45) if has_body else max(18.0, by + bh - pb - cur_y)
-                v_al = "top" if has_body else "middle"
+                if has_body:
+                    # Adaptive multi-line height so narrow grid titles never collide with body text (C2)
+                    est_w = _est_text_w(title_txt, t_fs)
+                    explicit_breaks = title_txt.count("\n") + title_txt.lower().count("<br")
+                    est_lines = max(1 + explicit_breaks, math.ceil(est_w / max(24.0, tw * 0.90)))
+                    max_title_h = max(18.0, (by + bh - pb - cur_y) * 0.55)
+                    t_h = min(max_title_h, max(18.0, est_lines * t_fs * 1.38 + 3.0))
+                else:
+                    t_h = max(18.0, by + bh - pb - cur_y)
+                v_al = str(node.get("valign") or ("top" if has_body else "middle"))
                 h_al = str(node.get("align") or ("center" if (not has_body and not icon_name) else "left"))
                 self.elements.append({
                     "elementId": f"{prefix}_title",
@@ -608,6 +644,7 @@ class LayoutSolver:
                         "bold": True,
                         "color": txt_col,
                         "text": title_txt,
+                        "lineHeight": 1.32,
                         "align": [h_al, v_al],
                     },
                 })
@@ -620,6 +657,7 @@ class LayoutSolver:
             body_txt = "\n".join(filter(None, (body_txt, item_lines)))
         if body_txt:
             b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5))
+            b_valign = str(node.get("valign") or "top")
             self.elements.append({
                 "elementId": f"{prefix}_body",
                 "elementType": "text",
@@ -630,7 +668,7 @@ class LayoutSolver:
                     "color": muted_col if title_txt else txt_col,
                     "lineHeight": 1.35,
                     "text": body_txt,
-                    "align": [str(node.get("align") or "left"), "top"],
+                    "align": [str(node.get("align") or "left"), b_valign],
                 },
             })
 

@@ -146,15 +146,25 @@ def _read(path: Path, content: bool):
     return pages, records, thumbs, unreadable
 
 
+def _norm_number(raw: str) -> str:
+    """Normalize thousand separators and inner whitespace so '70,730' matches '70730' (D4)."""
+    return re.sub(r"[\s,，]+", "", str(raw or "")).lower()
+
+
 def _number_coverage(src_pages, dst_pages):
-    src_map: dict[str, list[int]] = defaultdict(list)
+    src_map: dict[str, tuple[str, list[int]]] = {}
     for idx, p in enumerate(src_pages, 1):
         for num in p.get("numbers") or []:
-            if idx not in src_map[num]:
-                src_map[num].append(idx)
-    dst_set = {num for p in dst_pages for num in (p.get("numbers") or [])}
-    missing = [num for num in src_map if num not in dst_set]
-    missing_pages = sorted({pg for num in missing for pg in src_map[num]})
+            nk = _norm_number(num)
+            if not nk:
+                continue
+            if nk not in src_map:
+                src_map[nk] = (num, [idx])
+            elif idx not in src_map[nk][1]:
+                src_map[nk][1].append(idx)
+    dst_set = {_norm_number(num) for p in dst_pages for num in (p.get("numbers") or [])}
+    missing = [orig for nk, (orig, _pgs) in src_map.items() if nk not in dst_set]
+    missing_pages = sorted({pg for nk, (_orig, pgs) in src_map.items() if nk not in dst_set for pg in pgs})
     return {
         "source_unique": len(src_map),
         "matched": len(src_map) - len(missing),

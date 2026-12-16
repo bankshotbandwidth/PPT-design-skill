@@ -3128,7 +3128,6 @@ MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
 
 VARIANT_UNCONSUMED_FIELDS: dict[tuple[str, str], frozenset[str]] = {
     ("cover_split_image", "top_bottom_editorial"): frozenset({"status_line"}),
-    ("cover_split_image", "left_solid_split"): frozenset({"status_line"}),
     ("cover_split_image", "center_poster"): frozenset({"status_line"}),
     ("chapter_divider", "classic_line"): frozenset({"items"}),
     ("chapter_divider", "split_panel"): frozenset({"image"}),
@@ -3138,7 +3137,6 @@ VARIANT_UNCONSUMED_FIELDS: dict[tuple[str, str], frozenset[str]] = {
     ("closing_loop", "center_signoff"): frozenset({"next_steps"}),
     ("closing_loop", "banner_echo"): frozenset({"next_steps"}),
     ("closing_loop", "action_list"): frozenset({"image"}),
-    ("closing_loop", "split_summary"): frozenset({"image"}),
 }
 
 

@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     p_conv = sub.add_parser("convert", help="Convert existing .pptx into editable .pptd v2 directory")
     p_conv.add_argument("pptx", type=Path)
     p_conv.add_argument("-o", "--output", type=Path, default=None)
+    p_conv.add_argument("--content-only", action="store_true", help="Extract slide content/images/tables only, skipping master/layout decorative shapes")
 
     p_audit = sub.add_parser("audit", help="Inspect PPTX geometry, text/number outline, or compare output with original and reference")
     p_audit.add_argument("pptx", type=Path)
@@ -205,7 +206,7 @@ def _run(args, emit) -> int:
     if args.cmd == "convert":
         from scripts.core.converter_pptx import convert_pptx_to_pptd
         summary = {}
-        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary)
+        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary, content_only=args.content_only)
         emit({"ok": True, "pptd": str(entry), "summary": summary})
         return 0
 

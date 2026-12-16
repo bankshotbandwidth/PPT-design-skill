@@ -5,7 +5,7 @@ Build a clean, SkillHub-ready zip package for byd-ppt-maker.
 
 Excludes non-runtime directories and dev-only scripts:
   - Directories: .git, dist, docs, examples, tests, workspace, __pycache__, .pytest_cache
-  - Dev scripts: package_skillhub.py, scripts/run_uat_20_full_decks.py,
+  - Dev scripts: package_skillhub.py, README.md, scripts/run_uat_20_full_decks.py,
                  scripts/merge_*_pack.py, scripts/build_assets_catalog.py,
                  scripts/build_themes_showcase_picker.py
   - Artifacts: *.pyc, *.pyo, *.pptx, *.zip, .DS_Store, Thumbs.db, .gitignore
@@ -40,6 +40,7 @@ EXCLUDED_FILE_PATTERNS = [
     ".gitignore",
     ".DS_Store",
     "Thumbs.db",
+    "README.md",
     "package_skillhub.py",
     "*.pyc",
     "*.pyo",

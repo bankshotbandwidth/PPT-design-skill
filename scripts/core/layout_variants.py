@@ -27,24 +27,24 @@ LAYOUT_PROFILES: dict[str, dict[str, str]] = {
         "toc_editorial": "grid_cards",
         "chapter_divider": "split_panel",
         "timeline_horizontal": "horizontal",
-        "closing_loop": "split_summary",
+        "closing_loop": "action_list",
     },
     "poster": {
         "cover_split_image": "center_poster",
         "toc_editorial": "columns",
         "chapter_divider": "center_minimal",
-        "timeline_horizontal": "vertical_steps",
+        "timeline_horizontal": "horizontal",
         "closing_loop": "center_signoff",
     },
     "split": {
-        "cover_split_image": "left_solid_split",
+        "cover_split_image": "top_bottom_editorial",
         "toc_editorial": "dark_split",
         "chapter_divider": "split_panel",
         "timeline_horizontal": "horizontal",
-        "closing_loop": "split_summary",
+        "closing_loop": "action_list",
     },
     "showcase": {
-        "cover_split_image": "left_solid_split",
+        "cover_split_image": "split_overlay",
         "toc_editorial": "dark_split",
         "chapter_divider": "bottom_band",
         "timeline_horizontal": "horizontal",
@@ -53,11 +53,11 @@ LAYOUT_PROFILES: dict[str, dict[str, str]] = {
 }
 
 ALLOWED_VARIANTS: dict[str, tuple[str, ...]] = {
-    "cover_split_image": ("split_overlay", "top_bottom_editorial", "left_solid_split", "center_poster"),
+    "cover_split_image": ("split_overlay", "top_bottom_editorial", "center_poster"),
     "toc_editorial": ("split_list", "grid_cards", "columns", "dark_split"),
     "chapter_divider": ("classic_line", "split_panel", "center_minimal", "bottom_band"),
     "timeline_horizontal": ("horizontal", "vertical_steps"),
-    "closing_loop": ("action_list", "center_signoff", "split_summary", "banner_echo"),
+    "closing_loop": ("action_list", "center_signoff", "banner_echo"),
 }
 
 
@@ -101,8 +101,7 @@ def resolve_macro_variant(
                 chosen = "bottom_band"
         elif macro_name == "closing_loop":
             if spec.get("next_steps") and chosen in ("center_signoff", "banner_echo"):
-                use_dark = bool(spec["dark"]) if "dark" in spec else bool(deck_meta.get("is_dark_theme", False))
-                chosen = "action_list" if use_dark else "split_summary"
+                chosen = "action_list"
 
     # Resolve capability fallbacks up front so resolved_variants always reports the actual rendered variant.
     if macro_name == "chapter_divider" and chosen == "bottom_band" and not spec.get("image"):
@@ -110,7 +109,7 @@ def resolve_macro_variant(
     elif macro_name == "toc_editorial" and chosen == "columns" and len(spec.get("items") or []) > 5:
         chosen = "grid_cards"
     elif macro_name == "closing_loop" and chosen == "banner_echo" and not (spec.get("image") or deck_meta.get("cover_image")):
-        chosen = "split_summary"
+        chosen = "action_list" if spec.get("next_steps") else "center_signoff"
 
     _ = explicit
     deck_meta["_last_variant"] = chosen
@@ -143,7 +142,7 @@ def _append_cover_logo(
 
 
 # =============================================================================
-# 1. COVER VARIANTS (top_bottom_editorial | left_solid_split | center_poster)
+# 1. COVER VARIANTS (top_bottom_editorial | center_poster)
 # =============================================================================
 
 def expand_cover_variant(
@@ -251,98 +250,6 @@ def expand_cover_variant(
                 "content": {"style": "$muted", "fontSize": 10.5, "color": mut_col, "text": meta_str, "align": ["left", "middle"]},
             })
         return {"pageType": "cover", "background": {"type": "solid", "color": bg_col}, "elements": els}
-
-    if variant == "left_solid_split":
-        els = [
-            {
-                "elementId": "cover_left_panel",
-                "elementType": "shape",
-                "bounds": [0, 0, 412, 540],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$darkBg"},
-            }
-        ]
-        if img:
-            els.append({
-                "elementId": "cover_right_img",
-                "elementType": "image",
-                "bounds": [412, 0, 548, 540],
-                "src": img,
-                "fit": {"mode": "cover"},
-            })
-        else:
-            els.append({
-                "elementId": "cover_right_panel",
-                "elementType": "shape",
-                "bounds": [412, 0, 548, 540],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$surface"},
-            })
-        _append_cover_logo(els, deck_meta, on_dark_corner=is_dark)
-        els.append({
-            "elementId": "cover_accent_bar",
-            "elementType": "shape",
-            "bounds": [48, 84, 38, 4],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$darkAccent"},
-        })
-        if kicker_txt:
-            els.append({
-                "elementId": "cover_kicker",
-                "elementType": "text",
-                "bounds": [48, 102, 320, 22],
-                "content": {
-                    "style": "$kicker",
-                    "fontSize": 10.5,
-                    "color": "$darkAccent",
-                    "text": kicker_txt.upper(),
-                    "align": ["left", "middle"],
-                },
-            })
-        t_fs = min(36, int(spec.get("title_size", 34)))
-        els.append({
-            "elementId": "cover_title",
-            "elementType": "text",
-            "bounds": [48, 144, 320, 166],
-            "content": {
-                "style": "$coverTitle",
-                "fontSize": t_fs,
-                "color": "$darkText",
-                "lineHeight": 1.24,
-                "text": balance_title(title_txt, float(t_fs), 320.0),
-                "align": ["left", "top"],
-            },
-        })
-        if sub_txt:
-            els.append({
-                "elementId": "cover_sub",
-                "elementType": "text",
-                "bounds": [48, 326, 316, 72],
-                "content": {
-                    "style": "$coverSub",
-                    "fontSize": 13.5,
-                    "color": "$darkMuted",
-                    "lineHeight": 1.5,
-                    "text": sub_txt,
-                    "align": ["left", "top"],
-                },
-            })
-        if meta_str:
-            els.append({
-                "elementId": "cover_rule",
-                "elementType": "line",
-                "bounds": [48, 444, 316, 2],
-                "viewBox": [316, 2],
-                "points": "0,1 316,1",
-                "border": {"style": "solid", "width": 0.75, "color": "#FFFFFF44"},
-            })
-            els.append({
-                "elementId": "cover_meta",
-                "elementType": "text",
-                "bounds": [48, 460, 316, 26],
-                "content": {"style": "$muted", "fontSize": 11, "color": "$darkMuted", "text": meta_str, "align": ["left", "middle"]},
-            })
-        return {"pageType": "cover", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
     if variant == "center_poster":
         bg_col = "$darkBg" if is_dark else "$bg"
@@ -1145,7 +1052,7 @@ def expand_timeline_variant(
 
 
 # =============================================================================
-# 5. CLOSING VARIANTS (center_signoff | split_summary | banner_echo)
+# 5. CLOSING VARIANTS (center_signoff | banner_echo)
 # =============================================================================
 
 def expand_closing_variant(
@@ -1161,7 +1068,9 @@ def expand_closing_variant(
 
     echo_img = spec.get("image") or deck_meta.get("cover_image")
     if variant == "banner_echo" and not echo_img:
-        variant = "split_summary"
+        if actions:
+            return None
+        variant = "center_signoff"
 
     title_txt = str(spec.get("title") or "感谢聆听 · 敬请指正")
     sub_txt = str(spec.get("subtitle") or "").strip()
@@ -1250,103 +1159,6 @@ def expand_closing_variant(
             "content": {"style": "$heading", "fontSize": 12, "color": pri_col, "text": signoff, "align": ["center", "middle"]},
         })
         return {"pageType": "final", "background": bg, "elements": els}
-
-    if variant == "split_summary":
-        els = [
-            {
-                "elementId": "close_left_panel",
-                "elementType": "shape",
-                "bounds": [0, 0, 404, 540],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$darkBg"},
-            },
-            {
-                "elementId": "close_bar",
-                "elementType": "shape",
-                "bounds": [48, 84, 42, 4],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$darkAccent"},
-            },
-            {
-                "elementId": "close_kicker",
-                "elementType": "text",
-                "bounds": [48, 102, 308, 22],
-                "content": {
-                    "style": "$kicker",
-                    "fontSize": 11,
-                    "color": "$darkAccent",
-                    "letterSpacing": 1.5,
-                    "text": "KEY TAKEAWAYS · 核心收束",
-                    "align": ["left", "middle"],
-                },
-            },
-            {
-                "elementId": "close_title",
-                "elementType": "text",
-                "bounds": [48, 146, 312, 138],
-                "content": {
-                    "style": "$coverTitle",
-                    "fontSize": min(34, float(spec.get("title_size") or 32)),
-                    "color": "$darkText",
-                    "lineHeight": 1.26,
-                    "text": balance_title(title_txt, min(34.0, float(spec.get("title_size") or 32)), 312.0),
-                    "align": ["left", "top"],
-                },
-            },
-        ]
-        if sub_txt:
-            els.append({
-                "elementId": "close_sub",
-                "elementType": "text",
-                "bounds": [48, 300, 308, 76],
-                "content": {"style": "$coverSub", "fontSize": 13.5, "color": "$darkMuted", "lineHeight": 1.55, "text": sub_txt, "align": ["left", "top"]},
-            })
-        els.append({
-            "elementId": "close_meta",
-            "elementType": "text",
-            "bounds": [48, 456, 312, 28],
-            "content": {"style": "$heading", "fontSize": 12, "color": "$darkAccent", "text": meta_str or "感谢聆听 · 欢迎交流 / Q&A", "align": ["left", "middle"]},
-        })
-        els.append({
-            "elementId": "close_rhdr",
-            "elementType": "text",
-            "bounds": [456, 90, 456, 24],
-            "content": {"style": "$kicker", "fontSize": 12, "color": pri_col, "text": "核心行动与关键结论", "align": ["left", "middle"]},
-        })
-        shown_acts = actions or ["感谢聆听，欢迎交流与指正"]
-        for i, act in enumerate(shown_acts[:3]):
-            y = 134 + i * 114
-            clean_act = strip_index(act)
-            els.extend([
-                {
-                    "elementId": f"close_card_{i+1}",
-                    "elementType": "shape",
-                    "bounds": [456, y, 456, 96],
-                    "shapeName": "rect",
-                    "fill": {"type": "solid", "color": "$surface"},
-                },
-                {
-                    "elementId": f"close_cbar_{i+1}",
-                    "elementType": "shape",
-                    "bounds": [456, y, 4, 96],
-                    "shapeName": "rect",
-                    "fill": {"type": "solid", "color": pri_col},
-                },
-                {
-                    "elementId": f"close_act_{i+1}",
-                    "elementType": "text",
-                    "bounds": [478, y + 14, 418, 68],
-                    "content": {
-                        "style": "$body",
-                        "fontSize": 14,
-                        "color": txt_col,
-                        "lineHeight": 1.5,
-                        "text": f"<strong style='color:{pri_col}'>0{i+1}</strong>   {clean_act}",
-                        "align": ["left", "middle"],
-                    },
-                },
-            ])
-        return {"pageType": "final", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
     if variant == "banner_echo":
         els = [

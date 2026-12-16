@@ -2520,7 +2520,6 @@ title: "版式多样性全变体回归测试"
 footer_text: "回归测试"
 slides:
   - {macro: cover_split_image, slug: cov_tb, variant: top_bottom_editorial, kicker: "CULTURE", title: "上留白大字与下宽画幅封面", subtitle: "纯净画幅不加脏蒙版", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
-  - {macro: cover_split_image, slug: cov_ls, variant: left_solid_split, kicker: "SPLIT", title: "左深实色右出血图封面", subtitle: "硬切分屏强视觉识别", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
   - {macro: cover_split_image, slug: cov_cp, variant: center_poster, kicker: "POSTER", title: "居中双框典雅海报封面", subtitle: "大面积留白呼吸感", image: "covers_16x9/cov_warm_05.jpg", org: "测试组", date: "2026.12"}
   - macro: toc_editorial
     slug: toc_grid
@@ -2574,13 +2573,6 @@ slides:
       - {time: "第三阶段", title: "百回本定型", desc: "完成整体哲学结构编排", highlight: true}
       - {time: "第四阶段", title: "当代新生", desc: "影视动画与游戏全球破圈"}
   - {macro: closing_loop, slug: cl_cs, variant: center_signoff, title: "居中双框收尾金句", subtitle: "愿带着韧性与智慧走好每一步", org: "测试组", contact: "欢迎交流 · Q&A", date: "2026.12"}
-  - macro: closing_loop
-    slug: cl_ss
-    variant: split_summary
-    title: "左右分屏核心收束封底"
-    subtitle: "三项关键带走结论"
-    next_steps: ["团队互补形成长期韧性", "破执成长决定能力上限", "经典叙事持续跨媒介焕新"]
-    org: "测试组"
   - {macro: closing_loop, slug: cl_be, variant: banner_echo, title: "首尾呼应宽画幅收尾页", subtitle: "自动继承封面底图营造谢幕仪式感", org: "测试组", date: "2026.12"}
 """, encoding="utf-8")
 
@@ -2589,14 +2581,14 @@ slides:
     assert r_c1.returncode == 0, f"light variants compile failed: {r_c1.stderr}"
     c1 = json.loads(r_c1.stdout)
     assert c1["layout_profile"] == "poster"
-    assert len(c1["resolved_variants"]) == 13 and not c1["style_warnings"]
+    assert len(c1["resolved_variants"]) == 11 and not c1["style_warnings"]
 
     chk1 = json.loads(run_cli("check", str(deck_light), "--json").stdout)
     assert chk1["ok"], f"light variants check failed: {chk1['lines']}"
 
     pptx1 = tdir / "light_variants.pptx"
     assert run_cli("export", str(deck_light), "-o", str(pptx1)).returncode == 0
-    assert len(Presentation(str(pptx1)).slides) == 13
+    assert len(Presentation(str(pptx1)).slides) == 11
 
     # 3. Verify dark theme auto layout_profile (obsidian_pioneer_red -> showcase) + unknown variant graceful fallback
     bp_dark = tdir / "bp_dark_auto.yaml"
@@ -2622,7 +2614,7 @@ slides:
     assert c2["layout_profile"] == "showcase"
     rv_map = {item["macro"]: item["variant"] for item in c2["resolved_variants"]}
     assert rv_map == {
-        "cover_split_image": "left_solid_split",
+        "cover_split_image": "split_overlay",
         "toc_editorial": "dark_split",
         "chapter_divider": "bottom_band",
         "closing_loop": "banner_echo",

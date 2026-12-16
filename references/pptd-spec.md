@@ -1,5 +1,7 @@
 # PPTD v2 图纸语法与 20 套编辑级骨架/矢量信息图宏速查
 
+> 完整可直接 `compile + check` 的多页综合范例见 `references/blueprint-examples.yaml`（涵盖封面、目录、KPI、时间轴、三线表、`layout + connectors`、`so_what` 与封底）。
+
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
 - **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），或直接使用 `media` CLI 返回的内置图库短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库），严禁外网 HTTP URL。
@@ -36,7 +38,7 @@
 
 ### 14 套基础编辑级骨架宏（核心字段速查）
 > 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
-- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 4 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下宽画幅图）| left_solid_split（左深实色+右纯净出血图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, image, variant, dark, title_size, org, author, date`
+- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 3 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下宽画幅图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, image, variant, dark, title_size, org, author, date`
 - `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏巨型数字纵列）| dark_split（左深实色+右章目）`；字段：`toc_heading, toc_desc, variant, items: [{title, desc}]`（或字符串列表）
 - `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（暗罩大数字+横线）| split_panel（左深大数字+右白底标题及可选 items 导览）| center_minimal（居中 68pt 双线夹字大号）| bottom_band（上纯净画幅+下深色通栏带）`；字段：`number, title, subtitle, image, cutout, items, variant`
@@ -49,7 +51,7 @@
 - `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`
 - `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`
 - `quote_manifesto`：高张力定调金句页；字段：`quote, attribution, dark, font_size`
-- `closing_loop`：收尾封底页，支持 4 种构图 `variant: action_list（深底行动清单）| center_signoff（居中双框金句+Q&A）| split_summary（左深核心主张+右3要点）| banner_echo（上宽画幅首尾呼应图+下通栏 Q&A，缺省自动复用封面图）`；字段：`title, title_size, subtitle, next_steps: [str], image, variant, dark, org, contact, date`
+- `closing_loop`：收尾封底页，支持 3 种构图 `variant: action_list（深底行动清单）| center_signoff（居中双框金句+Q&A）| banner_echo（上宽画幅首尾呼应图+下通栏 Q&A，缺省自动复用封面图）`；字段：`title, title_size, subtitle, next_steps: [str], image, variant, dark, org, contact, date`
 
 ### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
 - `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块支持 `cutout` 3D 悬浮主体 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）
@@ -64,7 +66,7 @@
 - **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（带 `title/section` 的布局页默认开启。仅写 `elements` 的普通内容页在上下留空、未自绘标题时也会继承。绝对坐标不会自动平移。特殊构图可设 `chrome: false` 关闭并跳过标题位置提醒）。
 - **`layout` 容器原语**（仅 3 种容器 + 1 种内容块，支持任意嵌套）：
   - `type: row | col | grid`：支持 `gap`、`padding`、`cols`（grid 专用）、子项权重 `flex` 或固定尺寸 `width` / `height`（pt）；容器也可带 `id / title / surface: card|surface|dark / accent_bar: top|left` 直接充当泳道或分层域；
-  - `type: box`（缺省默认）：带 `id / shapeName / surface / accent_bar / icon / badge / metric / title / body / items` 的原生可编辑色块节点；
+  - `type: box`（缺省默认）：带 `id / shapeName / surface (card|surface|primary|accent|dark|none|transparent) / accent_bar / icon / badge / metric / title / body / items / align / valign (top|middle|bottom)` 的原生可编辑色块节点（窄列标题高度自适应折行，深色父容器下透明子块自动继承深色文字极性）；
   - **任意原子元素直通**：在 `children[]` 中直接写 `elementType: chart | table | image | shape | text`，自动接管求解后的 `[x, y, w, h]` 坐标并注册 `elementId` 供连线引用。
 - **`connectors[]` 语义磁吸连线**：
   - `from: "nodeA.right"`、`to: "nodeB.left"`（省略 `.方位` 时自动选最近边；支持 `top / bottom / left / right`）；
@@ -97,7 +99,7 @@
 ## 转换、核验与增量预览
 
 - 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。行内 `{...}` YAML 中含英文逗号（如 `1,248`）的文本必须加引号或改用块级写法，`compile` 会拦截空值异常键，并在 `style_warnings` 中提示宏或变体未消费的字段。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
-- `convert` 保留可见普通母版及版式图形和常规嵌入背景图，跳过隐藏对象和上层样例占位符。零面积图片单独计数。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
+- `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
 - `check --json` 保留静态错误。浏览器检查状态为 `complete / partial / unavailable / disabled`，`dom.checked / skipped / contrast_unknown` 均为页码。单页浏览器异常不阻断后续页面，未检查部分不视作通过。CLI 的 `elapsed_ms` 记录命令执行时间，不含 Python 启动、模型、排队或上传。
 - `audit 成品.pptx --source 原稿.pptx` 对照原生文本段落、表格单元格、图表缓存、嵌入图片的出现次数以及关键数字覆盖率（`number_coverage`）。先同页再跨页核对。查看 `unmatched`、`moved`、`similar_images`、`number_coverage` 和 `unreadable_source/output`。图片重编码后优先同页匹配并标明 `same_page`。改写、拆段、裁切和授权删减需按用户要求核实。加 `--outline` 或单文件 `audit 成品.pptx` 可直接输出每页文本大纲与关键数字。明细各前 20 条，不把媒体目录文件数当作完整性标准。
 - `audit 参考.pptx` 查看对象分布和锚点。`audit 成品.pptx --reference 参考.pptx --pairs 1:1,3:5` 的页码为成品:模板，从 1 开始。未传 pairs 默认按相同页码比较共同部分。明细前 10 对，参考页长短不一时请指定相应页型。坐标按画布千分比给出，锚点只列前 6 项，字号仅统计显式设置值。几何相同不代表视觉一致，差异也不自动构成错误。可同时指定内容源与参考模板，`ok` 只表示命令执行成功。
