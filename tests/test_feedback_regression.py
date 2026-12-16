@@ -1064,3 +1064,111 @@ class Feedback(unittest.TestCase):
         self.assertEqual(c_leg, 1, r_leg)
         self.assertEqual(r_leg["error_type"], "PatchedDeckConflict")
         self.assertEqual(r_leg["reason"], "existing_deck_without_state")
+
+    def test_task11_template_residue_and_dual_delivery_audit(self):
+        """Task 11: detect leaked template sample text, speaker notes, and slide images without false-alarming source content."""
+        from io import BytesIO
+        from PIL import Image
+        from pptx import Presentation
+        from pptx.util import Inches
+
+        def _img_bytes(rgb: tuple[int, int, int]) -> BytesIO:
+            buf = BytesIO()
+            Image.new("RGB", (120, 80), rgb).save(buf, format="PNG")
+            buf.seek(0)
+            return buf
+
+        def _build(path: Path, texts: list[str], note: str = "", img_rgb: tuple[int, int, int] | None = None):
+            prs = Presentation()
+            prs.slide_width = Inches(13.333)
+            prs.slide_height = Inches(7.5)
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            for idx, t in enumerate(texts):
+                tb = sl.shapes.add_textbox(Inches(0.6), Inches(0.6 + idx * 0.8), Inches(10), Inches(0.6))
+                tb.text_frame.text = t
+            if note:
+                sl.notes_slide.notes_text_frame.text = note
+            if img_rgb is not None:
+                sl.shapes.add_picture(_img_bytes(img_rgb), Inches(1.0), Inches(3.5), Inches(3.0), Inches(2.0))
+            prs.save(str(path))
+
+        src_p = self.d / "t11_src.pptx"
+        tpl_a = self.d / "t11_tpl_a.pptx"
+        out_dirty = self.d / "t11_out_dirty.pptx"
+        out_clean = self.d / "t11_out_clean.pptx"
+
+        # Original source deck: real business content + blue source screenshot
+        _build(src_p, ["目录", "Q3 产线真实营收 18.6 亿元"], note="", img_rgb=(20, 80, 200))
+        # Reference template A: sample placeholder text + template speaker note + orange template stock photo
+        _build(tpl_a, ["目录", "某某模板 2024 示例署名"], note="模板旧备注：此处填写演示人姓名", img_rgb=(230, 120, 30))
+
+        # Dirty output: accidentally left template sample text, note, and orange stock photo alongside real content
+        _build(
+            out_dirty,
+            ["目录", "Q3 产线真实营收 18.6 亿元", "某某模板 2024 示例署名"],
+            note="模板旧备注：此处填写演示人姓名",
+            img_rgb=(230, 120, 30),
+        )
+        # Clean output: only real source content + source blue screenshot
+        _build(out_clean, ["目录", "Q3 产线真实营收 18.6 亿元"], note="", img_rgb=(20, 80, 200))
+
+        c_d, r_d = self.cli("audit", out_dirty, "--source", src_p, "--reference", tpl_a)
+        self.assertEqual(c_d, 0, r_d)
+        res_d = r_d["reference"]["template_residue"]
+        self.assertFalse(res_d["clean"], res_d)
+        self.assertEqual(res_d["text_count"], 1, res_d)
+        self.assertIn("某某模板 2024 示例署名", res_d["texts"][0]["text"])
+        self.assertEqual(res_d["note_count"], 1, res_d)
+        self.assertEqual(res_d["image_count"], 1, res_d)
+        self.assertEqual(res_d["affected_pages"], [1])
+
+        c_c, r_c = self.cli("audit", out_clean, "--source", src_p, "--reference", tpl_a)
+        self.assertEqual(c_c, 0, r_c)
+        res_c = r_c["reference"]["template_residue"]
+        self.assertTrue(res_c["clean"], res_c)
+        self.assertEqual(res_c["text_count"], 0)
+        self.assertEqual(res_c["note_count"], 0)
+        self.assertEqual(res_c["image_count"], 0)
+        self.assertEqual(r_c["content"]["number_coverage"]["missing_count"], 0)
+
+    def test_task12_overview_metrics_and_partial_update_sheet(self):
+        """Task 12: screenshot reports cross-page title jump metrics & cache_summary, and supports -p N --update-sheet."""
+        bp = self.d / "bp_ov.yaml"
+        bp.write_text(yaml.safe_dump({
+            "title": "跨页总览测试",
+            "theme_id": "1",
+            "slides": [
+                {"slug": "p1", "macro": "two_col_compare", "title": "第一页正常标题",
+                 "left": {"title": "A", "items": ["项1"]}, "right": {"title": "B", "items": ["项2"]}},
+                {"slug": "p2", "macro": "two_col_compare", "title": "第二页待测跳动标题",
+                 "left": {"title": "A", "items": ["项1"]}, "right": {"title": "B", "items": ["项2"]}},
+                {"slug": "p3", "macro": "two_col_compare", "title": "第三页正常标题",
+                 "left": {"title": "A", "items": ["项1"]}, "right": {"title": "B", "items": ["项2"]}},
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        deck = self.d / "deck_ov"
+        shots = self.d / "shots_ov"
+        self.assertEqual(self.cli("compile", bp, "-o", deck)[0], 0)
+
+        # Deliberately shift page 2 action_title down by 24pt to simulate cross-page title jump
+        self.assertEqual(self.cli("patch", "el", deck, "-p", "2", "--id", "action_title", "--bounds", "48,71,864,34")[0], 0)
+
+        c1, r1 = self.cli("screenshot", deck, "-o", shots, "--scale", "1")
+        self.assertEqual(c1, 0, r1)
+        ov1 = r1["overview_metrics"]
+        self.assertEqual(ov1["total_pages"], 3)
+        self.assertEqual([x["page"] for x in ov1["title_jump_pages"]], [2])
+        self.assertEqual(r1["cache_summary"]["rendered"], 3)
+        self.assertEqual(r1["cache_summary"]["reused"], 0)
+        sheet_path = Path(r1["contact_sheet"])
+        self.assertTrue(sheet_path.is_file())
+        sheet_before = sheet_path.read_bytes()
+
+        # Fix page 2 title y back to 47, then partial re-render ONLY page 2 with --update-sheet
+        self.assertEqual(self.cli("patch", "el", deck, "-p", "2", "--id", "action_title", "--bounds", "48,47,864,34")[0], 0)
+        c2, r2 = self.cli("screenshot", deck, "-o", shots, "-p", "2", "--scale", "1", "--update-sheet")
+        self.assertEqual(c2, 0, r2)
+        self.assertEqual(r2["rendered_pages"], [2])
+        self.assertEqual(r2["rebuilt_sheets"], ["contact_sheet.png"])
+        self.assertEqual(r2["overview_metrics"]["title_jump_pages"], [])
+        self.assertNotEqual(sheet_path.read_bytes(), sheet_before)

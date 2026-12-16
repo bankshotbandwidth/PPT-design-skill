@@ -1303,6 +1303,57 @@ def _preview_key(html, scale, engine, files, deck_root):
     return digest.hexdigest()
 
 
+def _compute_overview_metrics(
+    all_pages: list[tuple[int, str, dict[str, Any]]],
+) -> dict[str, Any]:
+    """Compute zero-cost cross-page rhythm & title-stability signals for whole-deck overview."""
+    content_title_ys: list[tuple[int, float, float]] = []
+    page_types: list[str] = []
+    for pnum, _rel, pdata in all_pages:
+        ptype = str(pdata.get("pageType") or "content").lower()
+        page_types.append(ptype)
+        if ptype in ("cover", "chapter", "section", "final", "closing"):
+            continue
+        title_el = None
+        for el in pdata.get("elements") or []:
+            if el.get("elementId") == "action_title" and el.get("elementType") == "text":
+                title_el = el
+                break
+        if title_el is None:
+            # Fallback: largest text near top band (y <= 140)
+            cands = []
+            for el in pdata.get("elements") or []:
+                if el.get("elementType") != "text":
+                    continue
+                b = el.get("bounds") or [0, 0, 0, 0]
+                fs = float((el.get("content") or {}).get("fontSize") or 0)
+                if len(b) >= 4 and float(b[1]) <= 140 and fs >= 18:
+                    cands.append((fs, -float(b[1]), el))
+            if cands:
+                cands.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                title_el = cands[0][2]
+        if title_el is not None:
+            b = title_el.get("bounds") or [0, 0, 0, 0]
+            fs = float((title_el.get("content") or {}).get("fontSize") or 0)
+            content_title_ys.append((pnum, round(float(b[1]), 1), round(fs, 1)))
+
+    title_jump_pages: list[dict[str, Any]] = []
+    baseline_y: float | None = None
+    if len(content_title_ys) >= 2:
+        ys = sorted(y for _, y, _ in content_title_ys)
+        baseline_y = ys[len(ys) // 2]
+        for pnum, y, fs in content_title_ys:
+            if abs(y - baseline_y) > 8.0:
+                title_jump_pages.append({"page": pnum, "y": y, "baseline_y": baseline_y, "delta_y": round(y - baseline_y, 1)})
+
+    return {
+        "total_pages": len(all_pages),
+        "page_types": page_types,
+        "title_baseline_y": baseline_y,
+        "title_jump_pages": title_jump_pages,
+    }
+
+
 def render_deck_screenshots(
     deck_dir: Path,
     out_dir: Path | None = None,
@@ -1310,11 +1361,15 @@ def render_deck_screenshots(
     scale: float = 2.0,
     make_sheet: bool = True,
     refresh: bool = False,
+    update_sheet: bool = False,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
     pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
     if pptd is None:
         raise RuntimeError(f"Cannot load .pptd in {deck_dir}")
+    all_pages_for_overview = loaded_pages
+    if page_spec is not None:
+        _, all_pages_for_overview, _ = validate_deck_static(deck_dir, page_spec=None)
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
     out_base = out_dir or (deck_root.parent / f"{deck_root.name}-screenshots")
@@ -1377,16 +1432,25 @@ def render_deck_screenshots(
                 cached[str(pnum)] = {"key": key, "sha": hashlib.sha256(data).hexdigest()}
     sheet_paths: list[Path] = []
     rebuilt_sheets = []
-    # Partial `-p` renders inspect selected pages without clobbering the deck's full contact sheet(s).
-    effective_make_sheet = make_sheet and (page_spec is None)
+    # Partial `-p` renders inspect selected pages without clobbering full contact sheet(s) unless --update-sheet is set.
+    effective_make_sheet = make_sheet and (page_spec is None or update_sheet)
     if effective_make_sheet:
-        for start in range(0, len(saved_paths), 9):
-            chunk = saved_paths[start:start + 9]
-            suffix = "" if len(saved_paths) <= 9 else f"_{start // 9 + 1}"
+        if page_spec is not None and update_sheet:
+            sheet_source_pages = [
+                (n, pages_out / f"page-{n}.png")
+                for n, _, _ in all_pages_for_overview
+                if (pages_out / f"page-{n}.png").is_file()
+            ]
+        else:
+            sheet_source_pages = [(n, pages_out / f"page-{n}.png") for n, _, _ in loaded_pages]
+        for start in range(0, len(sheet_source_pages), 9):
+            chunk_pairs = sheet_source_pages[start:start + 9]
+            chunk = [p for _, p in chunk_pairs]
+            suffix = "" if len(sheet_source_pages) <= 9 else f"_{start // 9 + 1}"
             sheet = out_base / f"contact_sheet{suffix}.png"
             sheet_paths.append(sheet)
-            pages = [str(n) for n, _, _ in loaded_pages[start:start + 9]]
-            keys = [(n, cached.get(n, {}).get("sha")) for n in pages]
+            pages = [str(n) for n, _ in chunk_pairs]
+            keys = [(n, cached.get(n, {}).get("sha") or hashlib.sha256(p.read_bytes()).hexdigest()) for n, p in zip(pages, chunk)]
             signature = hashlib.sha256(json.dumps(keys).encode()).hexdigest()
             old = cached.get(sheet.name)
             if (not refresh and all(sha for _, sha in keys) and isinstance(old, dict)
@@ -1412,6 +1476,12 @@ def render_deck_screenshots(
         "rendered_pages": rendered,
         "reused_pages": reused,
         "rebuilt_sheets": rebuilt_sheets,
+        "cache_summary": {
+            "rendered": len(rendered),
+            "reused": len(reused),
+            "sheets_rebuilt": len(rebuilt_sheets),
+        },
+        "overview_metrics": _compute_overview_metrics(all_pages_for_overview),
         "contact_sheet": str(sheet_paths[0]) if sheet_paths else None,
         "contact_sheets": [str(p) for p in sheet_paths],
         "external_urls_blocked": blocked_urls,

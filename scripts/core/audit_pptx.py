@@ -70,6 +70,32 @@ def _extract_chart_cache_key(chart_el) -> tuple[tuple[str, ...], ...]:
 _KEY_NUM_RE = re.compile(
     r"(?<![A-Za-z0-9_])([¥$€±+\-]?\d[\d,.]*(?:\s*(?:%|‰|万亿|亿元|万元|亿|万|倍|[xX×]|ms|GB|TB|MB|kW|MW|GWh|MWh|kWh|req/s|QPS|TPS|FPS|nm|mm|km|kg))?)"
 )
+_PAGE_NUM_ONLY_RE = re.compile(r"^[\d\s/\-·—\.第页共]+$")
+_GENERIC_TEMPLATE_WORDS = {
+    "目录", "contents", "content", "agenda", "summary", "overview",
+    "核心结论", "关键结论", "总结", "谢谢观看", "感谢聆听", "thanks", "thank you", "q&a",
+}
+
+
+def _slide_note_text(slide) -> str:
+    try:
+        if not slide.has_notes_slide:
+            return ""
+        tf = slide.notes_slide.notes_text_frame
+        return " ".join((tf.text or "").split()).strip() if tf is not None else ""
+    except Exception:
+        return ""
+
+
+def _is_meaningful_residue_text(txt: str) -> bool:
+    s = " ".join((txt or "").split()).strip()
+    if len(s) < 4:
+        return False
+    if _PAGE_NUM_ONLY_RE.match(s):
+        return False
+    if s.lower() in _GENERIC_TEMPLATE_WORDS:
+        return False
+    return True
 
 
 def _extract_key_numbers(text: str) -> list[str]:
@@ -108,29 +134,37 @@ def _normalize_geometry(geo: list[tuple[str, tuple[int, ...], float]]) -> list[t
     return norm
 
 
-def _read(path: Path, content: bool):
+def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
     prs = Presentation(str(path))
     unit = [prs.slide_width / 12700, prs.slide_height / 12700] * 2
     pages, records, unreadable = [], [], []
     thumbs = {}
-    def image_record(owner, node, where):
-        if not content:
+    def image_record(owner, node, where, page_slide_img_hashes: list[str] | None = None):
+        if not content and not (hash_slide_images and where.get("layer") == "slide"):
             return
         try:
             blob = picture_bytes(owner, node)
-            key = sha256(blob).digest()
+            digest = sha256(blob)
+            key = digest.digest()
+            if page_slide_img_hashes is not None and where.get("layer") == "slide":
+                page_slide_img_hashes.append(digest.hexdigest()[:16])
+            if not content:
+                return
             if key not in thumbs:
                 with Image.open(BytesIO(blob)) as im:
                     im.thumbnail((24, 24))
                     thumbs[key] = im.convert("RGBA").resize((16, 16)).tobytes()
             records.append(("image", key, where))
         except Exception as exc:
-            unreadable.append({**where, "reason": type(exc).__name__})
+            if content:
+                unreadable.append({**where, "reason": type(exc).__name__})
 
     for n, slide in enumerate(prs.slides, 1):
         geometry, sizes, colors = [], [], Counter()
         page_texts: list[str] = []
         page_nums: list[str] = []
+        page_slide_img_hashes: list[str] = []
+        note_txt = _slide_note_text(slide)
         layer, owner, bg = slide_background(slide)
         if bg is not None and bg.find(qn("p:bgPr") + "/" + qn("a:blipFill")) is not None:
             geometry.append(("image", (0, 0, 1000, 1000), 0.0))
@@ -148,7 +182,7 @@ def _read(path: Path, content: bool):
                     colors[fill.get("val")] += 1
             if kind == "pic":
                 kind = "image"
-                image_record(shp, xml, where)
+                image_record(shp, xml, where, page_slide_img_hashes)
             elif shp.has_table:
                 kind = "table"
                 cells = tuple(tuple(c.text.strip() for c in row.cells) for row in shp.table.rows)
@@ -195,6 +229,8 @@ def _read(path: Path, content: bool):
             "colors": list(dict(colors.most_common(5))),
             "texts": page_texts,
             "numbers": list(dict.fromkeys(page_nums)),
+            "note": note_txt,
+            "slide_image_hashes": list(dict.fromkeys(page_slide_img_hashes)),
         })
     return pages, records, thumbs, unreadable
 
@@ -322,6 +358,95 @@ def _describe(page, *, anchor_limit: int | None = 6):
     return desc
 
 
+def _template_residue(
+    out_pages,
+    ref_pages,
+    src_pages=None,
+    *,
+    item_limit: int | None = 20,
+):
+    """Detect template sample text, speaker notes, or slide-layer images leaked into output (excluding source content)."""
+    src_texts = {
+        " ".join(t.split()).strip()
+        for p in (src_pages or [])
+        for t in (p.get("texts") or [])
+    }
+    src_notes = {
+        (p.get("note") or "").strip()
+        for p in (src_pages or [])
+        if (p.get("note") or "").strip()
+    }
+    src_imgs = {
+        h
+        for p in (src_pages or [])
+        for h in (p.get("slide_image_hashes") or [])
+    }
+
+    ref_text_pages: dict[str, int] = {}
+    ref_note_pages: dict[str, int] = {}
+    ref_img_pages: dict[str, int] = {}
+    for idx, p in enumerate(ref_pages, 1):
+        for t in p.get("texts") or []:
+            norm_t = " ".join(t.split()).strip()
+            if _is_meaningful_residue_text(norm_t) and norm_t not in ref_text_pages:
+                ref_text_pages[norm_t] = idx
+        nt = (p.get("note") or "").strip()
+        if len(nt) >= 4 and nt not in ref_note_pages:
+            ref_note_pages[nt] = idx
+        for h in p.get("slide_image_hashes") or []:
+            if h not in ref_img_pages:
+                ref_img_pages[h] = idx
+
+    leaked_texts, leaked_notes, leaked_imgs = [], [], []
+    for out_idx, p in enumerate(out_pages, 1):
+        seen_t: set[str] = set()
+        for t in p.get("texts") or []:
+            norm_t = " ".join(t.split()).strip()
+            if norm_t in seen_t:
+                continue
+            seen_t.add(norm_t)
+            if norm_t in ref_text_pages and norm_t not in src_texts:
+                leaked_texts.append({
+                    "output_page": out_idx,
+                    "reference_page": ref_text_pages[norm_t],
+                    "text": norm_t if len(norm_t) <= 60 else norm_t[:59] + "…",
+                })
+        nt = (p.get("note") or "").strip()
+        if nt and nt in ref_note_pages and nt not in src_notes:
+            leaked_notes.append({
+                "output_page": out_idx,
+                "reference_page": ref_note_pages[nt],
+                "note": nt if len(nt) <= 60 else nt[:59] + "…",
+            })
+        for h in p.get("slide_image_hashes") or []:
+            if h in ref_img_pages and h not in src_imgs:
+                leaked_imgs.append({
+                    "output_page": out_idx,
+                    "reference_page": ref_img_pages[h],
+                    "image_hash": h,
+                })
+
+    t_shown, t_trunc = _cap_list(leaked_texts, item_limit)
+    n_shown, n_trunc = _cap_list(leaked_notes, item_limit)
+    i_shown, i_trunc = _cap_list(leaked_imgs, item_limit)
+    res: dict[str, object] = {
+        "clean": not (leaked_texts or leaked_notes or leaked_imgs),
+        "text_count": len(leaked_texts),
+        "texts": t_shown,
+        "note_count": len(leaked_notes),
+        "notes": n_shown,
+        "image_count": len(leaked_imgs),
+        "images": i_shown,
+        "affected_pages": sorted({
+            r["output_page"] for r in (leaked_texts + leaked_notes + leaked_imgs)
+        }),
+    }
+    trunc_keys = [k for k, flag in (("texts", t_trunc), ("notes", n_trunc), ("images", i_trunc)) if flag]
+    if trunc_keys:
+        res["truncated_fields"] = trunc_keys
+    return res
+
+
 def audit_pptx(
     output: Path,
     source=None,
@@ -340,12 +465,16 @@ def audit_pptx(
     num_limit = None if unlimited else (limit if limit is not None else 30)
     anchor_limit = None if unlimited else 6
 
-    current = _read(output, source is not None)
+    need_img_hash = reference is not None
+    current = _read(output, source is not None, hash_slide_images=need_img_hash)
     pages = current[0]
     report = {"pages": len(pages)}
+    src_pages = None
     if source:
+        src_read = _read(source, True, hash_slide_images=need_img_hash)
+        src_pages = src_read[0]
         report["content"] = _preservation(
-            _read(source, True),
+            src_read,
             current,
             item_limit=item_limit,
             missing_num_limit=num_limit,
@@ -353,7 +482,7 @@ def audit_pptx(
     if pairs and not reference:
         raise ValueError("--pairs requires --reference")
     if reference:
-        ref = _read(reference, False)[0]
+        ref = _read(reference, False, hash_slide_images=True)[0]
         mapping = ([tuple(map(int, pair.split(":"))) for pair in pairs.split(",")] if pairs else
                    [(n, n) for n in range(1, min(len(pages), len(ref)) + 1)])
         rows = []
@@ -378,6 +507,7 @@ def audit_pptx(
             "pairs_truncated": pairs_trunc,
             "geometry_changed": [r["output_page"] for r in rows if not r["same_geometry"]],
             "pairs": shown_pairs,
+            "template_residue": _template_residue(pages, ref, src_pages, item_limit=item_limit),
         }
         if pairs_trunc:
             ref_report["omitted_pairs"] = [

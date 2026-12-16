@@ -70,7 +70,9 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" check "workspace/<session_id>/deck" --l
 python "<SKILL_ROOT>/scripts/byd_ppt.py" screenshot "workspace/<session_id>/deck" -o "workspace/<session_id>/shots" --scale 2
 ```
 1. **常规页快速导出**：无设计参考且全套使用**内置骨架宏或 `layout + connectors` 编译页 + 内置精选离线图库**，且第三步 `check` 已通过（`0 Error` 且 DOM 已覆盖），**无需调用 `read_image` 复查九宫格，直接执行 `export` 导出交付**！
-2. **高风险单页点射（按需，`Max Retry <= 1`）**：关注①嵌入了**生成图、未知本地图片或复杂截图**，或②**手写了原始绝对坐标 `elements` 画布**，或③需对照参考稿核实关键构图与图表，或④ `check` 跳过/未判定页。对风险页 `shots/pages/page-N.png` 调用一次 `read_image`，依次核查**主体裁切与截图清晰度、第一视觉焦点是否指向核心信息、标题断言是否被画面证据支持**（按 `references/editorial-design-rules.md` 末节定向 `patch`；不读模糊九宫格，精修满 1 轮或工具不可用时立即停止重试并 `export`，未核验项如实说明）。
+2. **按需整套总览与高风险单页点射（`Max Retry <= 1`）**：
+   - **按需总览**（仅在**多页旧稿重排、双模板对比或全局换主题**时使用，常规新建页跳过）：先看 `screenshot` 返回的 `overview_metrics`（如 `title_jump_pages` 标题跳动），必要时用 `read_image` 扫一眼 `contact_sheet.png` 查跨页撞脸或风格漂移，再只针对可疑页点射高清单页；
+   - **高风险单页点射**：关注①嵌入了**生成图、未知本地图片或复杂截图**，或②**手写了原始绝对坐标 `elements` 画布**，或③需对照参考稿核实关键构图与图表，或④ `check` 跳过/未判定页。对风险页 `shots/pages/page-N.png` 调用一次 `read_image`，依次核查**主体裁切与截图清晰度、第一视觉焦点是否指向核心信息、标题断言是否被画面证据支持**（按 `references/editorial-design-rules.md` 末节定向 `patch`；精修满 1 轮或工具不可用时立即停止重试并 `export`，未核验项如实说明）。
 3. 导出后核对 `skipped_images` 和未解决的原稿缺项；若会话存在 `brief.md`，对照其交付份数、保真要求与禁止项逐项确认。未核实的内容如实说明，交付 `.pptx` 路径与预览图（交付末尾用 1 句简洁提示用户：如需调整某页文案/数据、更换封面或章节底图、修改单页版式或切换配色主题/品牌 Logo，直接说明即可秒级无损局部微调，无需整套重做）：
 ```bash
 python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o "workspace/<session_id>/output/<演示文稿名>_v1.pptx"

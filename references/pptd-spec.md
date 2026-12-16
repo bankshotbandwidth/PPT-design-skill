@@ -113,7 +113,7 @@
 - `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
 - `check --json` 保留静态错误。浏览器检查状态为 `complete / partial / unavailable / disabled`，`dom.checked / skipped / contrast_unknown` 均为页码。单页浏览器异常不阻断后续页面，未检查部分不视作通过。CLI 的 `elapsed_ms` 记录命令执行时间，不含 Python 启动、模型、排队或上传。
 - `audit 成品.pptx --source 原稿.pptx` 对照原生文本段落、表格单元格、图表缓存、嵌入图片的出现次数以及关键数字覆盖率（`number_coverage`）。先同页再跨页核对。查看 `unmatched`、`moved`、`similar_images`、`number_coverage` 和 `unreadable_source/output`。图片重编码后优先同页匹配并标明 `same_page`。改写、拆段、裁切和授权删减需按用户要求核实。加 `--outline` 或单文件 `audit 成品.pptx` 可直接输出每页文本大纲与关键数字。明细各前 20 条，不把媒体目录文件数当作完整性标准。
-- `audit 参考.pptx` 查看对象分布和锚点。`audit 成品.pptx --reference 参考.pptx --pairs 1:1,3:5` 的页码为成品:模板，从 1 开始。未传 pairs 默认按相同页码比较共同部分，默认展示前 10 对并在 `pairs_truncated / omitted_pairs` 标明省略页；显式传入 `--pairs` 或加 `--full`（或 `--limit 0`）时返回全部明细（含 `unmatched / missing / anchors` 全量）。坐标按画布千分比给出，字号仅统计显式设置值。几何相同不代表视觉一致，差异也不自动构成错误。可同时指定内容源与参考模板，`ok` 只表示命令执行成功。
+- `audit 参考.pptx` 查看对象分布和锚点。`audit 成品.pptx --reference 参考.pptx --pairs 1:1,3:5` 的页码为成品:模板，从 1 开始。未传 pairs 默认按相同页码比较共同部分，默认展示前 10 对并在 `pairs_truncated / omitted_pairs` 标明省略页；显式传入 `--pairs` 或加 `--full`（或 `--limit 0`）时返回全部明细（含 `unmatched / missing / anchors` 全量）。`reference.template_residue` 自动检测成品中残留的模板样例文字、备注与 `slide` 层旧图（自动排除 `--source` 原稿已有内容）。坐标按画布千分比给出，字号仅统计显式设置值。几何相同不代表视觉一致，差异也不自动构成错误。可同时指定内容源与参考模板，`ok` 只表示命令执行成功。
 - `screenshot` 在同一会话的输出目录复用未变页面。图片、主题、缩放、页面内容或预览文件变化时重新生成，系统字体或环境更新后用 `--refresh`。传 `-p 2,4-5` 查看局部页时默认不覆盖全套 `contact_sheet.png`。核对最终 PPTX 仍应以实际办公软件呈现为准。
 
 ### 复杂任务轻量需求记录（`brief.md`，按需）

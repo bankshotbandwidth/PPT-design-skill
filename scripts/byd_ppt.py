@@ -75,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     p_shot.add_argument("-o", "--output", type=Path, default=None)
     p_shot.add_argument("--scale", type=float, default=2.0)
     p_shot.add_argument("--no-sheet", action="store_true")
+    p_shot.add_argument("--update-sheet", action="store_true", help="Also refresh contact_sheet(s) using existing page PNGs after partial -p render")
     p_shot.add_argument("--refresh", action="store_true", help="Ignore cached previews, e.g. after OS font changes")
 
     # export
@@ -214,6 +215,7 @@ def _run(args, emit) -> int:
             scale=args.scale,
             make_sheet=not args.no_sheet,
             refresh=args.refresh,
+            update_sheet=bool(args.update_sheet),
         )
         emit(res)
         return 0
