@@ -18,6 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .deck_writer import compose_slide_page, write_compiled_deck
 from .layout_solver import (
     _est_text_w as _estimate_text_width_pt,
     estimate_block_height,
@@ -33,6 +34,7 @@ from .layout_variants import (
     expand_toc_variant,
     resolve_macro_variant,
 )
+from .media_resolver import DeckMediaLocalizer
 from .schema import (
     HEX_RE,
     atomic_write_text,
@@ -46,6 +48,18 @@ from .schema import (
     parse_hex_rgba,
     resolve_deck_media_path,
     write_deck_state,
+)
+from .theme_engine import (
+    LEGACY_THEME_ALIASES,
+    SKILL_ROOT,
+    THEMES_PATH,
+    apply_auto_palette_from_cover as _apply_auto_palette_from_cover,
+    build_pptd_theme_block,
+    derive_dark_gradient_stops,
+    derive_dark_muted_color,
+    load_themes,
+    resolve_deck_theme_and_brand,
+    resolve_theme_id,
 )
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
@@ -71,141 +85,6 @@ def _cap_items(
     return cap_items_with_feedback(
         items, limit, deck_meta, page_num, macro_name, field_name, parent=parent
     )
-
-SKILL_ROOT = Path(__file__).resolve().parents[2]
-THEMES_PATH = SKILL_ROOT / "assets" / "themes" / "themes.json"
-
-
-def load_themes() -> dict[str, Any]:
-    if not THEMES_PATH.exists():
-        return {}
-    return json.loads(THEMES_PATH.read_text(encoding="utf-8")).get("themes", {})
-
-
-LEGACY_THEME_ALIASES: dict[str, str] = {
-    "warm_paper_pine": "editorial_ink_green",
-    "apple_cleanroom_silver": "cleanroom_optical_silver",
-    "smartisan_obsidian_red": "obsidian_pioneer_red",
-}
-
-
-def resolve_theme_id(theme_ref: Any) -> str:
-    """Resolve exact theme ID, legacy alias, OR 1-based picker number (e.g. '1', '#13', 13) to canonical theme_id."""
-    themes = load_themes()
-    if not themes:
-        return "cleanroom_optical_silver"
-    keys = list(themes.keys())
-    raw = str(theme_ref or "").strip()
-    if raw in themes:
-        return raw
-    if raw in LEGACY_THEME_ALIASES and LEGACY_THEME_ALIASES[raw] in themes:
-        return LEGACY_THEME_ALIASES[raw]
-    cleaned = raw.lstrip("#")
-    if cleaned.isdigit():
-        idx = int(cleaned)
-        if 1 <= idx <= len(keys):
-            return keys[idx - 1]
-    return keys[0]
-
-
-def derive_dark_gradient_stops(base_hex: str) -> tuple[str, str, str]:
-    """Derive 135-degree micro-luminance (top, mid, bottom) hex stops from a theme's darkBg color."""
-    r, g, b, _ = parse_hex_rgba(base_hex or "#0F213A")
-    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
-    top_l = min(0.30, l + 0.055)
-    bot_l = max(0.02, l - 0.025)
-    tr, tg, tb = colorsys.hls_to_rgb(h, top_l, min(1.0, s * 1.06))
-    br, bg_c, bb = colorsys.hls_to_rgb(h, bot_l, s)
-    top_hex = f"#{int(round(tr * 255)):02X}{int(round(tg * 255)):02X}{int(round(tb * 255)):02X}"
-    mid_hex = f"#{r:02X}{g:02X}{b:02X}"
-    bot_hex = f"#{int(round(br * 255)):02X}{int(round(bg_c * 255)):02X}{int(round(bb * 255)):02X}"
-    return top_hex, mid_hex, bot_hex
-
-
-def derive_dark_muted_color(dark_bg_hex: str, dark_text_hex: str = "#F8FAFC") -> str:
-    """Derive a WCAG-safe secondary text color for any dark/warm/colored darkBg stage."""
-    bg_h = dark_bg_hex if (isinstance(dark_bg_hex, str) and HEX_RE.match(dark_bg_hex.strip())) else "#0F213A"
-    fg_h = dark_text_hex if (isinstance(dark_text_hex, str) and HEX_RE.match(dark_text_hex.strip())) else "#F8FAFC"
-    top_hex, _, _ = derive_dark_gradient_stops(bg_h)
-    br, bg_c, bb, _ = parse_hex_rgba(bg_h)
-    fr, fg_c, fb, _ = parse_hex_rgba(fg_h)
-    for weight in (0.78, 0.85, 0.91, 0.96, 1.0):
-        mr = int(round(fr * weight + br * (1.0 - weight)))
-        mg = int(round(fg_c * weight + bg_c * (1.0 - weight)))
-        mb = int(round(fb * weight + bb * (1.0 - weight)))
-        cand = f"#{mr:02X}{mg:02X}{mb:02X}"
-        if min(contrast_ratio(cand, bg_h), contrast_ratio(cand, top_hex)) >= 5.2:
-            return cand
-    best_white = contrast_ratio("#FFFFFF", bg_h)
-    best_ink = contrast_ratio("#0F172A", bg_h)
-    best_fg = contrast_ratio(fg_h, bg_h)
-    if best_fg >= best_white and best_fg >= best_ink:
-        return fg_h
-    return "#FFFFFF" if best_white >= best_ink else "#0F172A"
-
-
-def build_pptd_theme_block(theme_id: str) -> dict[str, Any]:
-    themes = load_themes()
-    resolved_id = resolve_theme_id(theme_id)
-    t = themes.get(resolved_id) or next(iter(themes.values()))
-    c = dict(t["colors"])
-    if "darkAccent" not in c:
-        c["darkAccent"] = c.get("accent", "#E5C384")
-    top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(str(c.get("darkBg") or "#0F213A"))
-    c.setdefault("darkBgLight", top_hex)
-    c.setdefault("darkBgDeep", bot_hex)
-    c.setdefault("darkMuted", derive_dark_muted_color(str(c.get("darkBg") or "#0F213A"), str(c.get("darkText") or "#F8FAFC")))
-    f = t["fonts"]
-    raw_lat = str(f.get("latin") or "Arial").strip()
-    safe_lat = raw_lat if raw_lat in ("Arial", "Calibri", "Segoe UI") else "Arial"
-    raw_disp = str(f.get("display") or "微软雅黑").strip()
-    raw_body = str(f.get("body") or "微软雅黑").strip()
-    safe_disp = raw_disp if raw_disp in ("微软雅黑", "思源黑体") else "微软雅黑"
-    safe_body = raw_body if raw_body in ("微软雅黑", "思源黑体") else "微软雅黑"
-    disp_font = {"latin": safe_lat, "ea": safe_disp}
-    body_font = {"latin": safe_lat, "ea": safe_body}
-    num_font = {"latin": safe_lat, "ea": safe_disp}
-    return {
-        "colors": dict(c),
-        "textStyles": {
-            "coverTitle": {"fontSize": 44, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.15},
-            "coverSub": {"fontSize": 16, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.45},
-            "pageTitle": {"fontSize": 24, "bold": True, "color": "$text", "fontFamily": disp_font, "lineHeight": 1.25},
-            "kicker": {"fontSize": 10, "bold": True, "color": "$primary", "fontFamily": body_font, "letterSpacing": 1.5},
-            "heading": {"fontSize": 15, "bold": True, "color": "$text", "fontFamily": body_font, "lineHeight": 1.3},
-            "body": {"fontSize": 13, "color": "$text", "fontFamily": body_font, "lineHeight": 1.5},
-            "muted": {"fontSize": 11.5, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.4},
-            "bigNum": {"fontSize": 54, "bold": True, "color": "$primary", "fontFamily": num_font, "lineHeight": 1.0},
-            "caption": {"fontSize": 9, "color": "$muted", "fontFamily": body_font, "lineHeight": 1.3},
-        },
-        "tableStyles": {
-            "threeLine": {
-                "cellStyle": {
-                    "fontSize": 12,
-                    "color": "$text",
-                    "fontFamily": body_font,
-                    "align": ["left", "middle"],
-                    "border": [None, None, {"style": "solid", "width": 0.75, "color": "$line"}, None],
-                },
-                "firstRowStyle": {
-                    "fontSize": 12,
-                    "bold": True,
-                    "color": "$primary",
-                    "fill": {"type": "solid", "color": "$surface"},
-                    "border": [
-                        {"style": "solid", "width": 2, "color": "$primary"},
-                        None,
-                        {"style": "solid", "width": 1.2, "color": "$primary"},
-                        None,
-                    ],
-                },
-                "lastRowStyle": {
-                    "border": [None, None, {"style": "solid", "width": 1.5, "color": "$primary"}, None],
-                },
-            }
-        },
-        "chartPalette": list(t.get("chartPalette") or [c["primary"], c["accent"]]),
-    }
 
 
 _METRIC_UNIT_RE = re.compile(
@@ -3219,47 +3098,6 @@ def _warn_unconsumed_macro_fields(
             )
 
 
-def _apply_auto_palette_from_cover(
-    cover_img: Path,
-    theme_block: dict[str, Any],
-    is_dark: bool,
-) -> None:
-    """Chameleon Auto-Palette: extract harmonious WCAG-AA primary/accent/surface/chartPalette from cover image."""
-    from ..shared.color_extractor import extract_palette_from_image
-
-    pal = extract_palette_from_image(cover_img, force_mode="dark" if is_dark else "light")
-    if not pal:
-        return
-    colors = theme_block.setdefault("colors", {})
-    prim = pal.get("accent")
-    acc2 = pal.get("accent2")
-    if isinstance(prim, str) and HEX_RE.match(prim):
-        colors["primary"] = prim
-        r, g, b, _ = parse_hex_rgba(prim)
-        h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
-        # Derive harmonious light pastel surface & border from extracted primary hue
-        if not is_dark:
-            sr, sg, sb = colorsys.hls_to_rgb(h, 0.955, min(0.45, max(0.18, s * 0.55)))
-            lr, lg, lb = colorsys.hls_to_rgb(h, 0.87, min(0.35, max(0.14, s * 0.45)))
-            colors["surface"] = f"#{int(sr*255):02X}{int(sg*255):02X}{int(sb*255):02X}"
-            colors["line"] = f"#{int(lr*255):02X}{int(lg*255):02X}{int(lb*255):02X}"
-        # Complementary warm/cool accent shift (+0.42 hue) for vibrant contrast
-        ar, ag, ab = colorsys.hls_to_rgb((h + 0.42) % 1.0, 0.52 if not is_dark else 0.64, min(0.82, max(0.55, s)))
-        comp_hex = f"#{int(ar*255):02X}{int(ag*255):02X}{int(ab*255):02X}"
-        colors["accent"] = comp_hex
-        # Derived 6-color harmonious chart palette
-        m1r, m1g, m1b = colorsys.hls_to_rgb((h + 0.08) % 1.0, 0.58, min(0.70, max(0.35, s * 0.8)))
-        mid_hex = f"#{int(m1r*255):02X}{int(m1g*255):02X}{int(m1b*255):02X}"
-        theme_block["chartPalette"] = [
-            prim,
-            comp_hex,
-            mid_hex,
-            "#94A3B8",
-            acc2 if isinstance(acc2, str) and HEX_RE.match(acc2) else prim,
-            "#CBD5E1",
-        ]
-
-
 def compile_blueprint_to_pptd(
     blueprint_path: Path,
     out_dir: Path,
@@ -3295,288 +3133,34 @@ def _compile_blueprint_locked(
     overwrite_backup_rev = check_compile_overwrite_guard(out_dir, force=force)
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    pages_dir = out_dir / "pages"
     media_dir = out_dir / "media"
-    pages_dir.mkdir(parents=True, exist_ok=True)
     media_dir.mkdir(parents=True, exist_ok=True)
 
-    theme_id = resolve_theme_id(bp.get("theme_id") or "cleanroom_optical_silver")
-    theme_block = build_pptd_theme_block(theme_id)
-    orig_dark_bg = str((theme_block.get("colors") or {}).get("darkBg") or "")
-    orig_dark_text = str((theme_block.get("colors") or {}).get("darkText") or "#F8FAFC")
-    themes_all = load_themes()
-    is_dark_theme = (themes_all.get(theme_id, {}).get("mode") == "dark")
-
-    # Optional P1/P2 Chameleon Auto-Palette from cover image or explicit style_reference image
-    style_warnings = []
-    ref_img_spec = bp.get("style_reference")
-    if ref_img_spec:
-        ref_p = Path(str(ref_img_spec))
-        if not ref_p.is_absolute():
-            c1 = blueprint_path.parent / ref_p
-            c2 = SKILL_ROOT / "assets" / "curated_media" / ref_p
-            ref_p = c1 if c1.exists() else c2
-        if ref_p.suffix.lower() in (".pptx", ".potx"):
-            raise ValueError("style_reference accepts images only. Use convert for PowerPoint templates.")
-        if not ref_p.is_file():
-            style_warnings.append("style_reference not found. No reference colors applied.")
-        else:
-            from ..shared.color_extractor import extract_style_dna
-            try:
-                dna = extract_style_dna(ref_p, THEMES_PATH)
-            except (OSError, ValueError):
-                dna = {}
-            if not dna.get("colors"):
-                style_warnings.append("Cannot read style_reference. No reference colors applied.")
-            if dna.get("colors"):
-                theme_block.setdefault("colors", {}).update(dna["colors"])
-                if dna.get("chartPalette"):
-                    theme_block["chartPalette"] = dna["chartPalette"]
-                is_dark_theme = (dna.get("mode") == "dark")
-    elif bp.get("auto_palette_from_cover"):
-        cover_ref = bp.get("cover_image")
-        if not cover_ref:
-            for sl in (bp.get("slides") or bp.get("pages") or []):
-                if isinstance(sl, dict) and sl.get("image"):
-                    cover_ref = sl["image"]
-                    break
-        if cover_ref:
-            c_path = Path(str(cover_ref))
-            if not c_path.is_absolute():
-                c1 = blueprint_path.parent / c_path
-                c2 = SKILL_ROOT / "assets" / "curated_media" / c_path
-                c_path = c1 if c1.exists() else c2
-            if c_path.exists():
-                _apply_auto_palette_from_cover(c_path, theme_block, is_dark_theme)
-
-    override_colors = bp.get("theme_override", {}).get("colors") if isinstance(bp.get("theme_override"), dict) else {}
-    if not isinstance(override_colors, dict):
-        override_colors = {}
-
-    if isinstance(bp.get("theme_override"), dict):
-        for k, v in bp["theme_override"].items():
-            if isinstance(v, dict) and isinstance(theme_block.get(k), dict):
-                theme_block[k].update(v)
-            elif k == "chartPalette":
-                if not isinstance(v, list) or not v or not all(isinstance(c, str) and c.strip() for c in v):
-                    raise ValueError("theme_override.chartPalette requires a non-empty color list")
-                theme_block[k] = list(v)
-
-    final_colors = theme_block.setdefault("colors", {})
-    final_dark_bg = str(final_colors.get("darkBg") or "").strip()
-    final_dark_text = str(final_colors.get("darkText") or "#F8FAFC").strip()
-    if final_dark_bg and final_dark_bg.upper() != orig_dark_bg.upper():
-        top_hex, _mid_hex, bot_hex = derive_dark_gradient_stops(final_dark_bg)
-        if "darkBgLight" not in override_colors:
-            final_colors["darkBgLight"] = top_hex
-        if "darkBgDeep" not in override_colors:
-            final_colors["darkBgDeep"] = bot_hex
-    if "darkMuted" not in override_colors and (
-        not final_colors.get("darkMuted")
-        or final_dark_bg.upper() != orig_dark_bg.upper()
-        or final_dark_text.upper() != orig_dark_text.upper()
-    ):
-        final_colors["darkMuted"] = derive_dark_muted_color(final_dark_bg or "#0F213A", final_dark_text)
-
-    layout_profile = str(bp.get("layout_profile") or themes_all.get(theme_id, {}).get("layout_profile") or "classic").strip().lower()
-    deck_meta: dict[str, Any] = {
-        "footer_text": str(bp.get("footer_text") or "").strip(),
-        "is_dark_theme": is_dark_theme,
-        "layout_profile": layout_profile,
-        "style_warnings": style_warnings,
-        "resolved_variants": [],
-        "theme_colors": dict(theme_block.get("colors") or {}),
-        "body_leading": float(theme_block["textStyles"].get("body", {}).get("lineHeight", 1.35)),
-    }
-
-    # Optional Opt-In brand VI logo copy into media/
-    brand_id = str(bp.get("brand_id") or "").strip()
-    if bp.get("use_brand_logo") and brand_id:
-        from ..shared.brand_vi import BRANDS_DIR, get_logo_right_bounds, resolve_brand
-        entry = resolve_brand(brand_id)
-        if entry:
-            for key, dest_key in [("logo_light_bg", "brand_logo_light"), ("logo_dark_bg", "brand_logo_dark")]:
-                rel = entry.get(key)
-                if rel and (BRANDS_DIR / rel).exists():
-                    dst = media_dir / Path(rel).name
-                    shutil.copy2(BRANDS_DIR / rel, dst)
-                    deck_meta[dest_key] = f"media/{dst.name}"
-                    if "brand_logo_bounds" not in deck_meta:
-                        deck_meta["brand_logo_bounds"] = get_logo_right_bounds(BRANDS_DIR / rel)
+    theme_id, theme_block, deck_meta, layout_profile, brand_id, style_warnings = resolve_deck_theme_and_brand(
+        bp, blueprint_path, media_dir
+    )
+    media_localizer = DeckMediaLocalizer(blueprint_path.parent, out_dir, media_dir)
 
     total = len(slides_in)
-    page_refs: list[str] = []
-    copied_media: list[str] = []
-    missing_media: list[str] = []
-    missing_media_details: list[dict[str, Any]] = []
-
-    claimed_media: dict[str, str] = {}
-
-    def _record_missing(ref: str, searched: list[str]) -> None:
-        if ref not in missing_media:
-            missing_media.append(ref)
-            missing_media_details.append({"ref": ref, "searched": searched})
-
-    def _localize_image_ref(ref_str: Any) -> str:
-        s = str(ref_str or "").strip()
-        if not s:
-            return s
-        if s.startswith(("http://", "https://", "media/")):
-            if resolve_deck_media_path(out_dir, s) is None:
-                _record_missing(s, [str((out_dir / s).resolve())])
-            return s
-        src_img = Path(s)
-        searched: list[str] = []
-        if src_img.is_absolute():
-            searched.append(str(src_img))
-        else:
-            c1 = (blueprint_path.parent / src_img).resolve()
-            c2 = (SKILL_ROOT / "assets" / "curated_media" / src_img).resolve()
-            searched.extend([str(c1), str(c2)])
-            src_img = c1 if c1.exists() else c2
-        if src_img.exists() and src_img.is_file():
-            src_bytes = src_img.read_bytes()
-            src_hash = hashlib.sha256(src_bytes).hexdigest()
-            dst_name = src_img.name
-            if dst_name in claimed_media and claimed_media[dst_name] != src_hash:
-                dst_name = f"{src_img.stem}_{src_hash[:8]}{src_img.suffix}"
-            dst_img = media_dir / dst_name
-            need_copy = True
-            if dst_img.exists():
-                try:
-                    if hashlib.sha256(dst_img.read_bytes()).hexdigest() == src_hash:
-                        need_copy = False
-                except OSError:
-                    need_copy = True
-            if need_copy:
-                shutil.copy2(src_img, dst_img)
-            claimed_media[dst_name] = src_hash
-            rel_media = f"media/{dst_img.name}"
-            if rel_media not in copied_media:
-                copied_media.append(rel_media)
-            return rel_media
-        _record_missing(s, searched)
-        return s
-
+    rendered_pages: list[tuple[str, dict[str, Any]]] = []
     for idx, slide_spec in enumerate(slides_in, start=1):
-        deck_meta["_cur_page"] = idx
-        # Copy any referenced external local images (macro image, background image, or raw elements image) into media/
-        spec_copy = dict(slide_spec)
-        if spec_copy.get("image"):
-            spec_copy["image"] = _localize_image_ref(spec_copy["image"])
-            if idx == 1 and not deck_meta.get("cover_image"):
-                deck_meta["cover_image"] = spec_copy["image"]
-                if spec_copy.get("image_position") is not None:
-                    deck_meta["cover_image_position"] = spec_copy["image_position"]
-        if spec_copy.get("cutout"):
-            spec_copy["cutout"] = _localize_image_ref(spec_copy["cutout"])
-        if isinstance(spec_copy.get("hero"), dict) and spec_copy["hero"].get("cutout"):
-            hero_c = dict(spec_copy["hero"])
-            hero_c["cutout"] = _localize_image_ref(hero_c["cutout"])
-            spec_copy["hero"] = hero_c
-        if isinstance(spec_copy.get("tiles"), list):
-            tiles_c = []
-            for tl in spec_copy["tiles"]:
-                if isinstance(tl, dict) and tl.get("cutout"):
-                    tl_c = dict(tl)
-                    tl_c["cutout"] = _localize_image_ref(tl_c["cutout"])
-                    tiles_c.append(tl_c)
-                else:
-                    tiles_c.append(tl)
-            spec_copy["tiles"] = tiles_c
+        fname, page_obj = compose_slide_page(
+            slide_spec,
+            idx,
+            total,
+            deck_meta,
+            is_dark_theme=bool(deck_meta["is_dark_theme"]),
+            macro_registry=MACRO_REGISTRY,
+            media_localizer=media_localizer,
+            header_and_footer_fn=_header_and_footer,
+            synthesis_strip_fn=_make_synthesis_strip,
+            fits_shared_header_fn=_fits_shared_header,
+            warn_unconsumed_fn=_warn_unconsumed_macro_fields,
+            style_warnings=style_warnings,
+        )
+        rendered_pages.append((fname, page_obj))
 
-        macro = spec_copy.get("macro")
-        if macro and macro in MACRO_REGISTRY:
-            deck_meta.pop("_last_variant", None)
-            page_obj = MACRO_REGISTRY[macro](spec_copy, idx, total, deck_meta)
-            _warn_unconsumed_macro_fields(
-                macro,
-                deck_meta.get("_last_variant"),
-                slide_spec,
-                idx,
-                style_warnings,
-            )
-        elif "elements" in spec_copy or "layout" in spec_copy:
-            from .layout_solver import LayoutSolver, solve_connectors
-
-            is_dark_slide = bool(spec_copy.get("dark", False)) or is_dark_theme
-            bg_default = {"type": "solid", "color": "$darkBg" if is_dark_slide else "$bg"}
-            bg_raw = dict(spec_copy.get("background") or bg_default)
-            if bg_raw.get("type") == "image" and bg_raw.get("src"):
-                bg_raw["src"] = _localize_image_ref(bg_raw["src"])
-
-            els_out: list[dict[str, Any]] = []
-            use_chrome = spec_copy.get("chrome")
-            top_y = 128.0 if spec_copy.get("subtitle") else (106.0 if spec_copy.get("title") else 48.0)
-            synth_els = _make_synthesis_strip(spec_copy, deck_meta) if use_chrome is not False else []
-            bot_y = synth_els[0]["bounds"][1] - 12 if synth_els else 490.0
-            if use_chrome is None and (spec_copy.get("title") or spec_copy.get("section")):
-                use_chrome = "layout" in spec_copy or _fits_shared_header(spec_copy, top_y, bot_y)
-            if use_chrome:
-                els_out.extend(_header_and_footer(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
-                els_out.extend(synth_els)
-                body_bounds = [48.0, top_y, 864.0, max(60.0, bot_y - top_y)]
-            else:
-                body_bounds = [48.0, 48.0, 864.0, 444.0]
-
-            solver = LayoutSolver(is_dark=is_dark_slide, localize_image=_localize_image_ref)
-            if isinstance(spec_copy.get("layout"), dict):
-                ly_spec = spec_copy["layout"]
-                ly_bounds = list(ly_spec.get("bounds") or body_bounds)
-                solver.solve_node(ly_spec, ly_bounds)
-                els_out.extend(solver.elements)
-
-            raw_els = spec_copy.get("elements")
-            if isinstance(raw_els, list):
-                els_localized = []
-                for raw_el in raw_els:
-                    el_c = dict(raw_el)
-                    if el_c.get("elementType") == "image" and el_c.get("src"):
-                        el_c["src"] = _localize_image_ref(el_c["src"])
-                    elif isinstance(el_c.get("fill"), dict) and el_c["fill"].get("type") == "image" and el_c["fill"].get("src"):
-                        fill_c = dict(el_c["fill"])
-                        fill_c["src"] = _localize_image_ref(fill_c["src"])
-                        el_c["fill"] = fill_c
-                    els_localized.append(el_c)
-                solver.register_raw_elements(els_localized)
-                els_out.extend(els_localized)
-
-            conns = list(spec_copy.get("connectors") or spec_copy.get("connect") or [])
-            if isinstance(spec_copy.get("layout"), dict):
-                ly_conns = spec_copy["layout"].get("connectors") or spec_copy["layout"].get("connect")
-                if isinstance(ly_conns, list):
-                    conns.extend(ly_conns)
-            if conns:
-                c_warns: list[str] = []
-                els_out.extend(
-                    solve_connectors(conns, solver.anchors, is_dark=is_dark_slide, existing_elements=els_out, warnings=c_warns)
-                )
-                if c_warns:
-                    deck_meta.setdefault("connector_warnings", []).extend(f"P{idx}: {w}" for w in c_warns)
-
-            page_obj = {
-                "pageType": spec_copy.get("pageType", "content"),
-                "background": bg_raw,
-                "elements": els_out,
-            }
-            if spec_copy.get("chrome") is False:
-                page_obj["chrome"] = False
-        else:
-            raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
-
-        # Legacy watermark field silently ignored by default for clean, distraction-free enterprise layouts
-
-        if spec_copy.get("transition"):
-            page_obj["transition"] = spec_copy["transition"]
-
-        if spec_copy.get("notes"):
-            page_obj["notes"] = str(spec_copy["notes"])
-
-        slug = str(spec_copy.get("slug") or page_obj.get("pageType") or "slide")
-        fname = f"{idx:02d}_{slug}.page"
-        atomic_write_text(pages_dir / fname, dump_yaml_clean(page_obj))
-        page_refs.append(f"pages/{fname}")
-
+    page_refs = [f"pages/{fname}" for fname, _ in rendered_pages]
     pptd_obj: dict[str, Any] = {
         "version": "v2",
         "title": str(bp.get("title") or "未命名演示文稿"),
@@ -3589,14 +3173,13 @@ def _compile_blueprint_locked(
         pptd_obj["morph"] = True
     if brand_id:
         pptd_obj["brandId"] = brand_id
-    entry_path = out_dir / "deck.pptd"
-    atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
-    write_deck_state(
+
+    entry_path = write_compiled_deck(
         out_dir,
-        source="compile",
-        patched=False,
-        action="compile_force" if force else "compile",
-        blueprint=str(blueprint_path),
+        pptd_obj,
+        rendered_pages,
+        blueprint_path=blueprint_path,
+        force=force,
     )
     if report is not None:
         report.update({
@@ -3605,9 +3188,9 @@ def _compile_blueprint_locked(
             "layout_profile": layout_profile,
             "resolved_variants": list(deck_meta.get("resolved_variants") or []),
             "style_warnings": style_warnings,
-            "copied_media": len(copied_media),
-            "missing_media": missing_media,
-            "missing_media_details": missing_media_details,
+            "copied_media": len(media_localizer.copied_media),
+            "missing_media": media_localizer.missing_media,
+            "missing_media_details": media_localizer.missing_media_details,
             "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
             "truncated_details": list(deck_meta.get("truncated_details") or []),
             "connector_warnings": list(deck_meta.get("connector_warnings") or []),

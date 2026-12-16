@@ -1607,3 +1607,58 @@ class Feedback(unittest.TestCase):
         self.assertEqual(c_blk, 1, r_blk)
         self.assertEqual(r_blk["error_type"], "PatchedDeckConflict")
         self.assertEqual(r_blk["reason"], "deck_modified_after_compile")
+
+    def test_task17_18_modular_boundaries_and_in_memory_composition(self):
+        """Tasks 17-18: verify theme_engine, media_resolver, deck_writer work independently and failed slides leave no half-written pages."""
+        from PIL import Image
+        from scripts.core import deck_writer, media_resolver, skeleton_expander, theme_engine
+
+        # 1. Theme engine standalone + legacy re-exports on skeleton_expander stay identical
+        self.assertIs(skeleton_expander.build_pptd_theme_block, theme_engine.build_pptd_theme_block)
+        self.assertIs(skeleton_expander.resolve_theme_id, theme_engine.resolve_theme_id)
+        self.assertIs(skeleton_expander.load_themes, theme_engine.load_themes)
+        tid = theme_engine.resolve_theme_id("1")
+        tb = theme_engine.build_pptd_theme_block(tid)
+        self.assertIn("darkMuted", tb["colors"])
+        self.assertIn("threeLine", tb["tableStyles"])
+
+        # 2. Media localizer standalone: deduplicates identical content, disambiguates same-name different content, flags missing
+        dir_a = self.d / "m_a"
+        dir_b = self.d / "m_b"
+        dir_a.mkdir()
+        dir_b.mkdir()
+        img_a = dir_a / "dup.png"
+        img_b = dir_b / "dup.png"
+        Image.new("RGB", (40, 40), (200, 20, 20)).save(img_a)
+        Image.new("RGB", (40, 40), (20, 20, 200)).save(img_b)
+
+        out_m = self.d / "loc_deck"
+        loc = media_resolver.DeckMediaLocalizer(self.d, out_m)
+        rel_a1 = loc.localize_ref(str(img_a))
+        rel_a2 = loc.localize_ref(str(img_a))
+        rel_b = loc.localize_ref(str(img_b))
+        loc.localize_ref("nonexistent_pic.png")
+        self.assertEqual(rel_a1, "media/dup.png")
+        self.assertEqual(rel_a2, "media/dup.png")
+        self.assertNotEqual(rel_b, rel_a1)
+        self.assertTrue(rel_b.startswith("media/dup_"))
+        self.assertEqual(len(loc.copied_media), 2)
+        self.assertEqual(loc.missing_media, ["nonexistent_pic.png"])
+
+        # 3. Task 18 composition-before-write: if slide 2 fails during composition, slide 1 is NEVER half-written to disk!
+        bp_bad = self.d / "bp_mid_fail.yaml"
+        bp_bad.write_text(yaml.safe_dump({
+            "title": "半途失败不落盘校验",
+            "slides": [
+                {"slug": "good_p1", "macro": "two_col_compare", "title": "正常第一页",
+                 "left": {"title": "A", "items": ["1"]}, "right": {"title": "B", "items": ["2"]}},
+                {"slug": "bad_p2", "title": "缺少 macro/layout/elements 的第二页"},
+            ],
+        }, allow_unicode=True), encoding="utf-8")
+        bad_out = self.d / "deck_mid_fail"
+        with self.assertRaises(ValueError):
+            skeleton_expander.compile_blueprint_to_pptd(bp_bad, bad_out)
+        self.assertFalse((bad_out / "deck.pptd").exists())
+        self.assertFalse((bad_out / "pages" / "01_good_p1.page").exists())
+        self.assertTrue(callable(deck_writer.compose_slide_page))
+        self.assertTrue(callable(deck_writer.write_compiled_deck))

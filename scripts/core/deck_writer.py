@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Slide composition orchestration and atomic deck file/state writer separated from macro definitions."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable
+
+from .media_resolver import DeckMediaLocalizer
+from .schema import atomic_write_text, dump_yaml_clean, write_deck_state
+
+
+def compose_slide_page(
+    slide_spec: dict[str, Any],
+    idx: int,
+    total: int,
+    deck_meta: dict[str, Any],
+    *,
+    is_dark_theme: bool,
+    macro_registry: dict[str, Callable[..., dict[str, Any]]],
+    media_localizer: DeckMediaLocalizer,
+    header_and_footer_fn: Callable[..., list[dict[str, Any]]],
+    synthesis_strip_fn: Callable[..., list[dict[str, Any]]],
+    fits_shared_header_fn: Callable[..., bool],
+    warn_unconsumed_fn: Callable[..., None],
+    style_warnings: list[str],
+) -> tuple[str, dict[str, Any]]:
+    """Compose one slide in memory (macro OR elastic layout + elements + connectors) without writing files."""
+    deck_meta["_cur_page"] = idx
+    spec_copy = media_localizer.localize_slide_spec(slide_spec, idx, deck_meta)
+
+    macro = spec_copy.get("macro")
+    if macro and macro in macro_registry:
+        deck_meta.pop("_last_variant", None)
+        page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
+        warn_unconsumed_fn(
+            macro,
+            deck_meta.get("_last_variant"),
+            slide_spec,
+            idx,
+            style_warnings,
+        )
+    elif "elements" in spec_copy or "layout" in spec_copy:
+        from .layout_solver import LayoutSolver, solve_connectors
+
+        is_dark_slide = bool(spec_copy.get("dark", False)) or is_dark_theme
+        bg_default = {"type": "solid", "color": "$darkBg" if is_dark_slide else "$bg"}
+        bg_raw = dict(spec_copy.get("background") or bg_default)
+        if bg_raw.get("type") == "image" and bg_raw.get("src"):
+            bg_raw["src"] = media_localizer.localize_ref(bg_raw["src"])
+
+        els_out: list[dict[str, Any]] = []
+        use_chrome = spec_copy.get("chrome")
+        top_y = 128.0 if spec_copy.get("subtitle") else (106.0 if spec_copy.get("title") else 48.0)
+        synth_els = synthesis_strip_fn(spec_copy, deck_meta) if use_chrome is not False else []
+        bot_y = synth_els[0]["bounds"][1] - 12 if synth_els else 490.0
+        if use_chrome is None and (spec_copy.get("title") or spec_copy.get("section")):
+            use_chrome = "layout" in spec_copy or fits_shared_header_fn(spec_copy, top_y, bot_y)
+        if use_chrome:
+            els_out.extend(header_and_footer_fn(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
+            els_out.extend(synth_els)
+            body_bounds = [48.0, top_y, 864.0, max(60.0, bot_y - top_y)]
+        else:
+            body_bounds = [48.0, 48.0, 864.0, 444.0]
+
+        solver = LayoutSolver(is_dark=is_dark_slide, localize_image=media_localizer.localize_ref)
+        if isinstance(spec_copy.get("layout"), dict):
+            ly_spec = spec_copy["layout"]
+            ly_bounds = list(ly_spec.get("bounds") or body_bounds)
+            solver.solve_node(ly_spec, ly_bounds)
+            els_out.extend(solver.elements)
+
+        raw_els = spec_copy.get("elements")
+        if isinstance(raw_els, list):
+            els_localized = []
+            for raw_el in raw_els:
+                el_c = dict(raw_el)
+                if el_c.get("elementType") == "image" and el_c.get("src"):
+                    el_c["src"] = media_localizer.localize_ref(el_c["src"])
+                elif (
+                    isinstance(el_c.get("fill"), dict)
+                    and el_c["fill"].get("type") == "image"
+                    and el_c["fill"].get("src")
+                ):
+                    fill_c = dict(el_c["fill"])
+                    fill_c["src"] = media_localizer.localize_ref(fill_c["src"])
+                    el_c["fill"] = fill_c
+                els_localized.append(el_c)
+            solver.register_raw_elements(els_localized)
+            els_out.extend(els_localized)
+
+        conns = list(spec_copy.get("connectors") or spec_copy.get("connect") or [])
+        if isinstance(spec_copy.get("layout"), dict):
+            ly_conns = spec_copy["layout"].get("connectors") or spec_copy["layout"].get("connect")
+            if isinstance(ly_conns, list):
+                conns.extend(ly_conns)
+        if conns:
+            c_warns: list[str] = []
+            els_out.extend(
+                solve_connectors(
+                    conns,
+                    solver.anchors,
+                    is_dark=is_dark_slide,
+                    existing_elements=els_out,
+                    warnings=c_warns,
+                )
+            )
+            if c_warns:
+                deck_meta.setdefault("connector_warnings", []).extend(f"P{idx}: {w}" for w in c_warns)
+
+        page_obj: dict[str, Any] = {
+            "pageType": spec_copy.get("pageType", "content"),
+            "background": bg_raw,
+            "elements": els_out,
+        }
+        if spec_copy.get("chrome") is False:
+            page_obj["chrome"] = False
+    else:
+        raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
+
+    if spec_copy.get("transition"):
+        page_obj["transition"] = spec_copy["transition"]
+    if spec_copy.get("notes"):
+        page_obj["notes"] = str(spec_copy["notes"])
+
+    slug = str(spec_copy.get("slug") or page_obj.get("pageType") or "slide")
+    fname = f"{idx:02d}_{slug}.page"
+    return fname, page_obj
+
+
+def write_compiled_deck(
+    out_dir: Path,
+    pptd_obj: dict[str, Any],
+    rendered_pages: list[tuple[str, dict[str, Any]]],
+    *,
+    blueprint_path: Path,
+    force: bool = False,
+) -> Path:
+    """Atomically write all composed .page files, deck.pptd, and .deck_state.json after full slide composition succeeds."""
+    pages_dir = out_dir / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    for fname, page_obj in rendered_pages:
+        atomic_write_text(pages_dir / fname, dump_yaml_clean(page_obj))
+    entry_path = out_dir / "deck.pptd"
+    atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
+    write_deck_state(
+        out_dir,
+        source="compile",
+        patched=False,
+        action="compile_force" if force else "compile",
+        blueprint=str(blueprint_path),
+    )
+    return entry_path

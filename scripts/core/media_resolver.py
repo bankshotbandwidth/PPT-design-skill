@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Offline media resolver and SHA-256 deduplicating localizer for blueprint compilation."""
+from __future__ import annotations
+
+import hashlib
+import shutil
+from pathlib import Path
+from typing import Any
+
+from .schema import resolve_deck_media_path
+from .theme_engine import SKILL_ROOT
+
+
+class DeckMediaLocalizer:
+    """Resolve local/curated image refs, deduplicate & copy into deck/media/, and track missing paths."""
+
+    def __init__(self, blueprint_dir: Path, out_dir: Path, media_dir: Path | None = None) -> None:
+        self.blueprint_dir = Path(blueprint_dir)
+        self.out_dir = Path(out_dir)
+        self.media_dir = Path(media_dir) if media_dir is not None else (self.out_dir / "media")
+        self.copied_media: list[str] = []
+        self.missing_media: list[str] = []
+        self.missing_media_details: list[dict[str, Any]] = []
+        self._claimed_media: dict[str, str] = {}
+
+    def _record_missing(self, ref: str, searched: list[str]) -> None:
+        if ref not in self.missing_media:
+            self.missing_media.append(ref)
+            self.missing_media_details.append({"ref": ref, "searched": searched})
+
+    def localize_ref(self, ref_str: Any) -> str:
+        s = str(ref_str or "").strip()
+        if not s:
+            return s
+        if s.startswith(("http://", "https://", "media/")):
+            if resolve_deck_media_path(self.out_dir, s) is None:
+                self._record_missing(s, [str((self.out_dir / s).resolve())])
+            return s
+        src_img = Path(s)
+        searched: list[str] = []
+        if src_img.is_absolute():
+            searched.append(str(src_img))
+        else:
+            c1 = (self.blueprint_dir / src_img).resolve()
+            c2 = (SKILL_ROOT / "assets" / "curated_media" / src_img).resolve()
+            searched.extend([str(c1), str(c2)])
+            src_img = c1 if c1.exists() else c2
+        if src_img.exists() and src_img.is_file():
+            src_bytes = src_img.read_bytes()
+            src_hash = hashlib.sha256(src_bytes).hexdigest()
+            dst_name = src_img.name
+            if dst_name in self._claimed_media and self._claimed_media[dst_name] != src_hash:
+                dst_name = f"{src_img.stem}_{src_hash[:8]}{src_img.suffix}"
+            self.media_dir.mkdir(parents=True, exist_ok=True)
+            dst_img = self.media_dir / dst_name
+            need_copy = True
+            if dst_img.exists():
+                try:
+                    if hashlib.sha256(dst_img.read_bytes()).hexdigest() == src_hash:
+                        need_copy = False
+                except OSError:
+                    need_copy = True
+            if need_copy:
+                shutil.copy2(src_img, dst_img)
+            self._claimed_media[dst_name] = src_hash
+            rel_media = f"media/{dst_img.name}"
+            if rel_media not in self.copied_media:
+                self.copied_media.append(rel_media)
+            return rel_media
+        self._record_missing(s, searched)
+        return s
+
+    def localize_slide_spec(self, slide_spec: dict[str, Any], idx: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+        """Return a shallow-copied slide spec with macro-level image/cutout refs localized into media/."""
+        spec_copy = dict(slide_spec)
+        if spec_copy.get("image"):
+            spec_copy["image"] = self.localize_ref(spec_copy["image"])
+            if idx == 1 and not deck_meta.get("cover_image"):
+                deck_meta["cover_image"] = spec_copy["image"]
+                if spec_copy.get("image_position") is not None:
+                    deck_meta["cover_image_position"] = spec_copy["image_position"]
+        if spec_copy.get("cutout"):
+            spec_copy["cutout"] = self.localize_ref(spec_copy["cutout"])
+        if isinstance(spec_copy.get("hero"), dict) and spec_copy["hero"].get("cutout"):
+            hero_c = dict(spec_copy["hero"])
+            hero_c["cutout"] = self.localize_ref(hero_c["cutout"])
+            spec_copy["hero"] = hero_c
+        if isinstance(spec_copy.get("tiles"), list):
+            tiles_c = []
+            for tl in spec_copy["tiles"]:
+                if isinstance(tl, dict) and tl.get("cutout"):
+                    tl_c = dict(tl)
+                    tl_c["cutout"] = self.localize_ref(tl_c["cutout"])
+                    tiles_c.append(tl_c)
+                else:
+                    tiles_c.append(tl)
+            spec_copy["tiles"] = tiles_c
+        return spec_copy
