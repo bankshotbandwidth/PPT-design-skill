@@ -28,7 +28,15 @@ from pptx.util import Pt
 from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args
 from ..shared.icons import get_icon_vector_path
 from .chart_builder import export_chart_to_slide
-from .schema import find_pptd_entry, parse_hex_rgba, resolve_color, resolve_deck_media_path, validate_deck_static
+from .schema import (
+    extract_fit_position,
+    find_pptd_entry,
+    parse_fit_position,
+    parse_hex_rgba,
+    resolve_color,
+    resolve_deck_media_path,
+    validate_deck_static,
+)
 from .shape_ooxml import (
     apply_border_ooxml,
     apply_cell_borders_ooxml,
@@ -336,6 +344,7 @@ def _prepare_image_bytes(
     target_w_pt: float,
     target_h_pt: float,
     fit_mode: str = "cover",
+    fit_position: Any = None,
     crop_cfg: dict[str, float] | None = None,
     crop_shape: dict[str, Any] | None = None,
     scale: int = 2,
@@ -367,22 +376,25 @@ def _prepare_image_bytes(
                 im = im.crop((int(l), int(t), int(r), int(b)))
                 iw, ih = im.size
 
+        fx, fy = parse_fit_position(fit_position)
         if fit_mode == "cover":
             src_ratio = iw / max(1, ih)
             dst_ratio = tw / max(1, th)
             if src_ratio > dst_ratio:
-                new_w = int(round(ih * dst_ratio))
-                left = (iw - new_w) // 2
+                new_w = max(1, int(round(ih * dst_ratio)))
+                left = max(0, min(iw - new_w, int(round((iw - new_w) * fx))))
                 im = im.crop((left, 0, left + new_w, ih))
             else:
-                new_h = int(round(iw / dst_ratio))
-                top = (ih - new_h) // 2
+                new_h = max(1, int(round(iw / dst_ratio)))
+                top = max(0, min(ih - new_h, int(round((ih - new_h) * fy))))
                 im = im.crop((0, top, iw, top + new_h))
             im = im.resize((tw, th), Image.Resampling.LANCZOS)
         elif fit_mode == "contain":
             im.thumbnail((tw, th), Image.Resampling.LANCZOS)
             bg = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
-            bg.paste(im, ((tw - im.size[0]) // 2, (th - im.size[1]) // 2), im)
+            px = max(0, min(tw - im.size[0], int(round((tw - im.size[0]) * fx))))
+            py = max(0, min(th - im.size[1], int(round((th - im.size[1]) * fy))))
+            bg.paste(im, (px, py), im)
             im = bg
         else:
             im = im.resize((tw, th), Image.Resampling.LANCZOS)
@@ -545,8 +557,10 @@ def export_pptd_to_pptx(
         elif bg_type == "image" and bg.get("src"):
             img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
             if img_p is not None:
-                bg_fit = (bg.get("fit") or {}).get("mode", "cover")
-                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, scale=2)
+                bg_fit_cfg = bg.get("fit") or {}
+                bg_fit = bg_fit_cfg.get("mode", "cover")
+                bg_pos = extract_fit_position(bg_fit_cfg)
+                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, fit_position=bg_pos, scale=2)
                 slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
                 media_count += 1
             else:
@@ -665,9 +679,11 @@ def export_pptd_to_pptx(
                 src = str(el.get("src") or "")
                 img_p = _resolve_safe_image_path(deck_root, src)
                 if img_p is not None:
-                    fit_mode = (el.get("fit") or {}).get("mode", "cover")
+                    el_fit_cfg = el.get("fit") or {}
+                    fit_mode = el_fit_cfg.get("mode", "cover")
+                    fit_pos = extract_fit_position(el_fit_cfg)
                     stream = _prepare_image_bytes(
-                        img_p, bw, bh, fit_mode=fit_mode, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2, svg_pool=svg_pool
+                        img_p, bw, bh, fit_mode=fit_mode, fit_position=fit_pos, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2, svg_pool=svg_pool
                     )
                     pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
                     _apply_morph_anchor_name(pic, el)

@@ -1,11 +1,12 @@
 # PPTD v2 图纸语法与 20 套编辑级骨架/矢量信息图宏速查
 
-> 完整可直接 `compile + check` 的多页综合范例见 `references/blueprint-examples.yaml`（涵盖封面、目录、KPI、时间轴、三线表、`layout + connectors`、`so_what` 与封底）。
+> 覆盖全部 20 套宏 + 自由画布且可直接 `compile + check`（0 Error / 0 Warning）的完整范例集见 `references/blueprint-examples.yaml`，写蓝图前直接查阅即可，无需翻脚本源码。
 
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
-- **目录自包含**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，所有图片路径必须为相对路径（如 `media/cov_01.jpg`），或直接使用 `media` CLI 返回的内置图库短路径（如 `cutouts_png/...`、`insets_4x3/...`、`covers_16x9/...`、`chapters_16x9/...`，`check / screenshot / export` 自动回退解析内置图库），严禁外网 HTTP URL。
-  - 在 `blueprint.yaml` 中支持直接填写**用户本地图片绝对路径**或 `assets/curated_media/` 相对路径（如 `covers_16x9/cov_warm_01.jpg`、`cutouts_png/cut_02_battery.png`），`compile` 会自动拷贝进 `deck/media/`（含宏图片、背景图及自由 `elements` 图片）。
+- **目录自包含与路径解析基准**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，严禁外网 HTTP URL。
+  - 在 `blueprint.yaml` 中填写图片路径按以下顺序解析：① **本地绝对路径**；② **相对于 `blueprint.yaml` 所在目录的相对路径**（如蓝图在 `workspace/s1/blueprint.yaml`，图在 `workspace/s1/images/a.png`，则写 `images/a.png`）；③ **`assets/curated_media/` 短路径**（如 `covers_16x9/cov_01_mgmt_01.jpg`、`cutouts_png/cut_02_battery.png`）。`compile` 自动拷贝至 `deck/media/`；**若存在缺失图片，`compile` 会直接返回 `ok: false`（退出码 `1`）并在 `missing_media_details` 列出实际检索过的路径**。
+  - 在 `.page` 文件中，图片路径写 `media/xxx.jpg` 或 `media` CLI 返回的内置短路径（`check / screenshot / export` 自动回退解析内置图库）。
 - **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $darkMuted / $darkAccent / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
 
 ## 二、 7 大原子元素（`.page` 中 `elements[]`）
@@ -13,7 +14,7 @@
 1. `text`：`content: {text, style: "$body", fontSize, color, bold, lineHeight, align: [left|center|right, top|middle|bottom], wrap}`；`text` 支持 `<p> / <br/> / <span> / <strong> / <em> / <u> / <ul> / <ol> / <li> / <a>` 富文本子集。
 2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
-4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill}`、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
+4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill, position: center|top|bottom|left|right|"50% 80%"}`（`position` 同时控制浏览器 `object-position` 与 PPTX 导出 Pillow 裁切锚点，兼容 `anchor` / `focalPoint` 别名）、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
 5. `icon`：`iconName: "fas:microchip"`（内置 66 款离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
@@ -36,30 +37,30 @@
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
 - `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，多行时向上扩展，正文空间不足时根据 `check` 结果调整版式或分页）。
 
-### 14 套基础编辑级骨架宏（核心字段速查）
-> 通用内容页均支持 `kicker / title / subtitle / source / notes / tags / badge`；以下列出各宏专属字段（均为 `blueprint.yaml` 顶层 **`slides:`** 列表的每项字段，每页以 **`macro: <宏名>`** 指定骨架，或直接写 `elements: [...]` 自由画布）：
-- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 3 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下宽画幅图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, image, variant, dark, title_size, org, author, date`
-- `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块/配图/3D 主体展台；字段：`title, subtitle, kicker, tag, status_line, image, cutout, dark, title_size, org, author, date`
-- `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏巨型数字纵列）| dark_split（左深实色+右章目）`；字段：`toc_heading, toc_desc, variant, items: [{title, desc}]`（或字符串列表）
-- `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（暗罩大数字+横线）| split_panel（左深大数字+右白底标题及可选 items 导览）| center_minimal（居中 68pt 双线夹字大号）| bottom_band（上纯净画幅+下深色通栏带）`；字段：`number, title, subtitle, image, cutout, items, variant`
-- `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（`tag` 建议 2~4 字符短编号如 `01` / `10/20`）
-- `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta, note, icon}], pill_deltas, takeaway_label, takeaway`
-- `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories...}, callout_number, callout_label, insights: [str]`
-- `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`
-- `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`（复杂演进亦可用 `layout grid` 或 `layout + connectors` 双行路径）；字段：`variant, stages: [{time, title, desc, highlight}]`
-- `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float], note`
-- `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`
-- `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`
-- `quote_manifesto`：高张力定调金句页；字段：`quote, attribution, dark, font_size`
-- `closing_loop`：收尾封底页，支持 3 种构图 `variant: action_list（深底行动清单）| center_signoff（居中双框金句+Q&A）| banner_echo（上宽画幅首尾呼应图+下通栏 Q&A，缺省自动复用封面图）`；字段：`title, title_size, subtitle, next_steps: [str], image, variant, dark, org, contact, date`
+### 14 套基础编辑级骨架宏（精确字段、容量上限与变体边界速查）
+> 通用内容页均支持 `section / kicker / title / subtitle / source / notes / tags / badge`（**注**：封面、`chapter_divider`、`quote_manifesto`、`closing_loop` 不使用通用内容页眉，不消费 `section`）；以下列出各宏专属字段与硬上限（完整嵌套结构直接看 `references/blueprint-examples.yaml`）：
+- `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 3 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下 864×274 宽横幅图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, status_line(仅 split_overlay), image, image_position(top|center|bottom|"50% 80%"), variant, dark, title_size, org, author, date`（横幅构图如主体靠底/靠顶，传 `image_position: bottom / top` 保主体）
+- `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块或 3D 透明主体展台（若传 `image` 自动转全幅封面）；字段：`title, subtitle, kicker, tag, status_line, image, image_position, cutout, dark, title_size, org, author, date`
+- `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
+- `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，不消费 image）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
+- `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
+- `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta(可选), note, icon}]`（上限 4 项，`value` 自动分离数字与单位字号）、`pill_deltas, takeaway_label, takeaway`（或 `so_what`）
+- `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories, target_line, growth_bridge}, callout_number, callout_label, insights: [str]`（上限 4 条）
+- `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`（每栏硬上限 5 条，建议 3~4 条最舒展）
+- `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`；字段：`variant, stages: [{time, title, desc, highlight}]`（上限 5 阶段）
+- `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float](和为 1.0), note`
+- `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`（上限 4 层、每层上限 5 模块）
+- `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）
+- `quote_manifesto`：高张力定调金句页（不消费 `section/kicker`）；字段：`quote, attribution, dark, font_size`
+- `closing_loop`：收尾封底页（不消费 `section/kicker`），支持 3 种构图 `variant: action_list（深底行动清单，消费 next_steps≤3，不消费 image）| center_signoff（居中双框金句，不消费 next_steps）| banner_echo（上 960×316 宽幅图+下通栏 Q&A，不消费 next_steps，缺省自动复用封面图及其 image_position）`；字段：`title, title_size, subtitle, next_steps: [str], image, image_position, variant, dark, org, contact, date`
 
 ### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
-- `bento_asymmetric`：Apple Keynote 级无边框非对称 Bento 拼图（`hero` 左竖主块支持 `cutout` 3D 悬浮主体 + `top_right` 右上横块 + `bottom_left / bottom_right` 右下两小块，每块支持 `tag / icon / value / delta / title / body / tone`）
-- `flywheel_cycle`：环形飞轮 / 闭环生态图（`center_title / center_sub` + 3~5 段 `stages: [{title, desc}]`）
-- `funnel_pyramid`：漏斗转化 / 金字塔分层图（`variant: funnel|pyramid` + 3~5 层 `layers: [{label, value, desc}]`）
-- `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（`items: [{label, note, percent, value, status, highlight}]` 或 `{before, after}` 哑铃模式）
-- `pictogram_stats`：象形图标阵 / Waffle 图（`icon / total / active / value / headline / body / active_label / inactive_label`）
-- `matrix_2x2`：四象限气泡决策矩阵（`quadrants / x_label / y_label / items: [{name, x, y, size, color}]`，`x, y` 范围 `0~100`，`size` 范围 `1~5`）
+- `bento_asymmetric`：无边框非对称 Bento 拼图（仅主从结构使用，支持 `so_what`）；字段：`hero`（左竖主块，支持 `cutout` 3D 悬浮主体）+ `top_right`（右上横块）+ `bottom_left / bottom_right`（右下两小块，也可用 4 项 `tiles` 列表替代），每块支持 `{tag, icon, value, delta, title, body, tone: primary|accent|surface|dark}`（`value` 自动拆分数字与单位字号）
+- `flywheel_cycle`：环形飞轮 / 闭环生态图（不支持 `so_what`）；字段：`center_title, center_sub, stages: [{title, desc}]`（3~5 段，上限 5）
+- `funnel_pyramid`：漏斗转化 / 金字塔分层图（不支持 `so_what`）；字段：`variant: funnel|pyramid, layers: [{label, value, desc}]`（3~5 层，上限 5）
+- `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（不支持 `so_what`）；字段：`items: [{label, note, percent, value, status, highlight}]` 或 `{label, note, before, after, value, status}` 哑铃模式（上限 6 项）
+- `pictogram_stats`：象形图标阵 / Waffle 图（不支持 `so_what`）；字段：`tag, icon(fas:*), total(5~25), active, value, headline, body, active_label, inactive_label, active_color, inactive_color`
+- `matrix_2x2`：四象限气泡决策矩阵（不支持 `so_what`）；字段：`quadrants: [tl, tr, bl, br], x_label, y_label, items: [{name, x, y, size, color}]`（`x, y` 范围 `0~100`，`size` 范围 `1~5`，上限 10 个气泡）
 
 ## 四、 自由画布弹性布局与语义连线（复杂架构 / 泳道 / 复合看板推荐）
 当 20 套宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：

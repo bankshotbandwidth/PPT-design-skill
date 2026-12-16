@@ -104,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     p_pat.add_argument("--text", type=str, default="")
     p_pat.add_argument("--bounds", type=str, default=None, help="x,y,w,h for patch el")
     p_pat.add_argument("--font-size", dest="font_size", type=float, default=None, help="fontSize pt for patch el")
-    p_pat.add_argument("--fit", type=str, default=None, help="cover|contain|fill for patch el")
+    p_pat.add_argument("--fit", type=str, default=None, help="cover|contain|fill (or cover:bottom shorthand) for patch el")
+    p_pat.add_argument("--fit-pos", dest="fit_position", type=str, default=None, help="crop anchor e.g. center|top|bottom|left|right|'50%% 80%%' for patch el")
     p_pat.add_argument("--fill", type=str, default=None, help="solid fill color e.g. #FFFFFF or $surface for patch el")
     p_pat.add_argument("--theme", type=str, default=None)
     p_pat.add_argument("--brand", type=str, default=None)
@@ -159,6 +160,19 @@ def _run(args, emit) -> int:
         from scripts.core.skeleton_expander import compile_blueprint_to_pptd
         report: dict[str, object] = {}
         entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report)
+        missing_media = report.get("missing_media") or []
+        if missing_media:
+            emit({
+                "ok": False,
+                "error": (
+                    f"Missing {len(missing_media)} referenced media file(s): {', '.join(str(x) for x in missing_media)}. "
+                    "Use absolute paths, paths relative to the blueprint directory, or assets/curated_media/ short paths."
+                ),
+                "error_type": "MissingMedia",
+                "pptd": str(entry),
+                **report,
+            })
+            return 1
         emit({"ok": True, "pptd": str(entry), **report})
         return 0
 
@@ -234,6 +248,7 @@ def _run(args, emit) -> int:
                 bounds=bounds_list,
                 font_size=args.font_size,
                 fit=args.fit,
+                fit_position=args.fit_position,
                 fill=args.fill,
             )
         elif args.action == "theme":

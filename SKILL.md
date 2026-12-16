@@ -11,13 +11,13 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **核心 CLI**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" <subcommand>`（优先使用当前运行时已装依赖的托管 Python；若默认 `python` 报 `MissingDependency`，切换至环境托管虚拟环境的 Python 重试）
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（需要选图或判断裁切时使用）；
   - `media --recommend-deck --scenario 01..07 --query "关键词" [--tone light|dark]`：一键推荐整套配图方案（含封面 + 章节 + 4 个高匹配 3D 透明主体 `cutout` + 实证图 + 8 个推荐矢量图标，顶层显式返回 `matched_images / matched_covers / matched_chapters / fallback`）；也支持 `--category cover|chapter|inset|cutout --query "关键词"` 按类检索（内置业务同义词与零空载保底，**不要直接读取 32KB `manifest.json`**）；
-  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / layout_profile / resolved_variants / copied_media / missing_media / style_warnings / connector_warnings / truncated_warnings` 回执；
+  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / layout_profile / resolved_variants / copied_media / missing_media / missing_media_details / style_warnings / connector_warnings / truncated_warnings` 回执（若 `missing_media` 非空直接返回 `ok: false` 阻断，不带缺图进入下一步）；
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG（`shots/pages/page-N.png`）与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
   - `audit <pptx> [--outline] [--source 原稿.pptx] [--reference 模板.pptx]`：只读核对内容去向、关键数字覆盖率、每页文本大纲与几何差异，详见 `references/pptd-spec.md` 末节；
   - `convert <in.pptx> -o <deck_dir> [--content-only]`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`（`--content-only` 仅抽正文/图/表并剥离母版装饰；提取多图时自动生成 `media_contact_sheet.png` 索引图），返回含配色、尺寸、图表及转换损失的 `summary` 回执；
-  - `patch <text|el|theme|delete|rollback> <deck_dir> ...`：单页秒级无损微调（`patch el` 可直接修改单个元素的 `bounds / fontSize / fit / fill`）；
+  - `patch <text|el|theme|delete|rollback> <deck_dir> ...`：单页秒级无损微调（`patch el` 可直接修改单个元素的 `bounds / fontSize / fit / --fit-pos / fill`）；
   - `style-dna <参考图.png>`：从参考图片离线提取配色与最近主题。
 
 ---
@@ -46,7 +46,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
     - **已明确说出风格偏好/方向**（如“蓝色科技风”、“极简商务”、“暖色清新”、“腾势风格”或具体编号）：直接从 16 套内置主题中匹配最契合的一套立即进入下一步，不再展示主题墙打断用户。
 
 ### 第二步：设计并生成图纸（宏为快捷起点，自由 `.page` 画布不受限）
-按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md`、`references/scenarios.md` 与完整可跑样例 `references/blueprint-examples.yaml`（无需翻脚本源码）：
+按需读取 `references/editorial-design-rules.md`、`references/pptd-spec.md`、`references/scenarios.md` 与覆盖全部 20 套宏 + 自由画布的完整可跑范例 `references/blueprint-examples.yaml`（直接对照范例写蓝图，无需翻脚本源码）：
 1. **全场景统一视觉素材策略（新建 / 文档转 PPT / 优化旧稿 / 参考模板统一沿用）**：
    - **用户证据图优先**：保留用户本地实拍与业务截图，必要时先用 `probe-media` 查尺寸与明暗（架构/代码/UI 截图用 `contain` 保全信息）。
    - **封面底图与章节过渡图（内置优先、无匹配再生图）**：需要底图时先调用 `byd_ppt.py media --recommend-deck --scenario <场景> --query "<主题关键词>"` 检索内置图库（内置短路径可直接填 `src`）；若 `fallback: true`（或 `matched_covers / matched_chapters == 0`，如人文/古风/特定具象题材无匹配），再调用 `text2img-drawer` 生成贴题无字底图，失败则回退离线素材或原生排版（参考稿封面/章节已有鲜明几何主视觉时尊重原构图，不强铺覆盖）。
@@ -78,6 +78,6 @@ python "<SKILL_ROOT>/scripts/byd_ppt.py" export "workspace/<session_id>/deck" -o
 ### 第五步：单页秒级无损微调（Patch Engine）
 局改优先 patch 并复用同一截图目录，`-p 1,3` 可批量查看指定页。全局样式变化需重查受影响页。
 - 改文案：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch text "workspace/<session_id>/deck" -p 3 --id action_title --text "新标题"`
-- 改单元素坐标/字号/适配/底色：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch el "workspace/<session_id>/deck" -p 5 --id left_img --fit contain --bounds 48,120,420,310`
+- 改单元素坐标/字号/适配与裁切锚点/底色：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch el "workspace/<session_id>/deck" -p 5 --id cover_banner --fit cover --fit-pos bottom`
 - 换主题/品牌 Logo：`python "<SKILL_ROOT>/scripts/byd_ppt.py" patch theme "workspace/<session_id>/deck" --theme cleanroom_optical_silver --brand denza --brand-logo`
 - 删页/回滚：`patch delete ... -p 4` / `patch rollback ... --rev 1`

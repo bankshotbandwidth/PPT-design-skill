@@ -1,45 +1,86 @@
-# BYD PPT Maker · 完整可编译 Blueprint YAML 综合示例（按需参考，无需翻源码）
+# BYD PPT Maker · 全部 20 套宏 + 自由画布完整可编译范例集（按需参考，无需翻源码）
 # 验证命令：
 #   python scripts/byd_ppt.py compile references/blueprint-examples.yaml -o workspace/example_check/deck
 #   python scripts/byd_ppt.py check workspace/example_check/deck --level auto --json
 
-title: "2026 年度研发效能与平台升级汇报"
+title: "2026 年度研发效能与平台升级全宏范例"
 theme_id: "1"
 lang: "zh-CN"
 
 slides:
-  # 1. 封面（cover_split_image：split_overlay | top_bottom_editorial | center_poster）
-  - slug: cover
+  # 1. 封面 cover_split_image（variant: split_overlay | top_bottom_editorial | center_poster；支持 image_position 锚点）
+  - slug: cover_split
     macro: cover_split_image
     variant: top_bottom_editorial
     kicker: "ANNUAL ENGINEERING REVIEW · 2026"
     title: "新一代数据底座与智能研发效能跃升"
     subtitle: "以统一湖仓与自动化流水线支撑全链路降本增效"
-    image: "covers_16x9/cov_02_tech_01.jpg"
+    image: "covers_16x9/cov_01_mgmt_01.jpg"
+    image_position: "center"
     org: "研发效能专项组"
     date: "2026.12"
 
-  # 2. 目录（toc_editorial：split_list | grid_cards | columns | dark_split）
+  # 2. 封面 cover_editorial（左巨字+状态条，右 3D 透明主体 cutout 或几何色块；若传 image 则自动走全幅封面）
+  - slug: cover_cutout
+    macro: cover_editorial
+    kicker: "PLATFORM ARCHITECTURE"
+    title: "异构算力池与智能编排平台"
+    subtitle: "面向多基地研发团队的统一推理与离线调度中枢"
+    status_line: "已覆盖 6 个生产集群 · 核心链路 P99 稳定低于 20 ms"
+    cutout: "cutouts_png/cut_03_ai_chip.png"
+    org: "平台架构组"
+    date: "2026.12"
+
+  # 3. 目录 toc_editorial（variant: split_list | grid_cards | columns(<=5项) | dark_split；items 上限 6）
   - slug: toc
     macro: toc_editorial
     variant: columns
     items:
       - title: "年度核心成效"
         desc: "吞吐、时延与单次推理成本量化达成情况"
-      - title: "演进里程碑"
-        desc: "四个季度从架构选型到多基地推广的关键节点"
-      - title: "方案对比与架构"
-        desc: "极简三线表选型对照与端云协同自由画布拓扑"
+      - title: "架构与技术选型"
+        desc: "分层底座、关键对比与多维度决策矩阵"
+      - title: "生态闭环与路线图"
+        desc: "飞轮机制、漏斗转化与四季度推进节点"
 
-  # 3. KPI 看板（kpi_editorial_row）
+  # 4. 章节页 chapter_divider（variant: classic_line | split_panel(可带items<=4) | center_minimal | bottom_band）
+  - slug: ch_01
+    macro: chapter_divider
+    variant: bottom_band
+    number: "01"
+    title: "年度核心成效与业务价值兑现"
+    subtitle: "生产集群全链路压测、成本收敛与稳定性指标复盘"
+    image: "chapters_16x9/ch_dark_01.jpg"
+    image_position: "center"
+
+  # 5. 非对称 3:7 asymmetric_3_7（左核心数字/3D主体，右编号论据 points 上限 5，tag 建议 2~4 字符）
+  - slug: asym_highlights
+    macro: asymmetric_3_7
+    kicker: "01 · 核心突破"
+    title: "三项底层改造驱动推理成本大幅下降"
+    left_metric: "-31%"
+    left_heading: "单位算力综合成本"
+    left_body: "统一调度与显存池化取代分散孤岛，在吞吐翻倍的同时显著压低硬件扩容预算。"
+    cutout: "cutouts_png/cut_02_battery.png"
+    points:
+      - tag: "01"
+        heading: "异构资源池化调度"
+        body: "跨集群弹性借调空闲算力，集群均值利用率由 32% 提升至 74%。"
+      - tag: "02"
+        heading: "流批一体实时特征"
+        body: "消除离线 T+1 链路与在线服务双写维护，端到端延迟压缩至秒级。"
+      - tag: "03"
+        heading: "自动化灰度与熔断"
+        body: "变更发布自动触发金丝雀压测，异常指标秒级回滚保障核心零事故。"
+    so_what: "底层池化与自动化护栏共同构成“高吞吐、低成本、零中断”的工程底座。"
+
+  # 6. KPI 指标行 kpi_editorial_row（metrics 上限 4；delta 可省略；底部 takeaway 与 so_what 二选一）
   - slug: kpi_board
     macro: kpi_editorial_row
-    kicker: "01 · 年度核心成效"
+    kicker: "01 · 量化达成"
     title: "核心性能与成本指标全面超额达成年度目标"
     subtitle: "统计口径：2026 Q1–Q4 生产集群 P99 实测均值"
-    tags:
-      - "性能突破"
-      - "降本增效"
+    tags: ["性能突破", "降本增效"]
     metrics:
       - value: "18 ms"
         label: "端到端推理时延"
@@ -49,7 +90,7 @@ slides:
       - value: "3.4x"
         label: "集群有效吞吐"
         delta: "+240%"
-        note: "异构调度与显存池化大幅提升算力利用率。"
+        note: "显存池化与动态合批显著抬升吞吐。"
         icon: "fas:microchip"
       - value: "99.99%"
         label: "核心服务可用性"
@@ -60,50 +101,233 @@ slides:
     takeaway: "统一平台底座已在 6 个生产集群稳定运行，单位算力成本较年初下降 31%。"
     source: "来源：内部性能监控平台年度汇总"
 
-  # 4. 时间轴（timeline_horizontal：horizontal | vertical_steps）
+  # 7. 左图右洞察 chart_left_insights（左原生 Excel 图表，右大数+insights 上限 4）
+  - slug: chart_trend
+    macro: chart_left_insights
+    kicker: "01 · 季度趋势"
+    title: "吞吐连续四个季度爬坡且达标率稳步超线"
+    callout_number: "99.4%"
+    callout_label: "Q4 高峰期 SLA 达标率"
+    chart:
+      title: "季度吞吐量（万次/日）与达标率（%）"
+      legend: true
+      highlight_categories: ["Q4"]
+      target_line: {value: 98, label: "目标线 98%", color: "$danger"}
+      data:
+        cols: ["季度", "日均调用", "达标率"]
+        rows:
+          - ["Q1", 120, 95.2]
+          - ["Q2", 185, 97.1]
+          - ["Q3", 260, 98.4]
+          - ["Q4", 340, 99.4]
+      series:
+        - {type: bar, name: "日均调用", encode: {x: "季度", y: "日均调用"}, yAxisIndex: 0}
+        - {type: line, name: "达标率", encode: {x: "季度", y: "达标率"}, yAxisIndex: 1}
+    insights:
+      - "Q4 日均调用量达 340 万次，较 Q1 增长 183%。"
+      - "Q3 起 SLA 稳定越过 98% 目标红线，峰值抖动收敛。"
+      - "扩容边际成本连续三个季度下降，规模效应显现。"
+    so_what: "业务流量翻倍增长下服务质量不降反升，验证新底座弹性上限。"
+
+  # 8. 双栏对比 two_col_compare（left/right 每栏 items 上限 5，建议 3~4 条最舒展）
+  - slug: two_col
+    macro: two_col_compare
+    kicker: "02 · 方案对照"
+    title: "旧版分散架构与新版统一底座能力对比"
+    left:
+      title: "旧版分散架构（痛点）"
+      icon: "fas:triangle-exclamation"
+      items:
+        - {heading: "算力孤岛严重", body: "各业务独享集群，峰值排队而平时大量闲置。"}
+        - {heading: "双链路维护高成本", body: "离线数仓与在线特征各自加工，口径经常漂移。"}
+        - {heading: "人工巡检响应慢", body: "告警分散在多套脚本，根因定位耗时长达小时级。"}
+    right:
+      title: "新版统一底座（跃升）"
+      icon: "fas:circle-check"
+      items:
+        - {heading: "全局池化弹性调度", body: "统一队列与优先级抢占，集群利用率跃升至 74%。"}
+        - {heading: "流批一体单一真相", body: "一份计算逻辑同时服务离线分析与在线实时推理。"}
+        - {heading: "全链路分钟级闭环", body: "指标异常自动关联调用链并触发金丝雀回滚。"}
+    so_what: "统一底座从根本上消除资源割裂与口径不一致两大结构性瓶颈。"
+
+  # 9. 时间轴 timeline_horizontal（variant: horizontal | vertical_steps；stages 上限 5）
   - slug: roadmap
     macro: timeline_horizontal
     variant: horizontal
     kicker: "02 · 演进里程碑"
     title: "四个季度稳步完成底座重构与多基地推广"
     stages:
-      - time: "2026 Q1"
-        title: "底座选型"
-        desc: "完成实时湖仓与向量引擎压测选型，冻结核心接口。"
-      - time: "2026 Q2"
-        title: "核心研发"
-        desc: "上线统一编排调度层，打通特征实时供给链路。"
-      - time: "2026 Q3"
-        title: "灰度试点"
-        desc: "首批 2 个试点业务接入，验证故障自动回滚机制。"
-      - time: "2026 Q4"
-        title: "全面推广"
-        desc: "完成全量业务平滑迁移，进入常态化效能运营。"
-        highlight: true
-    so_what_label: "推进节奏"
-    so_what: "坚持“小步灰度 + 自动化压测”策略，全程零业务中断完成底座换代。"
+      - {time: "2026 Q1", title: "底座选型", desc: "完成实时湖仓与向量引擎压测选型，冻结核心接口。"}
+      - {time: "2026 Q2", title: "核心研发", desc: "上线统一编排调度层，打通特征实时供给链路。"}
+      - {time: "2026 Q3", title: "灰度试点", desc: "首批 2 个试点业务接入，验证故障自动回滚机制。"}
+      - {time: "2026 Q4", title: "全面推广", desc: "完成全量业务平滑迁移，进入常态化效能运营。", highlight: true}
+    so_what: "坚持小步灰度与自动化压测策略，全程零业务中断完成底座换代。"
 
-  # 5. 极简三线表（table_three_line，注意整套表格 <= 2 页且不连续）
+  # 10. 极简三线表 table_three_line（整套表格尽量 <=2 页且不连续；columnWidths 和为 1.0）
   - slug: compare_table
     macro: table_three_line
-    kicker: "03 · 技术选型"
-    title: "新旧平台架构关键维度对照"
+    kicker: "02 · 参数明细"
+    title: "关键工程指标基线与年度实测对照"
     columnWidths: [0.22, 0.26, 0.26, 0.26]
-    headers:
-      - "评估维度"
-      - "旧版分散架构"
-      - "新版统一底座"
-      - "核心收益"
+    headers: ["评估维度", "2025 基线", "2026 实测", "核心收益"]
     rows:
       - ["数据延迟", "T+1 离线批处理", "秒级流批一体", "实时风控响应提速百倍"]
       - ["资源利用率", "峰值孤岛约 32%", "统一池化约 74%", "硬件扩容预算显著收敛"]
-      - ["运维复杂度", "多套脚本人工巡检", "全链路自动观测", "故障定位缩短至分钟级"]
+      - ["发布周期", "双周人工窗口", "每日自动化灰度", "需求交付周期缩短 65%"]
     note: "新版底座在性能、成本与可维护性三项核心指标上均形成代差优势。"
 
-  # 6. 自由画布弹性布局 + 语义连线（chrome + layout + connectors）
+  # 11. 分层架构 architecture_layers（layers 上限 4；每层 modules 上限 5，支持字符串或 {name, desc}）
+  - slug: arch_layers
+    macro: architecture_layers
+    kicker: "02 · 技术底座"
+    title: "四层解耦架构支撑多业务敏捷接入"
+    layers:
+      - name: "业务场景层"
+        modules:
+          - {name: "智能问答", desc: "知识检索与摘要"}
+          - {name: "风控预警", desc: "实时异常拦截"}
+          - {name: "效能看板", desc: "经营与研发洞察"}
+      - name: "编排调度层"
+        highlight: true
+        modules:
+          - {name: "统一网关", desc: "租户隔离与限流"}
+          - {name: "动态合批", desc: "显存复用与路由"}
+          - {name: "灰度治理", desc: "自动压测与熔断"}
+      - name: "实时数据层"
+        modules: ["流批一体湖仓", "向量索引引擎", "指标语义中心"]
+      - name: "基础设施层"
+        modules: ["异构算力池", "高速对象存储", "全链路可观测"]
+    so_what: "编排调度层作为核心枢纽，将上层应用演进与底层算力异构彻底解耦。"
+
+  # 12. 左图右文 image_left_points（支持 image_fit / image_position / image_shape / image_frame / floating_badge；points 上限 5）
+  - slug: visual_case
+    macro: image_left_points
+    kicker: "02 · 现场实证"
+    title: "可视化监控台实现端到端故障分钟级定界"
+    image: "insets_4x3/ins_01.jpg"
+    image_fit: "cover"
+    image_position: "center"
+    image_shape: "roundRect"
+    image_caption: "生产集群全链路观测与容量水位看板示意"
+    floating_badge: {value: "3.2 min", label: "平均故障定界时长", color: "$primary"}
+    points:
+      - {heading: "调用链自动下钻", body: "异常告警一键关联上下游 Span 与慢查询日志。"}
+      - {heading: "容量水位提前预警", body: "基于周期流量模型提前 7 天识别算力瓶颈。"}
+      - {heading: "演练结果沉淀复盘", body: "每次容灾演练自动生成达标报告与改进清单。"}
+    so_what: "可观测能力从被动救火升级为主动容量治理。"
+
+  # 13. 非对称 Bento bento_asymmetric（hero + top_right + bottom_left + bottom_right，也支持 4 项 tiles 列表；仅主从结构使用）
+  - slug: bento_overview
+    macro: bento_asymmetric
+    kicker: "03 · 平台全景"
+    title: "以统一底座为核心辐射四大工程能力"
+    hero:
+      tag: "核心突破"
+      icon: "fas:rocket"
+      value: "74%"
+      delta: "+42 pp"
+      title: "全局异构算力利用率"
+      body: "通过细粒度切分与动态队列调度，彻底打破部门集群孤岛。"
+      cutout: "cutouts_png/cut_04_rocket.png"
+      tone: "primary"
+    top_right:
+      tag: "稳定性"
+      value: "99.99%"
+      delta: "0 事故"
+      title: "多活容灾与秒级切流"
+      body: "核心接口双活部署，单集群故障时流量自动无感切换。"
+      tone: "accent"
+    bottom_left:
+      icon: "fas:database"
+      value: "2.4 s"
+      title: "实时特征新鲜度"
+      body: "流批一体链路消除 T+1 延迟。"
+      tone: "surface"
+    bottom_right:
+      icon: "fas:shield-halved"
+      value: "100%"
+      title: "数据权限审计覆盖"
+      body: "敏感字段全链路脱敏与留痕。"
+      tone: "surface"
+    so_what: "性能、稳定、实时与合规四项底座指标同步跨过生产级门槛。"
+
+  # 14. 环形飞轮 flywheel_cycle（stages 上限 5，3~5 段最佳；不支持 so_what）
+  - slug: flywheel
+    macro: flywheel_cycle
+    kicker: "03 · 增长闭环"
+    title: "数据与模型双轮驱动的研发效能飞轮"
+    center_title: "效能飞轮"
+    center_sub: "持续自增强"
+    stages:
+      - {title: "场景沉淀", desc: "高频业务接入统一底座沉淀标准数据资产"}
+      - {title: "指标洞察", desc: "全链路遥测自动识别瓶颈并量化收益"}
+      - {title: "架构迭代", desc: "反哺调度算法与缓存策略压低单次成本"}
+      - {title: "规模复用", desc: "更低门槛吸引新业务快速低成本接入"}
+
+  # 15. 漏斗/金字塔 funnel_pyramid（variant: funnel | pyramid；layers 上限 5；不支持 so_what）
+  - slug: funnel_demo
+    macro: funnel_pyramid
+    variant: funnel
+    kicker: "03 · 接入转化"
+    title: "从需求评估到全量上线的四阶段落地漏斗"
+    layers:
+      - {label: "需求摸排池", value: "120 项", desc: "全年收集各业务线数据与推理诉求"}
+      - {label: "架构评审通过", value: "68 项", desc: "明确量化 ROI 与 SLA 验收基线"}
+      - {label: "灰度压测达标", value: "52 项", desc: "通过 P99 时延与容灾回滚演练"}
+      - {label: "生产全量运行", value: "46 项", desc: "进入常态化监控与月度效能复盘"}
+
+  # 16. 进度条/哑铃对比 progress_bars_board（items 上限 6；支持 percent 进度条或 before/after 哑铃模式；不支持 so_what）
+  - slug: progress_board
+    macro: progress_bars_board
+    kicker: "03 · 迁移进度"
+    title: "六大核心业务模块迁移完成度与利用率跃升"
+    items:
+      - {label: "实时风控引擎", note: "全量切流完成", percent: 100, status: "已闭环"}
+      - {label: "在线推荐特征", note: "双集群稳定运行", percent: 94, status: "达标", highlight: true}
+      - {label: "算力池化利用率", note: "重构前后对比（哑铃模式）", before: 32, after: 74, status: "超额"}
+      - {label: "发布自动化率", note: "重构前后对比（哑铃模式）", before: 40, after: 92, status: "达标"}
+
+  # 17. 象形图标阵 pictogram_stats（total 范围 5~25，icon 为内置 66 款 fas:* 图标；不支持 so_what）
+  - slug: pictogram
+    macro: pictogram_stats
+    kicker: "03 · 团队覆盖"
+    title: "核心研发团队接入覆盖率已达八成"
+    tag: "覆盖率统计"
+    icon: "fas:users"
+    total: 10
+    active: 8
+    value: "8 / 10"
+    headline: "10 个核心产品线已有 8 个完成接入"
+    body: "剩余 2 个遗留系统已纳入 2027 Q1 迁移窗口，预计上半年实现 100% 统一纳管。"
+    active_label: "已完成接入 (8)"
+    inactive_label: "计划 Q1 迁移 (2)"
+
+  # 18. 四象限决策矩阵 matrix_2x2（x/y 范围 0~100，size 范围 1~5，items 上限 10；不支持 so_what）
+  - slug: matrix_priority
+    macro: matrix_2x2
+    kicker: "03 · 优先级评估"
+    title: "2027 年平台演进需求四象限优先级矩阵"
+    quadrants: ["长期布局 · 分步验证", "核心战略 · 优先投入", "暂缓观察 · 维持现状", "速赢优化 · 敏捷上线"]
+    x_label: "工程落地可行性 →"
+    y_label: "↑ 业务价值"
+    items:
+      - {name: "多模态推理调度", x: 78, y: 86, size: 5}
+      - {name: "跨区容灾演练", x: 66, y: 74, size: 4}
+      - {name: "自助压测门户", x: 82, y: 36, size: 3}
+      - {name: "异构编译器自研", x: 26, y: 78, size: 3}
+      - {name: "老旧报表迁移", x: 30, y: 28, size: 2}
+
+  # 19. 金句定调页 quote_manifesto（支持 dark: true/false；不消费 section/kicker）
+  - slug: manifesto
+    macro: quote_manifesto
+    dark: true
+    quote: "优秀的平台工程不是堆砌复杂工具，而是让每一条业务链路都能以更低成本、更高确定性持续演进。"
+    attribution: "2026 年度平台工程复盘共识"
+
+  # 20. 自由画布弹性布局 + 语义连线（chrome + layout + connectors；复杂拓扑首选，无需手算像素）
   - slug: arch_canvas
     chrome: true
-    section: "03 · 系统架构"
+    section: "03 · 自由画布"
     title: "端云协同闭环架构与实时风控侧栏"
     subtitle: "通过 row / col / box 弹性布局与 connectors 正交连线自由构建复杂拓扑"
     so_what_label: "架构亮点"
@@ -143,22 +367,14 @@ slides:
             - "异常指标秒级熔断与灰度回滚"
             - "容量水位预测与弹性扩缩容"
     connectors:
-      - from: "data_layer.top"
-        to: "app_layer.bottom"
-        route: orthogonal
-        label: "特征供给"
-      - from: "app_layer.right"
-        to: "monitor_panel.left"
-        route: orthogonal
-        style: dash
-        label: "实时遥测"
+      - {from: "data_layer.top", to: "app_layer.bottom", route: orthogonal, label: "特征供给"}
+      - {from: "app_layer.right", to: "monitor_panel.left", route: orthogonal, style: dash, label: "实时遥测"}
 
-  # 7. 封底（closing_loop：action_list | center_signoff | banner_echo）
+  # 21. 封底 closing_loop（variant: action_list(消费next_steps<=3，不消费image) | center_signoff | banner_echo(不消费next_steps，缺省自动复用封面图与锚点)）
   - slug: closing
     macro: closing_loop
     variant: banner_echo
     title: "夯实数字底座，持续创造业务价值"
     subtitle: "2027 年将进一步深化多模态数据融合与智能化自治运维"
-    image: "covers_16x9/cov_02_tech_01.jpg"
     org: "研发效能专项组"
     date: "2026.12"

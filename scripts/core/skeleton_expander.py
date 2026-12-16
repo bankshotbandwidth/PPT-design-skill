@@ -33,7 +33,7 @@ from .layout_variants import (
     expand_toc_variant,
     resolve_macro_variant,
 )
-from .schema import HEX_RE, contrast_ratio, dump_yaml_clean, load_yaml_safe, parse_hex_rgba, resolve_deck_media_path
+from .schema import HEX_RE, contrast_ratio, dump_yaml_clean, load_yaml_safe, make_image_fit, parse_hex_rgba, resolve_deck_media_path
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
 
@@ -826,7 +826,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
     img = spec.get("image")
     bg: dict[str, Any] = {"type": "solid", "color": "$darkBg" if dark else "$bg"}
     if img:
-        bg = {"type": "image", "src": img, "fit": {"mode": "cover"}}
+        bg = {"type": "image", "src": img, "fit": make_image_fit("cover", spec.get("image_position"))}
         # Subtle left scrim derived from exact theme bg/darkBg for seamless WCAG contrast
         t_cols = deck_meta.get("theme_colors") or {}
         base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0B0D12" if dark else "#F2F5FA")
@@ -960,7 +960,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
     cutout = spec.get("cutout")
     bg: dict[str, Any] = _make_dark_stage_background(deck_meta)
     if img:
-        bg = {"type": "image", "src": img, "fit": {"mode": "cover"}}
+        bg = {"type": "image", "src": img, "fit": make_image_fit("cover", spec.get("image_position"))}
         els.append({
             "elementId": "chapter_overlay",
             "elementType": "shape",
@@ -1047,7 +1047,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
-    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
+    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "progress_bars_board", "items")
     variant = resolve_macro_variant("toc_editorial", spec, deck_meta)
     alt = expand_toc_variant(variant, spec, items, page_num, total_pages, deck_meta, _header_and_footer, _strip_leading_index)
     if alt is not None:
@@ -1844,7 +1844,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
                 "elementType": "image",
                 "bounds": [52, top_y + bar_h + 4, 388, max(80, img_h - bar_h - 8)],
                 "src": img_src,
-                "fit": {"mode": img_fit},
+                "fit": make_image_fit(img_fit, spec.get("image_position")),
             })
         elif is_cutout:
             # Pastel backdrop card + transparent PNG slightly breaking out of top/right edge
@@ -1872,7 +1872,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
                 "elementType": "image",
                 "bounds": [48, top_y, 396, img_h],
                 "src": img_src,
-                "fit": {"mode": img_fit},
+                "fit": make_image_fit(img_fit, spec.get("image_position")),
             }
             if img_shape in ("arch", "pill", "roundRect", "ellipse"):
                 img_el["cropShape"] = {"shapeName": img_shape}
@@ -2741,7 +2741,7 @@ def _expand_progress_bars_board(spec: dict[str, Any], page_num: int, total_pages
     """100% native editable pill progress bars or before/after dumbbell comparison board."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 126 if spec.get("subtitle") else 112
-    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
+    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "progress_bars_board", "items")
     n = max(1, len(items))
     avail_h = 486.0 - top_y
     row_h = min(72.0, avail_h / n)
@@ -3104,9 +3104,9 @@ _HEADER_CHROME_FIELDS: frozenset[str] = frozenset({
 _SO_WHAT_FIELDS: frozenset[str] = frozenset({"so_what", "so_what_label", "synthesis"})
 
 MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
-    "cover_editorial": _COMMON_SLIDE_META_FIELDS | {"kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "cutout", "org", "author", "date"},
-    "cover_split_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "org", "author", "date"},
-    "chapter_divider": _COMMON_SLIDE_META_FIELDS | {"variant", "number", "title", "subtitle", "image", "cutout", "items"},
+    "cover_editorial": _COMMON_SLIDE_META_FIELDS | {"kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "image_position", "cutout", "org", "author", "date"},
+    "cover_split_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "image_position", "org", "author", "date"},
+    "chapter_divider": _COMMON_SLIDE_META_FIELDS | {"variant", "number", "title", "subtitle", "image", "image_position", "cutout", "items"},
     "toc_editorial": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "toc_heading", "toc_desc", "items"},
     "asymmetric_3_7": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left_metric", "left_heading", "left_body", "cutout", "points"},
     "kpi_editorial_row": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"metrics", "pill_deltas", "takeaway", "takeaway_label"},
@@ -3115,28 +3115,28 @@ MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
     "timeline_horizontal": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "stages"},
     "table_three_line": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"headers", "rows", "columnWidths", "note"},
     "architecture_layers": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"layers"},
-    "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"image", "image_fit", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
+    "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"image", "image_fit", "image_position", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
     "quote_manifesto": _COMMON_SLIDE_META_FIELDS | {"quote", "title", "attribution", "font_size"},
-    "closing_loop": _COMMON_SLIDE_META_FIELDS | {"variant", "title", "title_size", "subtitle", "next_steps", "image", "org", "contact", "date"},
+    "closing_loop": _COMMON_SLIDE_META_FIELDS | {"variant", "title", "title_size", "subtitle", "next_steps", "image", "image_position", "org", "contact", "date"},
     "bento_asymmetric": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"hero", "top_right", "bottom_left", "bottom_right", "tiles", "cutout"},
     "flywheel_cycle": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"center_title", "center_sub", "stages", "items"},
     "funnel_pyramid": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "layers", "stages"},
     "progress_bars_board": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"items"},
     "pictogram_stats": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"icon", "total", "active", "value", "headline", "body", "active_label", "inactive_label", "active_color", "inactive_color", "tag"},
-    "matrix_2x2": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"quadrants", "x_label", "y_label", "items", "bounds"},
+    "matrix_2x2": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"quadrants", "x_label", "y_label", "items"},
 }
 
 VARIANT_UNCONSUMED_FIELDS: dict[tuple[str, str], frozenset[str]] = {
     ("cover_split_image", "top_bottom_editorial"): frozenset({"status_line"}),
     ("cover_split_image", "center_poster"): frozenset({"status_line"}),
     ("chapter_divider", "classic_line"): frozenset({"items"}),
-    ("chapter_divider", "split_panel"): frozenset({"image"}),
-    ("chapter_divider", "center_minimal"): frozenset({"image", "cutout", "items"}),
+    ("chapter_divider", "split_panel"): frozenset({"image", "image_position"}),
+    ("chapter_divider", "center_minimal"): frozenset({"image", "image_position", "cutout", "items"}),
     ("chapter_divider", "bottom_band"): frozenset({"cutout", "items"}),
     ("toc_editorial", "dark_split"): frozenset({"subtitle", "tags", "badge", "source"}),
     ("closing_loop", "center_signoff"): frozenset({"next_steps"}),
     ("closing_loop", "banner_echo"): frozenset({"next_steps"}),
-    ("closing_loop", "action_list"): frozenset({"image"}),
+    ("closing_loop", "action_list"): frozenset({"image", "image_position"}),
 }
 
 
@@ -3356,21 +3356,31 @@ def compile_blueprint_to_pptd(
     page_refs: list[str] = []
     copied_media: list[str] = []
     missing_media: list[str] = []
+    missing_media_details: list[dict[str, Any]] = []
 
     claimed_media: dict[str, str] = {}
+
+    def _record_missing(ref: str, searched: list[str]) -> None:
+        if ref not in missing_media:
+            missing_media.append(ref)
+            missing_media_details.append({"ref": ref, "searched": searched})
 
     def _localize_image_ref(ref_str: Any) -> str:
         s = str(ref_str or "").strip()
         if not s:
             return s
         if s.startswith(("http://", "https://", "media/")):
-            if resolve_deck_media_path(out_dir, s) is None and s not in missing_media:
-                missing_media.append(s)
+            if resolve_deck_media_path(out_dir, s) is None:
+                _record_missing(s, [str((out_dir / s).resolve())])
             return s
         src_img = Path(s)
-        if not src_img.is_absolute():
-            c1 = blueprint_path.parent / src_img
-            c2 = SKILL_ROOT / "assets" / "curated_media" / src_img
+        searched: list[str] = []
+        if src_img.is_absolute():
+            searched.append(str(src_img))
+        else:
+            c1 = (blueprint_path.parent / src_img).resolve()
+            c2 = (SKILL_ROOT / "assets" / "curated_media" / src_img).resolve()
+            searched.extend([str(c1), str(c2)])
             src_img = c1 if c1.exists() else c2
         if src_img.exists() and src_img.is_file():
             src_bytes = src_img.read_bytes()
@@ -3393,8 +3403,7 @@ def compile_blueprint_to_pptd(
             if rel_media not in copied_media:
                 copied_media.append(rel_media)
             return rel_media
-        if s not in missing_media:
-            missing_media.append(s)
+        _record_missing(s, searched)
         return s
 
     for idx, slide_spec in enumerate(slides_in, start=1):
@@ -3405,6 +3414,8 @@ def compile_blueprint_to_pptd(
             spec_copy["image"] = _localize_image_ref(spec_copy["image"])
             if idx == 1 and not deck_meta.get("cover_image"):
                 deck_meta["cover_image"] = spec_copy["image"]
+                if spec_copy.get("image_position") is not None:
+                    deck_meta["cover_image_position"] = spec_copy["image_position"]
         if spec_copy.get("cutout"):
             spec_copy["cutout"] = _localize_image_ref(spec_copy["cutout"])
         if isinstance(spec_copy.get("hero"), dict) and spec_copy["hero"].get("cutout"):
@@ -3470,6 +3481,10 @@ def compile_blueprint_to_pptd(
                     el_c = dict(raw_el)
                     if el_c.get("elementType") == "image" and el_c.get("src"):
                         el_c["src"] = _localize_image_ref(el_c["src"])
+                    elif isinstance(el_c.get("fill"), dict) and el_c["fill"].get("type") == "image" and el_c["fill"].get("src"):
+                        fill_c = dict(el_c["fill"])
+                        fill_c["src"] = _localize_image_ref(fill_c["src"])
+                        el_c["fill"] = fill_c
                     els_localized.append(el_c)
                 solver.register_raw_elements(els_localized)
                 els_out.extend(els_localized)
@@ -3533,6 +3548,7 @@ def compile_blueprint_to_pptd(
             "style_warnings": style_warnings,
             "copied_media": len(copied_media),
             "missing_media": missing_media,
+            "missing_media_details": missing_media_details,
             "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
             "connector_warnings": list(deck_meta.get("connector_warnings") or []),
         })

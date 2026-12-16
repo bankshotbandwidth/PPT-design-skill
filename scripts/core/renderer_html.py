@@ -33,7 +33,9 @@ from ..shared.icons import get_icon_svg
 from .schema import (
     DEFAULT_CHART_PALETTE,
     chart_hole_percent,
+    extract_fit_position,
     find_pptd_entry,
+    format_css_object_position,
     parse_hex_rgba,
     resolve_color,
     resolve_deck_media_path,
@@ -97,9 +99,11 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
         src = str(fill.get("src") or "")
         p = resolve_deck_media_path(deck_root, src)
         if p is not None:
-            fit = (fill.get("fit") or {}).get("mode", "cover")
+            fit_cfg = fill.get("fit") or {}
+            fit = fit_cfg.get("mode", "cover")
+            pos_css = format_css_object_position(extract_fit_position(fit_cfg))
             sz = "100% 100%" if fit == "fill" else fit
-            return f"url('{p.as_uri()}') center / {sz} no-repeat"
+            return f"url('{p.as_uri()}') {pos_css} / {sz} no-repeat"
     return "transparent"
 
 
@@ -461,7 +465,9 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     src = str(el.get("src") or "")
     p = resolve_deck_media_path(deck_root, src)
     uri = p.as_uri() if p is not None else src
-    fit = (el.get("fit") or {}).get("mode", "cover")
+    fit_cfg = el.get("fit") or {}
+    fit = fit_cfg.get("mode", "cover")
+    fit_pos_css = format_css_object_position(extract_fit_position(fit_cfg))
     op = float(el.get("opacity", 1.0))
     rot = float(el.get("rotation", 0))
     tf = f"transform:rotate({rot}deg);" if rot else ""
@@ -482,7 +488,7 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
         rad = f"border-radius:{min(bw, bh) / 2.0:.1f}px;"
 
     crop_cfg = el.get("crop")
-    img_style = f"width:100%;height:100%;object-fit:{fit};display:block;"
+    img_style = f"width:100%;height:100%;object-fit:{fit};object-position:{fit_pos_css};display:block;"
     if isinstance(crop_cfg, dict):
         cl = max(0.0, float(crop_cfg.get("left", 0)))
         ct = max(0.0, float(crop_cfg.get("top", 0)))

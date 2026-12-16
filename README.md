@@ -34,7 +34,7 @@
 # 1. 安装运行依赖（裸机环境全量安装；已有桌面环境可按 CLI 缺失提示补装）
 pip install python-pptx pyyaml lxml Pillow playwright
 
-# 2. 运行全量单元测试（11 组）与核心流水线测试（6 步）
+# 2. 运行全量单元测试（15 组）与核心流水线测试（6 步）
 python tests/test_unit_and_edge_cases.py
 python tests/test_core_pipeline.py
 
@@ -54,6 +54,6 @@ python scripts/byd_ppt.py audit workspace/demo/output.pptx --source old.pptx --r
 python scripts/byd_ppt.py convert uploaded_template.pptx -o workspace/demo/imported --content-only
 python scripts/byd_ppt.py style-dna reference_cover.png
 python scripts/byd_ppt.py patch text workspace/demo/deck -p 3 --id action_title --text "新标题"
-python scripts/byd_ppt.py patch el workspace/demo/deck -p 2 --id left_img --fit contain
+python scripts/byd_ppt.py patch el workspace/demo/deck -p 1 --id cover_banner --fit cover --fit-pos bottom
 python scripts/byd_ppt.py patch theme workspace/demo/deck --theme denza_executive_navy --brand denza --brand-logo
 ```

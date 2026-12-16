@@ -40,6 +40,99 @@ HEX_RE = re.compile(r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _clamp01(v: float) -> float:
+    return max(0.0, min(1.0, v))
+
+
+def parse_fit_position(pos: Any) -> tuple[float, float]:
+    """
+    Parse an image focal/crop anchor into normalized (fx, fy) in [0.0, 1.0].
+    Matches CSS object-position / background-position semantics identically across HTML & PPTX:
+      - keywords: 'center', 'top', 'bottom', 'left', 'right', 'top left', 'bottom right', etc.
+      - percentages / decimals: '50% 80%', '80%', '0.5 0.8', '50% bottom'
+      - sequences: [0.5, 0.8] or [50, 80]
+    """
+    if pos is None or pos == "":
+        return (0.5, 0.5)
+    if isinstance(pos, (list, tuple)) and len(pos) >= 2:
+        try:
+            x = float(pos[0])
+            y = float(pos[1])
+            if x > 1.0:
+                x /= 100.0
+            if y > 1.0:
+                y /= 100.0
+            return (_clamp01(x), _clamp01(y))
+        except (TypeError, ValueError):
+            return (0.5, 0.5)
+    if isinstance(pos, dict):
+        return parse_fit_position([pos.get("x", 0.5), pos.get("y", 0.5)])
+    s = str(pos).strip().lower().replace(",", " ")
+    if not s:
+        return (0.5, 0.5)
+    tokens = [t for t in s.split() if t]
+    if not tokens:
+        return (0.5, 0.5)
+
+    def _parse_num(tok: str) -> float | None:
+        try:
+            if tok.endswith("%"):
+                return _clamp01(float(tok[:-1]) / 100.0)
+            val = float(tok)
+            return _clamp01(val / 100.0 if val > 1.0 else val)
+        except ValueError:
+            return None
+
+    h_kw = {"left": 0.0, "center": 0.5, "right": 1.0}
+    v_kw = {"top": 0.0, "center": 0.5, "middle": 0.5, "bottom": 1.0}
+
+    if len(tokens) == 1:
+        t = tokens[0]
+        if t in ("top", "bottom"):
+            return (0.5, v_kw[t])
+        if t in ("left", "right"):
+            return (h_kw[t], 0.5)
+        if t in ("center", "middle"):
+            return (0.5, 0.5)
+        n = _parse_num(t)
+        return (n, 0.5) if n is not None else (0.5, 0.5)
+
+    t1, t2 = tokens[0], tokens[1]
+    # Handle swapped keyword order like "top left" or "bottom right"
+    if t1 in ("top", "bottom") and t2 in ("left", "right", "center"):
+        return (h_kw[t2], v_kw[t1])
+    if t1 in ("left", "right", "center") and t2 in ("top", "bottom", "center", "middle"):
+        return (h_kw[t1], v_kw[t2])
+    fx = h_kw[t1] if t1 in h_kw else _parse_num(t1)
+    fy = v_kw[t2] if t2 in v_kw else _parse_num(t2)
+    return (0.5 if fx is None else fx, 0.5 if fy is None else fy)
+
+
+def extract_fit_position(fit_cfg: Any) -> Any:
+    if not isinstance(fit_cfg, dict):
+        return None
+    for key in ("position", "anchor", "focalPoint"):
+        val = fit_cfg.get(key)
+        if val is not None and val != "":
+            return val
+    return None
+
+
+def format_css_object_position(pos: Any) -> str:
+    fx, fy = parse_fit_position(pos)
+    return f"{fx * 100.0:.1f}% {fy * 100.0:.1f}%"
+
+
+def make_image_fit(mode: str = "cover", position: Any = None) -> dict[str, Any]:
+    m = str(mode or "cover").strip().lower()
+    if m not in ("cover", "contain", "fill"):
+        m = "cover"
+    out: dict[str, Any] = {"mode": m}
+    if position is not None and str(position).strip():
+        out["position"] = position.strip() if isinstance(position, str) else position
+    return out
+
+
 def resolve_deck_media_path(deck_root: Path, src: str) -> Path | None:
     """
     Resolve a slide media reference safely within deck_root or SKILL_ROOT/assets.

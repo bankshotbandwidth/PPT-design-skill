@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from .schema import make_image_fit
+
 # 5 transparent theme layout profiles (each theme declares its default in themes.json;
 # explicit `variant:` on any slide always takes precedence).
 LAYOUT_PROFILES: dict[str, dict[str, str]] = {
@@ -232,7 +234,7 @@ def expand_cover_variant(
                 "elementType": "image",
                 "bounds": [48, 224, 864, 274],
                 "src": img,
-                "fit": {"mode": "cover"},
+                "fit": make_image_fit("cover", spec.get("image_position")),
             })
         else:
             els.append({
@@ -256,7 +258,7 @@ def expand_cover_variant(
         txt_col = "$darkText" if is_dark else "$text"
         pri_col = "$darkAccent" if is_dark else "$primary"
         mut_col = "$darkMuted" if is_dark else "$muted"
-        bg: dict[str, Any] = {"type": "image", "src": img, "fit": {"mode": "cover"}} if img else {"type": "solid", "color": bg_col}
+        bg: dict[str, Any] = {"type": "image", "src": img, "fit": make_image_fit("cover", spec.get("image_position"))} if img else {"type": "solid", "color": bg_col}
         els = []
         if img:
             els.append({
@@ -594,7 +596,7 @@ def expand_chapter_variant(
                 "elementType": "image",
                 "bounds": [0, 0, 960, 344],
                 "src": img,
-                "fit": {"mode": "cover"},
+                "fit": make_image_fit("cover", spec.get("image_position")),
             },
             {
                 "elementId": "chapter_band",
@@ -1067,6 +1069,9 @@ def expand_closing_variant(
         return None
 
     echo_img = spec.get("image") or deck_meta.get("cover_image")
+    echo_pos = spec.get("image_position") if spec.get("image_position") is not None else (
+        None if spec.get("image") else deck_meta.get("cover_image_position")
+    )
     if variant == "banner_echo" and not echo_img:
         if actions:
             return None
@@ -1083,7 +1088,7 @@ def expand_closing_variant(
 
     if variant == "center_signoff":
         bg_col = "$darkBg" if is_dark else "$bg"
-        bg: dict[str, Any] = {"type": "image", "src": echo_img, "fit": {"mode": "cover"}} if echo_img else {"type": "solid", "color": bg_col}
+        bg: dict[str, Any] = {"type": "image", "src": echo_img, "fit": make_image_fit("cover", echo_pos)} if echo_img else {"type": "solid", "color": bg_col}
         els: list[dict[str, Any]] = []
         if echo_img:
             els.append({
@@ -1167,7 +1172,7 @@ def expand_closing_variant(
                 "elementType": "image",
                 "bounds": [0, 0, 960, 316],
                 "src": echo_img,
-                "fit": {"mode": "cover"},
+                "fit": make_image_fit("cover", echo_pos),
             },
             {
                 "elementId": "close_band",

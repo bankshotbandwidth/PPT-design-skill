@@ -528,3 +528,116 @@ class Feedback(unittest.TestCase):
         self.assertIsNone(r2["contact_sheet"])
         self.assertEqual(r2["rebuilt_sheets"], [])
         self.assertEqual(sheet_path.read_bytes(), before_bytes)
+
+    def test_iss041_missing_media_fail_fast_fit_position_and_full_examples(self):
+        from PIL import Image
+        from scripts.core.exporter_pptx import _prepare_image_bytes
+        from scripts.core.renderer_html import build_page_html
+        from scripts.core.skeleton_expander import MACRO_REGISTRY
+
+        # 1. CLI compile must fail fast (exit 1, ok=False, MissingMedia + searched paths) when media is missing
+        bp_missing = self.d / "bp_missing_media.yaml"
+        bp_missing.write_text(yaml.safe_dump({
+            "theme_id": "1",
+            "slides": [
+                {
+                    "macro": "cover_split_image",
+                    "variant": "top_bottom_editorial",
+                    "title": "缺图测试封面",
+                    "image": "images/not_found_cover.png",
+                }
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        c_miss, r_miss = self.cli("compile", bp_missing, "-o", self.d / "deck_missing")
+        self.assertEqual(c_miss, 1, r_miss)
+        self.assertFalse(r_miss["ok"])
+        self.assertEqual(r_miss["error_type"], "MissingMedia")
+        self.assertEqual(r_miss["missing_media"], ["images/not_found_cover.png"])
+        self.assertEqual(len(r_miss["missing_media_details"]), 1)
+        self.assertEqual(len(r_miss["missing_media_details"][0]["searched"]), 2)
+
+        # 2. Relative path from blueprint directory + image_position='bottom' propagated to HTML & PPTX & banner_echo
+        img_dir = self.d / "images"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        two_tone = img_dir / "two_tone.png"
+        im = Image.new("RGB", (1600, 900), (220, 30, 30))  # Top half red
+        im.paste(Image.new("RGB", (1600, 450), (20, 60, 220)), (0, 450))  # Bottom half blue
+        im.save(two_tone)
+
+        bp_pos = self.d / "bp_fit_pos.yaml"
+        bp_pos.write_text(yaml.safe_dump({
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "cover",
+                    "macro": "cover_split_image",
+                    "variant": "top_bottom_editorial",
+                    "title": "底部主体保留测试",
+                    "image": "images/two_tone.png",
+                    "image_position": "bottom",
+                },
+                {
+                    "slug": "close",
+                    "macro": "closing_loop",
+                    "variant": "banner_echo",
+                    "title": "首尾呼应继承锚点",
+                },
+            ],
+        }, allow_unicode=True), encoding="utf8")
+        deck_pos = self.d / "deck_fit_pos"
+        c_ok, r_ok = self.cli("compile", bp_pos, "-o", deck_pos)
+        self.assertEqual(c_ok, 0, r_ok)
+        self.assertTrue(r_ok["ok"])
+        self.assertEqual(r_ok["missing_media"], [])
+        self.assertEqual(r_ok["style_warnings"], [])
+
+        pptd = yaml.safe_load((deck_pos / "deck.pptd").read_text("utf8"))
+        p1 = yaml.safe_load((deck_pos / "pages" / "01_cover.page").read_text("utf8"))
+        p2 = yaml.safe_load((deck_pos / "pages" / "02_close.page").read_text("utf8"))
+        banner_el = next(e for e in p1["elements"] if e["elementId"] == "cover_banner")
+        echo_el = next(e for e in p2["elements"] if e["elementId"] == "close_hero_img")
+        self.assertEqual(banner_el["fit"], {"mode": "cover", "position": "bottom"})
+        self.assertEqual(echo_el["fit"], {"mode": "cover", "position": "bottom"})
+
+        html_p1 = build_page_html(pptd, p1, deck_pos)
+        self.assertIn("object-position:50.0% 100.0%", html_p1)
+
+        # Pixel-level proof that exporter_pptx crops bottom (blue) vs top (red) identically
+        buf_bot = _prepare_image_bytes(two_tone, 864, 274, fit_mode="cover", fit_position="bottom", scale=1)
+        px_bot = Image.open(buf_bot).getpixel((432, 137))
+        self.assertGreater(px_bot[2], 180, f"Expected blue bottom crop, got {px_bot}")
+        self.assertLess(px_bot[0], 60, f"Expected blue bottom crop, got {px_bot}")
+
+        buf_top = _prepare_image_bytes(two_tone, 864, 274, fit_mode="cover", fit_position="top", scale=1)
+        px_top = Image.open(buf_top).getpixel((432, 137))
+        self.assertGreater(px_top[0], 180, f"Expected red top crop, got {px_top}")
+        self.assertLess(px_top[2], 60, f"Expected red top crop, got {px_top}")
+
+        # 3. patch el --fit-pos & --fit cover:top shorthand
+        c_p1, r_p1 = self.cli("patch", "el", deck_pos, "-p", "1", "--id", "cover_banner", "--fit-pos", "top")
+        self.assertEqual(c_p1, 0, r_p1)
+        p1_after = yaml.safe_load((deck_pos / "pages" / "01_cover.page").read_text("utf8"))
+        b_after = next(e for e in p1_after["elements"] if e["elementId"] == "cover_banner")
+        self.assertEqual(b_after["fit"], {"mode": "cover", "position": "top"})
+
+        c_p2, r_p2 = self.cli("patch", "el", deck_pos, "-p", "1", "--id", "cover_banner", "--fit", "cover:50% 80%")
+        self.assertEqual(c_p2, 0, r_p2)
+        p1_after2 = yaml.safe_load((deck_pos / "pages" / "01_cover.page").read_text("utf8"))
+        b_after2 = next(e for e in p1_after2["elements"] if e["elementId"] == "cover_banner")
+        self.assertEqual(b_after2["fit"], {"mode": "cover", "position": "50% 80%"})
+
+        # 4. references/blueprint-examples.yaml covers ALL 20 macros + freeform layout with 0 errors & 0 warnings
+        ex_bp = ROOT / "references" / "blueprint-examples.yaml"
+        ex_data = yaml.safe_load(ex_bp.read_text("utf8"))
+        covered_macros = {s.get("macro") for s in ex_data["slides"] if s.get("macro")}
+        self.assertEqual(covered_macros, set(MACRO_REGISTRY.keys()))
+        self.assertTrue(any("layout" in s and "connectors" in s for s in ex_data["slides"]))
+        ex_deck = self.d / "deck_ex_21"
+        c_ex, r_ex = self.cli("compile", ex_bp, "-o", ex_deck)
+        self.assertEqual(c_ex, 0, r_ex)
+        self.assertEqual(r_ex["style_warnings"], [])
+        self.assertEqual(r_ex["truncated_warnings"], [])
+        c_chk, r_chk = self.cli("check", ex_deck, "--level", "auto", "--json")
+        self.assertEqual(c_chk, 0, r_chk["lines"])
+        self.assertEqual(r_chk["error_count"], 0, r_chk["lines"])
+        self.assertEqual(r_chk["warning_count"], 0, r_chk["lines"])

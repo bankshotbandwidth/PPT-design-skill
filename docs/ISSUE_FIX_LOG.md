@@ -52,7 +52,8 @@
 | `ISS-037` | 2026-12-15 | 2026-12-15 | SkillHub 打包自检与解压验证 | 调整列表局部变量名，复核标准包与 V3 包 | 本地验证通过 | `118cdf2` |
 | `ISS-038` | 2026-12-16 | 2026-12-16 00:45 | V3 全链路逻辑消缺（YAML 逗号截断拦截 / 变体保内容与告警 / `$darkMuted` / 往返巡检 / CLI 懒加载与局部截图） | 阻断行内 `{...}` YAML 未加引号英文逗号导致的空值键静默截断与未知宏名；治理 `layout_variants.py` 与 `layout_profile` 静默丢内容、`split_panel` 副标题重复渲染、`center_poster` Logo 撞框及 `resolved_variants` 真实性，补齐 20 套宏与变体未消费字段告警；清零深底 25 处硬编码冷灰改动态 `$darkMuted`；修复 `convert` 默认 `cover` 裁边与 `audit` 同页相似匹配/拆分形状误报并新增 `--outline` 与 `number_coverage`；CLI 按子命令懒加载与缺包友好 JSON 提示、`-p` 局部截图不覆写全套九宫格及预览字体优先对齐 `Microsoft YaHei` | 已修复（5 套全量回归 100% PASS） | `a1f5d92` |
 | `ISS-039` | 2026-12-16 | 2026-12-16 01:40 | Round 3 10 场景全量复测与 `ISS-031`–`ISS-038` 实战验收报告发布 | 基于 Commit `a1f5d92` 开展 BYD PPT Maker V3 vs `ppt-master` v6.11.0 10 场景全量复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，6 维 Rubric `118/120` vs `91/120`，104/104 页零重叠 vs 24/100 页重叠/出框，均耗时 156.8s vs 233.2s 快 1.49×，公平审计 10/10 vs 9/10）；实证 `ISS-031`–`ISS-038` 全部 VERIFIED PASS 且彻底闭环 E8 `R2-EDGE-01`，发布三轮纵向对比 Markdown 报告、纯离线零外链交互 HTML 及 62 张实拍图，并诚实登记 `R3-EDGE-01`–`05` 物理底座优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `6836467` |
-| `ISS-040` | 2026-12-16 | 2026-12-16 14:00 | 4 场景线上实测消缺、门面变体精简、全场景素材策略统一与物理底座加固 | ① 彻底移除封面 `left_solid_split` 与封底 `split_summary` 左深实底形态（同步根除 `split_summary` `dark: true` 1.12:1 隐身缺陷），并将 `poster` 下 `timeline_horizontal` 默认恢复横向；② 修复 `layout_solver.py` 窄列标题折行自适应高度、深色父容器极性向下继承（消 1.00:1 同色隐身）及 `surface: transparent`/`valign`；③ `checker.py` 排除空背景框修复 `PageUnderfilled` 盲区、将实测垂直溢出 >4px 升为 Error、移除自由画布 `raw:image` 误报，`audit_pptx.py` 归一化千分位数字；④ `converter_pptx.py` 新增 `--content-only`、丢弃画布外幽灵元素并产出 `media_index` 与 `media_contact_sheet.png`；⑤ `media_tools.py` 延迟导入 PIL 实现 `media` 零三方依赖并在顶层透出 `matched_covers`/`matched_chapters`，`renderer_html.py` 增加双帧预热与截屏瞬态重试；⑥ `package_skillhub.py` 永久排除 `README.md`，对齐 `README.md`/`SKILL.md`/`pptd-spec.md` 10 大子命令口径，新增 `references/blueprint-examples.yaml` 完整可跑样例，并在 `SKILL.md` 统一全场景视觉素材检索与生图逻辑（封面/过渡与内页可视化素材均遵循内置优先、无匹配可生图、尽量可视化但不滥用） | 已修复（待推送） | 本次提交 |
+| `ISS-040` | 2026-12-16 | 2026-12-16 14:00 | 4 场景线上实测消缺、门面变体精简、全场景素材策略统一与物理底座加固 | ① 彻底移除封面 `left_solid_split` 与封底 `split_summary` 左深实底形态（同步根除 `split_summary` `dark: true` 1.12:1 隐身缺陷），并将 `poster` 下 `timeline_horizontal` 默认恢复横向；② 修复 `layout_solver.py` 窄列标题折行自适应高度、深色父容器极性向下继承（消 1.00:1 同色隐身）及 `surface: transparent`/`valign`；③ `checker.py` 排除空背景框修复 `PageUnderfilled` 盲区、将实测垂直溢出 >4px 升为 Error、移除自由画布 `raw:image` 误报，`audit_pptx.py` 归一化千分位数字；④ `converter_pptx.py` 新增 `--content-only`、丢弃画布外幽灵元素并产出 `media_index` 与 `media_contact_sheet.png`；⑤ `media_tools.py` 延迟导入 PIL 实现 `media` 零三方依赖并在顶层透出 `matched_covers`/`matched_chapters`，`renderer_html.py` 增加双帧预热与截屏瞬态重试；⑥ `package_skillhub.py` 永久排除 `README.md`，对齐 `README.md`/`SKILL.md`/`pptd-spec.md` 10 大子命令口径，新增 `references/blueprint-examples.yaml` 完整可跑样例，并在 `SKILL.md` 统一全场景视觉素材检索与生图逻辑（封面/过渡与内页可视化素材均遵循内置优先、无匹配可生图、尽量可视化但不滥用） | 已修复（已推送） | `6ba06a4` |
+| `ISS-041` | 2026-12-16 | 2026-12-16 17:45 | `compile` 缺图门禁、全链路图片裁切锚点 `fit.position` 与 20 套宏完整范例补齐 | ① `compile` 存在 `missing_media` 时直接返回 `ok: false`（退出码 `1`，`error_type: MissingMedia`）并在 `missing_media_details` 中给出实际检索过的路径（蓝图相对目录与内置图库），不再亮绿灯拖到 `check` 才报错，并同步覆盖 `elements[]` 图片填充本地化；② 在 `schema.py` 统一实现 `parse_fit_position` / `format_css_object_position` / `make_image_fit`，打通 `renderer_html.py`（`object-position` / `background-position`）、`exporter_pptx.py`（Pillow 同口径偏移裁切/贴图）、5 大带图宏 `image_position`（封底 `banner_echo` 自动继承封面锚点）与 `patch el --fit-pos` / `--fit cover:bottom`，解决宽幅框居中裁掉主体问题；③ 顺带修复 `_expand_progress_bars_board` 截断告警宏名笔误与 `matrix_2x2` `so_what` 声明不一致；④ 将 `references/blueprint-examples.yaml` 扩写为覆盖全部 20 套宏 + 自由画布的 21 页零告警范例（0 Error / 0 Warning），并在 `references/pptd-spec.md` 补齐全部容量上限、路径基准与变体不消费字段，彻底消除翻源码开销 | 已修复（4 套全量回归 100% PASS） | 本次提交 |
 
 ---
 
@@ -1086,3 +1087,34 @@
 - 新增纯离线零外链交互报告：`docs/EVAL_V3_VS_PPT_MASTER_ROUND3.html`（含 R1/R2/R3 三轮演进看板、6 维 Rubric 对比条、`ISS-031`–`038` & `R2-EDGE` 验收卡片、E1–E10 三视角交互切换与 E7 原版《橙光活力》三方同屏 Lightbox）；
 - 新增 62 张脱敏实拍资产与索引：`docs/eval_assets/v3_vs_ppt_master_r3/*`（7.29 MB，0 缺失）；
 - 运行 `python byd-ppt-maker/package_skillhub.py` 校验干净发布包（安全特征自检 0 命中，且 `docs/`、`workspace/` 均未打入 zip）。
+
+---
+
+### `ISS-041`：`compile` 缺图假绿、宽幅图框盲裁主体与 20 套宏完整范例补齐
+
+- **发现时间**：2026-12-16
+- **修复时间**：2026-12-16 17:45
+- **问题分类**：编译门禁 / 物理渲染与导出一致 / 接口透明度（Less Structure, More Intelligence）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象（内部实测复盘）
+1. **`compile` 缺图仍返 `ok: true`**：蓝图引用了不存在的本地相对路径图片时，`compile` 依然返回 `ok: true` 和退出码 `0`，直到下一轮耗时 5~6s 的 `check` 才报 `SrcNotFound`；且未返回实际检索过的目录路径，排查成本高。
+2. **`fit: cover` 写死居中裁切，宽幅横幅框静默裁掉主体**：`cover_split_image / top_bottom_editorial`（864×274，3.15:1）等宽幅图框内，16:9 画面若主体位于底部或顶部会被居中裁切掉一半，模型无法通过参数指定裁切锚点，只能手写 Pillow 脚本重裁再重编译。
+3. **宏字段与完整范例覆盖不足**：`references/blueprint-examples.yaml` 仅覆盖 7 个宏，`references/pptd-spec.md` 未标明所有宏的容量上限与变体不消费字段，导致模型为避免试错被迫读取约 2,400 行宏源码。
+
+#### 2. 彻底修复方案
+1. **编译期缺图即阻断 + 寻路透明**：
+   - `scripts/core/skeleton_expander.py`：在 `_localize_image_ref` 中记录 `missing_media_details`（`ref` 及实际查找过的蓝图相对目录与内置 `curated_media` 路径），补齐 `elements[]` 中 `shape.fill.type == "image"` 的本地化，并顺带修复 `_expand_progress_bars_board` 截断告警误报 `toc_editorial` 与 `matrix_2x2` 误含 `so_what` 声明两处隐藏不一致；
+   - `scripts/byd_ppt.py`：`compile` 检测到 `missing_media` 非空时直接返回 `ok: false`（`error_type: MissingMedia`，退出码 `1`），把缺图拦截在 0.4s 编译阶段。
+2. **全链路打通 `fit.position` 裁切锚点（HTML 预览与 PPTX 导出像素级一致）**：
+   - `scripts/core/schema.py`：新增 `parse_fit_position`、`extract_fit_position`、`format_css_object_position`、`make_image_fit`，统一支持 `center | top | bottom | left | right | top left | "50% 80%" | [0.5, 0.8]` 并兼容 `anchor` / `focalPoint`；
+   - `scripts/core/renderer_html.py` & `scripts/core/exporter_pptx.py`：HTML `object-position` / `background-position` 与 Pillow `cover` 裁切 / `contain` 贴图采用完全等价的比例公式；
+   - `scripts/core/layout_variants.py`、`scripts/core/skeleton_expander.py`、`scripts/core/layout_solver.py`：5 大带图宏（`cover_split_image / cover_editorial / chapter_divider / image_left_points / closing_loop`）全部透传 `image_position`，封底 `banner_echo` 复用封面图时自动继承封面锚点；
+   - `scripts/core/patch_deck.py` & `scripts/byd_ppt.py`：`patch el` 新增 `--fit-pos` 及 `--fit cover:bottom` 简写，支持单页秒级微调构图重心。
+3. **20 套宏 + 自由画布零源码翻阅体系**：
+   - `references/blueprint-examples.yaml` 扩充至 **21 页**，100% 覆盖 `MACRO_REGISTRY` 全部 20 套宏 + `chrome + layout + connectors` 自由画布，且经实测 `compile + check --level auto` 达到 **0 Error / 0 Warning / 0 style_warnings**；
+   - `references/pptd-spec.md`、`SKILL.md`、`README.md` 同步写透路径解析基准、缺图阻断语义、`fit.position / image_position` 及全部宏容量上限与变体边界。
+
+#### 3. 验证结果
+- `tests/test_feedback_regression.py`（15/15 PASS，含 `test_iss041_missing_media_fail_fast_fit_position_and_full_examples` 像素级红蓝双色图裁切验证、`patch el --fit-pos` 验证与 21 页全宏零告警门禁）；
+- `tests/test_core_pipeline.py`（6/6 PASS）、`tests/test_unit_and_edge_cases.py`（15 组全绿 PASS）、`tests/test_layout_regression.py`（全部 PASS）。

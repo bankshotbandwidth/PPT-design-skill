@@ -126,9 +126,10 @@ def patch_slide_element(
     bounds: list[float] | None = None,
     font_size: float | None = None,
     fit: str | None = None,
+    fit_position: str | None = None,
     fill: str | None = None,
 ) -> dict[str, Any]:
-    """Surgical single-element update (bounds, fontSize, fit.mode, fill.color) without rewriting the whole .page."""
+    """Surgical single-element update (bounds, fontSize, fit.mode/position, fill.color) without rewriting the whole .page."""
     entry = find_pptd_entry(deck_dir)
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
@@ -162,11 +163,25 @@ def patch_slide_element(
     if font_size is not None:
         target_el.setdefault("content", {})["fontSize"] = float(font_size)
         changed.append("fontSize")
-    if fit is not None:
-        fit_m = fit.strip().lower()
-        if fit_m not in ("cover", "contain", "fill"):
-            raise ValueError(f"Unsupported fit mode: {fit}")
-        target_el["fit"] = {"mode": fit_m}
+    if fit is not None or fit_position is not None:
+        existing_fit = dict(target_el.get("fit") or {}) if isinstance(target_el.get("fit"), dict) else {}
+        if fit is not None:
+            raw_fit = fit.strip()
+            if ":" in raw_fit and fit_position is None:
+                fit_m, fit_position = (part.strip() for part in raw_fit.split(":", 1))
+                fit_m = fit_m.lower()
+            else:
+                fit_m = raw_fit.lower()
+            if fit_m not in ("cover", "contain", "fill"):
+                raise ValueError(f"Unsupported fit mode: {fit}")
+            existing_fit["mode"] = fit_m
+        else:
+            existing_fit.setdefault("mode", "cover")
+        if fit_position is not None:
+            pos_clean = fit_position.strip()
+            if pos_clean:
+                existing_fit["position"] = pos_clean
+        target_el["fit"] = existing_fit
         changed.append("fit")
     if fill is not None:
         if target_el.get("elementType") == "text":
