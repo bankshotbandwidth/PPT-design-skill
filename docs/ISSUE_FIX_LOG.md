@@ -53,7 +53,8 @@
 | `ISS-038` | 2026-12-16 | 2026-12-16 00:45 | V3 全链路逻辑消缺（YAML 逗号截断拦截 / 变体保内容与告警 / `$darkMuted` / 往返巡检 / CLI 懒加载与局部截图） | 阻断行内 `{...}` YAML 未加引号英文逗号导致的空值键静默截断与未知宏名；治理 `layout_variants.py` 与 `layout_profile` 静默丢内容、`split_panel` 副标题重复渲染、`center_poster` Logo 撞框及 `resolved_variants` 真实性，补齐 20 套宏与变体未消费字段告警；清零深底 25 处硬编码冷灰改动态 `$darkMuted`；修复 `convert` 默认 `cover` 裁边与 `audit` 同页相似匹配/拆分形状误报并新增 `--outline` 与 `number_coverage`；CLI 按子命令懒加载与缺包友好 JSON 提示、`-p` 局部截图不覆写全套九宫格及预览字体优先对齐 `Microsoft YaHei` | 已修复（5 套全量回归 100% PASS） | `a1f5d92` |
 | `ISS-039` | 2026-12-16 | 2026-12-16 01:40 | Round 3 10 场景全量复测与 `ISS-031`–`ISS-038` 实战验收报告发布 | 基于 Commit `a1f5d92` 开展 BYD PPT Maker V3 vs `ppt-master` v6.11.0 10 场景全量复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，6 维 Rubric `118/120` vs `91/120`，104/104 页零重叠 vs 24/100 页重叠/出框，均耗时 156.8s vs 233.2s 快 1.49×，公平审计 10/10 vs 9/10）；实证 `ISS-031`–`ISS-038` 全部 VERIFIED PASS 且彻底闭环 E8 `R2-EDGE-01`，发布三轮纵向对比 Markdown 报告、纯离线零外链交互 HTML 及 62 张实拍图，并诚实登记 `R3-EDGE-01`–`05` 物理底座优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `6836467` |
 | `ISS-040` | 2026-12-16 | 2026-12-16 14:00 | 4 场景线上实测消缺、门面变体精简、全场景素材策略统一与物理底座加固 | ① 彻底移除封面 `left_solid_split` 与封底 `split_summary` 左深实底形态（同步根除 `split_summary` `dark: true` 1.12:1 隐身缺陷），并将 `poster` 下 `timeline_horizontal` 默认恢复横向；② 修复 `layout_solver.py` 窄列标题折行自适应高度、深色父容器极性向下继承（消 1.00:1 同色隐身）及 `surface: transparent`/`valign`；③ `checker.py` 排除空背景框修复 `PageUnderfilled` 盲区、将实测垂直溢出 >4px 升为 Error、移除自由画布 `raw:image` 误报，`audit_pptx.py` 归一化千分位数字；④ `converter_pptx.py` 新增 `--content-only`、丢弃画布外幽灵元素并产出 `media_index` 与 `media_contact_sheet.png`；⑤ `media_tools.py` 延迟导入 PIL 实现 `media` 零三方依赖并在顶层透出 `matched_covers`/`matched_chapters`，`renderer_html.py` 增加双帧预热与截屏瞬态重试；⑥ `package_skillhub.py` 永久排除 `README.md`，对齐 `README.md`/`SKILL.md`/`pptd-spec.md` 10 大子命令口径，新增 `references/blueprint-examples.yaml` 完整可跑样例，并在 `SKILL.md` 统一全场景视觉素材检索与生图逻辑（封面/过渡与内页可视化素材均遵循内置优先、无匹配可生图、尽量可视化但不滥用） | 已修复（已推送） | `6ba06a4` |
-| `ISS-041` | 2026-12-16 | 2026-12-16 17:45 | `compile` 缺图门禁、全链路图片裁切锚点 `fit.position` 与 20 套宏完整范例补齐 | ① `compile` 存在 `missing_media` 时直接返回 `ok: false`（退出码 `1`，`error_type: MissingMedia`）并在 `missing_media_details` 中给出实际检索过的路径（蓝图相对目录与内置图库），不再亮绿灯拖到 `check` 才报错，并同步覆盖 `elements[]` 图片填充本地化；② 在 `schema.py` 统一实现 `parse_fit_position` / `format_css_object_position` / `make_image_fit`，打通 `renderer_html.py`（`object-position` / `background-position`）、`exporter_pptx.py`（Pillow 同口径偏移裁切/贴图）、5 大带图宏 `image_position`（封底 `banner_echo` 自动继承封面锚点）与 `patch el --fit-pos` / `--fit cover:bottom`，解决宽幅框居中裁掉主体问题；③ 顺带修复 `_expand_progress_bars_board` 截断告警宏名笔误与 `matrix_2x2` `so_what` 声明不一致；④ 将 `references/blueprint-examples.yaml` 扩写为覆盖全部 20 套宏 + 自由画布的 21 页零告警范例（0 Error / 0 Warning），并在 `references/pptd-spec.md` 补齐全部容量上限、路径基准与变体不消费字段，彻底消除翻源码开销 | 已修复（4 套全量回归 100% PASS） | 本次提交 |
+| `ISS-041` | 2026-12-16 | 2026-12-16 17:45 | `compile` 缺图门禁、全链路图片裁切锚点 `fit.position` 与 20 套宏完整范例补齐 | ① `compile` 存在 `missing_media` 时直接返回 `ok: false`（退出码 `1`，`error_type: MissingMedia`）并在 `missing_media_details` 中给出实际检索过的路径（蓝图相对目录与内置图库），不再亮绿灯拖到 `check` 才报错，并同步覆盖 `elements[]` 图片填充本地化；② 在 `schema.py` 统一实现 `parse_fit_position` / `format_css_object_position` / `make_image_fit`，打通 `renderer_html.py`（`object-position` / `background-position`）、`exporter_pptx.py`（Pillow 同口径偏移裁切/贴图）、5 大带图宏 `image_position`（封底 `banner_echo` 自动继承封面锚点）与 `patch el --fit-pos` / `--fit cover:bottom`，解决宽幅框居中裁掉主体问题；③ 顺带修复 `_expand_progress_bars_board` 截断告警宏名笔误与 `matrix_2x2` `so_what` 声明不一致；④ 将 `references/blueprint-examples.yaml` 扩写为覆盖全部 20 套宏 + 自由画布的 21 页零告警范例（0 Error / 0 Warning），并在 `references/pptd-spec.md` 补齐全部容量上限、路径基准与变体不消费字段，彻底消除翻源码开销 | 已修复（4 套全量回归 100% PASS） | `7a3944e` |
+| `ISS-042` | 2026-12-16 | 2026-12-16 22:40 | V3 第一阶段轻量优化（任务 01~06：去冲突审美原则 / 同材料三轨范例 / 按需 `brief.md` / 风险页 4 维点射） | 面向 `deepseek v4.1 flash 1017` 与未来模型升级，落实「更少结构，更多智能」第一阶段 6 项轻量优化（零引擎代码破坏、不增加常规页推理与读图耗时）：① 重写 `SKILL.md` 交付底线与设计原则，精简 `references/editorial-design-rules.md` 消除「等宽等面积 vs 反呆板均分」「表格≤2页且不连续」「100~200字」等规则冲突，补齐事实/推断/建议与计划/结果证据边界，并在 `references/scenarios.md` 新增同材料多任务中性示范；② 在 `references/blueprint-examples.yaml` 新增第 22~24 页「同一流程提速材料 × 快捷宏 / 弹性布局+连线 / 自由画布 `elements`」可编译三轨示范，在 `references/pptd-spec.md` 新增三轨选型对照表；③ 在 `SKILL.md` 与 `references/pptd-spec.md` 补齐复杂任务按需 `brief.md` 边界记录与开工/切版本/交付前三核对点（简单任务不写）；④ 升级 `SKILL.md` 风险页点射与 `references/editorial-design-rules.md` 4 维定向 `patch` 对照表，覆盖 `check` 跳过页并维持 `Max Retry <= 1` | 已完成（阶段提交点，全量回归通过） | 本次提交 |
 
 ---
 
@@ -1118,3 +1119,37 @@
 #### 3. 验证结果
 - `tests/test_feedback_regression.py`（15/15 PASS，含 `test_iss041_missing_media_fail_fast_fit_position_and_full_examples` 像素级红蓝双色图裁切验证、`patch el --fit-pos` 验证与 21 页全宏零告警门禁）；
 - `tests/test_core_pipeline.py`（6/6 PASS）、`tests/test_unit_and_edge_cases.py`（15 组全绿 PASS）、`tests/test_layout_regression.py`（全部 PASS）。
+
+---
+
+### `ISS-042`：V3 第一阶段轻量优化（任务 01~06：去冲突审美原则、三轨范例、按需 `brief.md` 与风险页 4 维点射）
+
+- **发现时间**：2026-12-16
+- **修复时间**：2026-12-16 22:40
+- **问题分类**：内容判断与审美基线 / 释放模型智能 / 复杂任务需求保真 / 视觉反馈精度（Phase 1）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象与优化动机（架构复盘与第三轮样稿诊断）
+1. **审美规则存在内部冲突与机械限制**：原 `SKILL.md` 要求「同层级并列项必须等宽等面积」「全宽表格尽量 ≤ 2 页且不连续」，而 `references/editorial-design-rules.md` 同时要求「严禁呆板均分」「严禁连续两页同构」「正文 100~200 字」，导致模型在冲突规则间消耗上下文并限制了按业务用途自主构图的能力；同时既有满分样稿仍暴露出「把未完工计划写成已实现结果」「将不同原因合并归因」「口径不严谨」等内容判断盲区。
+2. **范例集偏重固定宏，缺少三轨对比参照**：原 `references/blueprint-examples.yaml` 仅展示各宏单独用法，缺乏「同一份材料分别用快捷宏 / 弹性布局+连线 / 自由画布 `elements[]`」的横向可编译范例，模型易默认停留在固定骨架宏。
+3. **复杂多模板/严保真任务缺少轻量过程锚点**：多材料分角色、双模板并行交付或跨轮局改时，早期禁止项与隔离边界易在长上下文中被冲淡。
+4. **风险页单页点射指引偏粗**：原有 `read_image` 复查仅笼统提示「检查主体遮挡与构图」，未覆盖「第一视觉焦点错配」「标题断言超出画面证据」「`check` 跳过/未判定页」等机检 0 报错但设计失真的高价值问题。
+
+#### 2. 最小化优化方案（零引擎代码破坏，5 个文档/范例文件）
+1. **任务 01~03（内容判断、证据边界与去冲突审美原则）**：
+   - `SKILL.md`：将「绝对红线与审美铁律」升级为「交付底线与设计原则」，明确「结论有据、视觉秩序、视觉重点、按用途排版」，补齐事实/推断/建议与计划/结果边界；
+   - `references/editorial-design-rules.md`：由 38 行精简至 22 行，解除强制均分/非对称、24 字上限、100~200 字与严禁连续同构冲突约束；
+   - `references/scenarios.md`：7 大场景叙事顺序标明为可选起点，新增「同一份材料，换个任务怎么讲」中性虚构对照；
+   - `references/blueprint-examples.yaml`：同步清理 `table_three_line` 残留的 `<=2 页且不连续` 注释。
+2. **任务 04（同一材料三轨表达示范）**：
+   - `references/blueprint-examples.yaml`：新增第 22~24 页（同一虚构流程提速材料分别用 `two_col_compare` 快捷宏、`chrome + layout + connectors` 弹性布局+连线、`chrome + elements[]` 严格比例尺自由画布实现，全量 24 页实测 0 Error / 0 Warning）；
+   - `references/pptd-spec.md` & `SKILL.md`：新增 3 行「快捷宏 / 弹性布局 / 自由画布」选型对照表与范例索引。
+3. **任务 05（复杂任务按需轻量 `brief.md`）**：
+   - `SKILL.md` & `references/pptd-spec.md`：明确简单任务不写、复杂多材料/双模板/严保真任务按需写入 10~15 行 `workspace/<session_id>/brief.md`，并设立开工、切版本、交付前三个轻量核对点（不进成品，不规定构图）。
+4. **任务 06（风险页 4 维视觉复查与定向修正）**：
+   - `SKILL.md` & `references/editorial-design-rules.md`：保持常规页免 VLM 直出与 `Max Retry <= 1` 预算不变，风险触发范围补齐 `check` 跳过/未判定页，新增「裁切与可读性 / 第一视觉焦点 / 断言与证据一致 / 冗余与参考偏差」4 维定向 `patch` 对照表。
+
+#### 3. 验证结果
+- 全部 4 组可视化改前/改后对比实测（`compile → check 0 Error → screenshot @2x → export / audit / patch`）均完成真实渲染与视觉复核；
+- `references/blueprint-examples.yaml` 全量 24 页 `compile + check --level auto --json`（24/24 DOM Complete，0 Error / 0 Warning）+ 原生 PPTX 导出通过；
+- 全量回归测试（`test_core_pipeline.py`、`test_unit_and_edge_cases.py`、`test_feedback_regression.py`）与 `package_skillhub.py` 安全打包门禁全部通过。

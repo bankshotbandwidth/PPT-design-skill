@@ -163,7 +163,7 @@ slides:
       - {time: "2026 Q4", title: "全面推广", desc: "完成全量业务平滑迁移，进入常态化效能运营。", highlight: true}
     so_what: "坚持小步灰度与自动化压测策略，全程零业务中断完成底座换代。"
 
-  # 10. 极简三线表 table_three_line（整套表格尽量 <=2 页且不连续；columnWidths 和为 1.0）
+  # 10. 极简三线表 table_three_line（逐项核数/参数明细适用，可按需连续使用；columnWidths 和为 1.0）
   - slug: compare_table
     macro: table_three_line
     kicker: "02 · 参数明细"
@@ -378,3 +378,205 @@ slides:
     subtitle: "2027 年将进一步深化多模态数据融合与智能化自治运维"
     org: "研发效能专项组"
     date: "2026.12"
+
+  # ============================================================================
+  # 同一份材料（合同审批到归档提速：6.0 天 -> 1.2 天）的三轨表达示范（第 22~24 页）
+  # 演示模型如何按读者任务与构图需要，在「快捷宏 / 弹性布局 / 自由画布」间自主选择
+  # ============================================================================
+
+  # 22. 同一材料 · 方式 A：快捷宏（two_col_compare —— 适合常规前后公平对照，写法最简）
+  - slug: same_material_macro
+    macro: two_col_compare
+    kicker: "三轨示范 · 方式 A（快捷宏）"
+    title: "合同审批到归档平均用时从 6.0 天缩短至 1.2 天"
+    left:
+      title: "改造前（合计 6.0 天）"
+      icon: "fas:clock"
+      items:
+        - {heading: "业务初审 · 3.0 天", body: "纸质流转与人工核对必填项，信息不全反复退回。"}
+        - {heading: "法务核对 · 2.0 天", body: "逐页通读常规与非标条款，缺少差异自动标注。"}
+        - {heading: "用印归档 · 1.0 天", body: "线下排队盖章并手工扫描录入档案系统。"}
+    right:
+      title: "改造后（合计 1.2 天，压缩 80%）"
+      icon: "fas:circle-check"
+      items:
+        - {heading: "业务初审 · 0.5 天", body: "线上表单自动校验关键字段，退回返工大幅减少。"}
+        - {heading: "法务核对 · 0.5 天", body: "标准条款模板自动比对，法务聚焦非标差异项。"}
+        - {heading: "用印归档 · 0.2 天", body: "电子签章直连档案库，用印后即时完成归档。"}
+    source: "示例数据（虚构）：流程改造前后平均周期对照（口径：工作日）"
+
+  # 23. 同一材料 · 方式 B：弹性布局 + 语义连线（chrome + layout + connectors —— 适合流转路径 + 右侧收益汇总复合结构）
+  - slug: same_material_layout
+    chrome: true
+    section: "三轨示范 · 方式 B（弹性布局 + 连线）"
+    title: "三环节串联提速，将合同全流程周期压缩 80%"
+    subtitle: "左侧按业务先后展示三环节压缩细节，右侧独立锚定整体收益，无需手算像素坐标"
+    layout:
+      type: row
+      gap: 76
+      children:
+        - type: col
+          flex: 7
+          gap: 24
+          children:
+            - id: step_1
+              surface: card
+              accent_bar: left
+              icon: "fas:bolt"
+              badge: "环节 01 · 省 2.5 天"
+              title: "业务初审：3.0 天 → 0.5 天"
+              body: "线上表单自动校验字段，替代纸质流转与手工退回。"
+            - id: step_2
+              surface: card
+              accent_bar: left
+              icon: "fas:shield-halved"
+              badge: "环节 02 · 省 1.5 天"
+              title: "法务核对：2.0 天 → 0.5 天"
+              body: "标准条款模板自动比对，法务聚焦审核非标差异项。"
+            - id: step_3
+              surface: card
+              accent_bar: left
+              icon: "fas:database"
+              badge: "环节 03 · 省 0.8 天"
+              title: "用印归档：1.0 天 → 0.2 天"
+              body: "电子签章直连档案系统，用印完成后自动归档入库。"
+        - id: summary_box
+          flex: 3
+          surface: primary
+          accent_bar: top
+          badge: "总体收益"
+          metric: "-80%"
+          title: "总周期 6.0 → 1.2 天"
+          items:
+            - "累计节省 4.8 个工作日"
+            - "业务初审贡献最大（占总降幅 52%）"
+            - "三环节均为线上闭环，减少交接等待"
+    connectors:
+      - {from: "step_1.bottom", to: "step_2.top", route: straight}
+      - {from: "step_2.bottom", to: "step_3.top", route: straight}
+      - {from: "step_2.right", to: "summary_box.left", route: orthogonal, style: dash, label: "合计压缩"}
+    source: "示例数据（虚构）：流程改造前后平均周期对照（口径：工作日）"
+
+  # 24. 同一材料 · 方式 C：自由画布（chrome + elements[] —— 用真实长度比例直观呈现 80% 时间压缩）
+  - slug: same_material_canvas
+    chrome: true
+    section: "三轨示范 · 方式 C（自由画布 elements）"
+    title: "按真实时间比例对比：改造后耗时缩减至原来的五分之一"
+    subtitle: "长度严格按 110pt = 1 天绘制，让读者一眼看清 4.8 天时间释放来自哪些环节"
+    source: "示例数据（虚构）：流程改造前后平均周期对照（口径：工作日）"
+    elements:
+      # 改造前标签与严格按比例分段条（总长 660pt = 6.0 天：330 + 220 + 110，右对齐 912pt 网格线）
+      - elementId: before_lbl
+        elementType: text
+        bounds: [48, 152, 188, 26]
+        content: {text: "改造前 · 6.0 天", fontSize: 15, bold: true, color: "$text", align: [left, middle]}
+      - elementId: bar_b1
+        elementType: shape
+        bounds: [252, 146, 326, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$primary"}
+      - elementId: txt_b1
+        elementType: text
+        bounds: [252, 146, 326, 40]
+        content: {text: "业务初审 3.0 天", fontSize: 13, bold: true, color: "#FFFFFF", align: [center, middle]}
+      - elementId: bar_b2
+        elementType: shape
+        bounds: [582, 146, 216, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$accent"}
+      - elementId: txt_b2
+        elementType: text
+        bounds: [582, 146, 216, 40]
+        content: {text: "法务核对 2.0 天", fontSize: 13, bold: true, color: "#FFFFFF", align: [center, middle]}
+      - elementId: bar_b3
+        elementType: shape
+        bounds: [802, 146, 110, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$muted"}
+      - elementId: txt_b3
+        elementType: text
+        bounds: [802, 146, 110, 40]
+        content: {text: "归档 1.0 天", fontSize: 12, bold: true, color: "#FFFFFF", align: [center, middle]}
+
+      # 改造后标签与严格等比例分段条（总长 132pt = 1.2 天：55 + 55 + 22）
+      - elementId: after_lbl
+        elementType: text
+        bounds: [48, 224, 188, 26]
+        content: {text: "改造后 · 1.2 天", fontSize: 15, bold: true, color: "$primary", align: [left, middle]}
+      - elementId: bar_a1
+        elementType: shape
+        bounds: [252, 218, 53, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$primary"}
+      - elementId: bar_a2
+        elementType: shape
+        bounds: [307, 218, 53, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$accent"}
+      - elementId: bar_a3
+        elementType: shape
+        bounds: [362, 218, 22, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$muted"}
+
+      # 右侧释放出来的 4.8 天时间空间（视觉高亮区域，直观呈现 -80%，右对齐 912pt）
+      - elementId: saved_zone
+        elementType: shape
+        bounds: [394, 218, 518, 40]
+        shapeName: rect
+        fill: {type: solid, color: "$surface"}
+        border: {color: "$accent", width: 1.5, style: dash}
+      - elementId: saved_txt
+        elementType: text
+        bounds: [404, 218, 498, 40]
+        content: {text: "释放时间空间：累计节省 4.8 天（周期压缩 80%）", fontSize: 14, bold: true, color: "$primary", align: [center, middle]}
+
+      # 下半区：分割线 + 三环节精确拆解列（对齐 12 列网格）
+      - elementId: div_line
+        elementType: line
+        bounds: [48, 294, 864, 2]
+        viewBox: [864, 2]
+        points: "0,1 864,1"
+        border: {color: "$line", width: 1}
+
+      - elementId: col1_bar
+        elementType: shape
+        bounds: [48, 316, 268, 4]
+        shapeName: rect
+        fill: {type: solid, color: "$primary"}
+      - elementId: col1_title
+        elementType: text
+        bounds: [48, 328, 268, 28]
+        content: {text: "01 业务初审：3.0 → 0.5 天", fontSize: 15, bold: true, color: "$text", align: [left, middle]}
+      - elementId: col1_body
+        elementType: text
+        bounds: [48, 360, 268, 96]
+        content: {text: "线上表单自动校验必填项，替代纸质流转与退回。本环节省 2.5 天，占总降幅 52%。", fontSize: 13, color: "$muted", lineHeight: 1.5, align: [left, top]}
+
+      - elementId: col2_bar
+        elementType: shape
+        bounds: [346, 316, 268, 4]
+        shapeName: rect
+        fill: {type: solid, color: "$accent"}
+      - elementId: col2_title
+        elementType: text
+        bounds: [346, 328, 268, 28]
+        content: {text: "02 法务核对：2.0 → 0.5 天", fontSize: 15, bold: true, color: "$text", align: [left, middle]}
+      - elementId: col2_body
+        elementType: text
+        bounds: [346, 360, 268, 96]
+        content: {text: "标准条款模板自动比对，法务聚焦审核非标差异项。单环节节省 1.5 天，占总降幅 31%。", fontSize: 13, color: "$muted", lineHeight: 1.5, align: [left, top]}
+
+      - elementId: col3_bar
+        elementType: shape
+        bounds: [644, 316, 268, 4]
+        shapeName: rect
+        fill: {type: solid, color: "$muted"}
+      - elementId: col3_title
+        elementType: text
+        bounds: [644, 328, 268, 28]
+        content: {text: "03 用印归档：1.0 → 0.2 天", fontSize: 15, bold: true, color: "$text", align: [left, middle]}
+      - elementId: col3_body
+        elementType: text
+        bounds: [644, 360, 268, 96]
+        content: {text: "电子签章直连档案系统，用印后即时自动入库。单环节节省 0.8 天，占总降幅 17%。", fontSize: 13, color: "$muted", lineHeight: 1.5, align: [left, top]}
