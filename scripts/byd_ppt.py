@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     p_comp = sub.add_parser("compile", help="Compile high-level blueprint YAML into standard .pptd v2 directory")
     p_comp.add_argument("blueprint", type=Path)
     p_comp.add_argument("-o", "--output", type=Path, required=True)
+    p_comp.add_argument("--force", action="store_true", help="Overwrite a locally patched/existing deck after auto-saving a rollback snapshot")
 
     # check
     p_chk = sub.add_parser("check", help="Validate .pptd v2 statically + real-font headless Edge DOM check")
@@ -94,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("--reference", type=Path, help="Reference PPTX for layout comparison")
     p_audit.add_argument("--pairs", help="Output:reference page pairs, e.g. 1:1,3:5")
     p_audit.add_argument("--outline", action="store_true", help="Include per-page text outline and key numbers")
+    p_audit.add_argument("--full", action="store_true", help="Return all audit details without default truncation")
+    p_audit.add_argument("--limit", type=int, default=None, help="Max detail items per list (0 = unlimited)")
 
     # patch
     p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
@@ -157,9 +160,19 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args, emit) -> int:
     if args.cmd == "compile":
+        from scripts.core.schema import DeckOverwriteConflictError
         from scripts.core.skeleton_expander import compile_blueprint_to_pptd
         report: dict[str, object] = {}
-        entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report)
+        try:
+            entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report, force=bool(args.force))
+        except DeckOverwriteConflictError as exc:
+            emit({
+                "ok": False,
+                "error": str(exc),
+                "error_type": "PatchedDeckConflict",
+                **exc.details,
+            })
+            return 1
         missing_media = report.get("missing_media") or []
         if missing_media:
             emit({
@@ -226,7 +239,18 @@ def _run(args, emit) -> int:
 
     if args.cmd == "audit":
         from scripts.core.audit_pptx import audit_pptx
-        emit({"ok": True, **audit_pptx(args.pptx, args.source, args.reference, args.pairs, outline=args.outline)})
+        emit({
+            "ok": True,
+            **audit_pptx(
+                args.pptx,
+                args.source,
+                args.reference,
+                args.pairs,
+                outline=args.outline,
+                full=args.full,
+                limit=args.limit,
+            ),
+        })
         return 0
 
     if args.cmd == "patch":

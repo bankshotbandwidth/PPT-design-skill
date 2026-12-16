@@ -33,7 +33,18 @@ from .layout_variants import (
     expand_toc_variant,
     resolve_macro_variant,
 )
-from .schema import HEX_RE, contrast_ratio, dump_yaml_clean, load_yaml_safe, make_image_fit, parse_hex_rgba, resolve_deck_media_path
+from .schema import (
+    HEX_RE,
+    cap_items_with_feedback,
+    check_compile_overwrite_guard,
+    contrast_ratio,
+    dump_yaml_clean,
+    load_yaml_safe,
+    make_image_fit,
+    parse_hex_rgba,
+    resolve_deck_media_path,
+    write_deck_state,
+)
 
 _LEADING_INDEX_RE = re.compile(r"^\s*(?:0\d\s+|\d{1,2}\s*[｜|、\.．:：])\s*")
 
@@ -52,13 +63,12 @@ def _cap_items(
     page_num: int,
     macro_name: str,
     field_name: str,
+    parent: str | None = None,
 ) -> list[Any]:
-    """Slice list to macro capacity and record an explicit compile warning if anything was truncated."""
-    if len(items) > limit:
-        deck_meta.setdefault("truncated_warnings", []).append(
-            f"P{page_num:02d} {macro_name}.{field_name}: received {len(items)} items, truncated to {limit}"
-        )
-    return items[:limit]
+    """Slice list to macro capacity and record unified compile warnings & structured details if truncated."""
+    return cap_items_with_feedback(
+        items, limit, deck_meta, page_num, macro_name, field_name, parent=parent
+    )
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 THEMES_PATH = SKILL_ROOT / "assets" / "themes" / "themes.json"
@@ -574,7 +584,8 @@ def _header_and_footer(
     raw_tags = spec.get("tags") or ([spec["badge"]] if spec.get("badge") else [])
     if isinstance(raw_tags, list) and raw_tags:
         cursor_right = 912.0
-        pill_items = list(raw_tags)[:3]
+        tag_macro = str(spec.get("macro") or "custom")
+        pill_items = _cap_items(list(raw_tags), 3, deck_meta, page_num, tag_macro, "tags")
         for ti, tg in enumerate(reversed(pill_items)):
             t_txt = tg.get("text", "") if isinstance(tg, dict) else str(tg)
             t_col = (tg.get("color") if isinstance(tg, dict) else None) or ("$accent" if ti == 0 and len(pill_items) > 1 else primary_col)
@@ -1047,7 +1058,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
 
 
 def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
-    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "progress_bars_board", "items")
+    items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "toc_editorial", "items")
     variant = resolve_macro_variant("toc_editorial", spec, deck_meta)
     alt = expand_toc_variant(variant, spec, items, page_num, total_pages, deck_meta, _header_and_footer, _strip_leading_index)
     if alt is not None:
@@ -1425,7 +1436,7 @@ def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages
     else:
         ins_y = top_y + 6
 
-    insights = list(spec.get("insights") or [])[:4]
+    insights = _cap_items(list(spec.get("insights") or []), 4, deck_meta, page_num, "chart_left_insights", "insights")
     n = max(1, len(insights))
     row_h = (bot_y - ins_y) / n
     for i, ins in enumerate(insights):
@@ -1511,7 +1522,17 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
             "bounds": [inner_x + (28 if has_col_icon else 0), top_y + 15, inner_w - (28 if has_col_icon else 0), 28],
             "content": {"style": "$heading", "fontSize": 17, "color": "$primary" if col_idx == 1 else "$text", "text": str(col.get("title", "")), "align": ["left", "top"]},
         })
-        items = list(col.get("items") or [])[:5]
+        col_field = "left.items" if col_idx == 0 else "right.items"
+        col_parent = str(col.get("title") or ("left" if col_idx == 0 else "right")).strip()
+        items = _cap_items(
+            list(col.get("items") or []),
+            5,
+            deck_meta,
+            page_num,
+            "two_col_compare",
+            col_field,
+            parent=col_parent or None,
+        )
         n = max(1, len(items))
         row_h = (bot_y - 12 - (top_y + 50)) / n
         for i, it in enumerate(items):
@@ -1694,7 +1715,7 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
     top_y = 122 if spec.get("subtitle") else 108
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 486
-    layers = list(spec.get("layers") or [])[:4]
+    layers = _cap_items(list(spec.get("layers") or []), 4, deck_meta, page_num, "architecture_layers", "layers")
     n = max(1, len(layers))
     gap = 16 if synth_els else 18
     avail_h = bot_y - top_y
@@ -1726,7 +1747,16 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
         })
 
         # Right module zone
-        mods = list(layer.get("modules") or [])[:5]
+        layer_label = str(layer.get("name", f"Layer {li+1}"))
+        mods = _cap_items(
+            list(layer.get("modules") or []),
+            5,
+            deck_meta,
+            page_num,
+            "architecture_layers",
+            f"layers[{li}].modules",
+            parent=layer_label,
+        )
         m_n = max(1, len(mods))
         mod_gap = 12
         mod_w = (700 - mod_gap * (m_n - 1)) / m_n
@@ -2127,7 +2157,7 @@ def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: i
     sub_h = avail_h - top_h - gap
 
     # Support either explicit keys (hero/top_right/bottom_left/bottom_right) or a 4-item `tiles` list
-    tiles_list = list(spec.get("tiles") or [])
+    tiles_list = _cap_items(list(spec.get("tiles") or []), 4, deck_meta, page_num, "bento_asymmetric", "tiles")
     hero = dict(spec.get("hero") or (tiles_list[0] if len(tiles_list) > 0 else {}))
     top_r = dict(spec.get("top_right") or (tiles_list[1] if len(tiles_list) > 1 else {}))
     bot_l = dict(spec.get("bottom_left") or (tiles_list[2] if len(tiles_list) > 2 else {}))
@@ -2478,7 +2508,8 @@ def _expand_flywheel_cycle(spec: dict[str, Any], page_num: int, total_pages: int
     """100% native editable vector flywheel / closed-loop cycle infographic (3~5 annular arc segments + center hub)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 122 if spec.get("subtitle") else 108
-    stages = list(spec.get("stages") or spec.get("items") or [])[:5]
+    fw_field = "stages" if spec.get("stages") is not None else "items"
+    stages = _cap_items(list(spec.get("stages") or spec.get("items") or []), 5, deck_meta, page_num, "flywheel_cycle", fw_field)
     n = max(3, min(5, len(stages))) if stages else 4
     if not stages:
         stages = [{"title": f"阶段 {i+1}", "desc": ""} for i in range(n)]
@@ -2628,7 +2659,8 @@ def _expand_funnel_pyramid(spec: dict[str, Any], page_num: int, total_pages: int
     """100% native editable vector funnel or pyramid layers (custom trapezoids + leader lines + right annotations)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 124 if spec.get("subtitle") else 110
-    layers = list(spec.get("layers") or spec.get("stages") or [])[:5]
+    fp_field = "layers" if spec.get("layers") is not None else "stages"
+    layers = _cap_items(list(spec.get("layers") or spec.get("stages") or []), 5, deck_meta, page_num, "funnel_pyramid", fp_field)
     n = max(1, len(layers))
     is_pyramid = str(spec.get("variant") or "funnel").strip().lower() == "pyramid"
 
@@ -3037,7 +3069,8 @@ def _expand_matrix_2x2(spec: dict[str, Any], page_num: int, total_pages: int, de
     })
 
     # Plot native bubbles (x, y in 0..100; size in 1..5)
-    for bi, item in enumerate(list(spec.get("items") or [])[:10]):
+    mx_items = _cap_items(list(spec.get("items") or []), 10, deck_meta, page_num, "matrix_2x2", "items")
+    for bi, item in enumerate(mx_items):
         xv = max(8.0, min(92.0, float(item.get("x", 50))))
         yv = max(10.0, min(90.0, float(item.get("y", 50))))
         sz = max(1.0, min(5.0, float(item.get("size", 3))))
@@ -3229,6 +3262,8 @@ def compile_blueprint_to_pptd(
     blueprint_path: Path,
     out_dir: Path,
     report: dict[str, Any] | None = None,
+    *,
+    force: bool = False,
 ) -> Path:
     """
     Compile a high-level deck blueprint YAML (using macros or raw elements)
@@ -3241,6 +3276,8 @@ def compile_blueprint_to_pptd(
     validate_blueprint_null_keys(bp)
     slides_in = list(bp.get("slides") or bp.get("pages") or [])
     validate_layout_inputs(slides_in, valid_macros=frozenset(MACRO_REGISTRY.keys()))
+
+    overwrite_backup_rev = check_compile_overwrite_guard(out_dir, force=force)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     pages_dir = out_dir / "pages"
@@ -3539,6 +3576,13 @@ def compile_blueprint_to_pptd(
         pptd_obj["brandId"] = brand_id
     entry_path = out_dir / "deck.pptd"
     entry_path.write_text(dump_yaml_clean(pptd_obj), encoding="utf-8")
+    write_deck_state(
+        out_dir,
+        source="compile",
+        patched=False,
+        action="compile_force" if force else "compile",
+        blueprint=str(blueprint_path),
+    )
     if report is not None:
         report.update({
             "pages": len(page_refs),
@@ -3550,6 +3594,9 @@ def compile_blueprint_to_pptd(
             "missing_media": missing_media,
             "missing_media_details": missing_media_details,
             "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
+            "truncated_details": list(deck_meta.get("truncated_details") or []),
             "connector_warnings": list(deck_meta.get("connector_warnings") or []),
         })
+        if overwrite_backup_rev is not None:
+            report["overwrite_backup_rev"] = overwrite_backup_rev
     return entry_path

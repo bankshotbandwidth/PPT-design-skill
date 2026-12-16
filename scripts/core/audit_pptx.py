@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -12,6 +13,59 @@ from pptx import Presentation
 from pptx.oxml.ns import qn
 
 from .converter_pptx import picture_bytes, slide_background, visible_shapes
+
+_NUM_TOKEN_RE = re.compile(r"^([¥$€±+\-]?)(\d[\d,]*(?:\.\d+)?)(.*)$")
+_CHART_NUM_CONTAINERS = {qn("c:numCache"), qn("c:numLit")}
+
+
+def _normalize_decimal_str(raw_num: str) -> str:
+    """Normalize a verified numeric string via exact Decimal (120.0 -> 120, -0.0 -> 0) without altering IDs like '001'."""
+    cleaned = raw_num.replace(",", "").strip()
+    if not cleaned:
+        return cleaned
+    # Preserve leading-zero codes such as '001' or '08' (integer strings starting with 0 and len > 1).
+    unsigned = cleaned[1:] if cleaned[0] in "+-" else cleaned
+    if "." not in unsigned and len(unsigned) > 1 and unsigned.startswith("0"):
+        return cleaned
+    try:
+        dec = Decimal(cleaned)
+    except InvalidOperation:
+        return cleaned
+    if not dec.is_finite():
+        return cleaned
+    if dec == 0:
+        return "0"
+    norm = format(dec.normalize(), "f")
+    if "." in norm:
+        norm = norm.rstrip("0").rstrip(".")
+    return norm
+
+
+def _is_chart_num_value(v_node) -> bool:
+    parent = v_node.getparent()
+    while parent is not None:
+        if parent.tag in _CHART_NUM_CONTAINERS:
+            return True
+        if parent.tag == qn("c:ser"):
+            return False
+        parent = parent.getparent()
+    return False
+
+
+def _extract_chart_cache_key(chart_el) -> tuple[tuple[str, ...], ...]:
+    """Extract chart cache series tuples, normalizing numeric cache points (120.0 == 120) while keeping string labels exact."""
+    series_rows: list[tuple[str, ...]] = []
+    for ser in chart_el.iter(qn("c:ser")):
+        vals: list[str] = []
+        for v in ser.iter(qn("c:v")):
+            txt = (v.text or "").strip()
+            if txt and _is_chart_num_value(v):
+                vals.append(_normalize_decimal_str(txt))
+            else:
+                vals.append(txt)
+        series_rows.append(tuple(vals))
+    return tuple(series_rows)
+
 
 _KEY_NUM_RE = re.compile(
     r"(?<![A-Za-z0-9_])([¥$€±+\-]?\d[\d,.]*(?:\s*(?:%|‰|万亿|亿元|万元|亿|万|倍|[xX×]|ms|GB|TB|MB|kW|MW|GWh|MWh|kWh|req/s|QPS|TPS|FPS|nm|mm|km|kg))?)"
@@ -109,8 +163,7 @@ def _read(path: Path, content: bool):
                 kind = "chart"
                 try:
                     # Preserve categories, values and series names from native chart caches.
-                    data = tuple(tuple((v.text or "") for v in ser.iter(qn("c:v")))
-                                 for ser in shp.chart._element.iter(qn("c:ser")))
+                    data = _extract_chart_cache_key(shp.chart._element)
                     if not any(data):
                         raise ValueError("empty chart cache")
                     for ser_vals in data:
@@ -147,11 +200,27 @@ def _read(path: Path, content: bool):
 
 
 def _norm_number(raw: str) -> str:
-    """Normalize thousand separators and inner whitespace so '70,730' matches '70730' (D4)."""
-    return re.sub(r"[\s,，]+", "", str(raw or "")).lower()
+    """Normalize thousand separators, whitespace, and exact trailing decimal zeros ('120.0' == '120', keep '001' & units)."""
+    compact = re.sub(r"[\s,，]+", "", str(raw or "")).lower()
+    if not compact:
+        return ""
+    m = _NUM_TOKEN_RE.match(compact)
+    if not m:
+        return compact
+    prefix, num_body, suffix = m.group(1), m.group(2), m.group(3)
+    norm_body = _normalize_decimal_str(num_body)
+    if norm_body == "0" and prefix in ("+", "-"):
+        prefix = ""
+    return f"{prefix}{norm_body}{suffix}"
 
 
-def _number_coverage(src_pages, dst_pages):
+def _cap_list(rows, limit: int | None):
+    if limit is None or limit <= 0:
+        return list(rows), False
+    return list(rows[:limit]), len(rows) > limit
+
+
+def _number_coverage(src_pages, dst_pages, *, limit: int | None = 30):
     src_map: dict[str, tuple[str, list[int]]] = {}
     for idx, p in enumerate(src_pages, 1):
         for num in p.get("numbers") or []:
@@ -165,16 +234,20 @@ def _number_coverage(src_pages, dst_pages):
     dst_set = {_norm_number(num) for p in dst_pages for num in (p.get("numbers") or [])}
     missing = [orig for nk, (orig, _pgs) in src_map.items() if nk not in dst_set]
     missing_pages = sorted({pg for nk, (_orig, pgs) in src_map.items() if nk not in dst_set for pg in pgs})
-    return {
+    shown_missing, truncated = _cap_list(missing, limit)
+    out = {
         "source_unique": len(src_map),
         "matched": len(src_map) - len(missing),
         "missing_count": len(missing),
-        "missing": missing[:30],
+        "missing": shown_missing,
         "missing_pages": missing_pages,
     }
+    if truncated:
+        out["missing_truncated"] = True
+    return out
 
 
-def _preservation(before, after):
+def _preservation(before, after, *, item_limit: int | None = 20, missing_num_limit: int | None = 30):
     # Consume exact instances first, preferring the same page even for repeated logos.
     src_pages, src, old_thumbs, errors = before
     dst_pages, dst, new_thumbs, failed = after
@@ -222,30 +295,61 @@ def _preservation(before, after):
         unmatched.append({**loc, "kind": kind})
     result = {"source_counts": dict(Counter(k for k, _, _ in src)),
               "output_counts": dict(Counter(k for k, _, _ in dst))}
+    truncated_fields = []
     for label, rows in (("unmatched", unmatched), ("moved", moved), ("similar_images", similar),
                         ("unreadable_source", errors), ("unreadable_output", failed)):
         result[label + "_count"] = len(rows)
-        result[label] = rows[:20]
+        shown, is_trunc = _cap_list(rows, item_limit)
+        result[label] = shown
+        if is_trunc:
+            truncated_fields.append(label)
+    if truncated_fields:
+        result["truncated_fields"] = truncated_fields
     result["review_pages"] = sorted({r["page"] for r in unmatched + errors + moved + similar})
     result["review_output_pages"] = sorted({r["page"] for r in failed} | {r["to"] for r in moved + similar})
-    result["number_coverage"] = _number_coverage(src_pages, dst_pages)
+    result["number_coverage"] = _number_coverage(src_pages, dst_pages, limit=missing_num_limit)
     return result
 
 
-def _describe(page):
+def _describe(page, *, anchor_limit: int | None = 6):
     geo = page["geometry"]
-    return {"objects": dict(Counter(k for k, _, _ in geo)),
+    shown_geo, is_trunc = _cap_list(geo, anchor_limit)
+    desc = {"objects": dict(Counter(k for k, _, _ in geo)),
             "explicit_pt": page["sizes"], "shape_colors": page["colors"],
-            "anchors": [(k, box) for k, box, _ in geo[:6]]}
+            "anchors": [(k, box) for k, box, _ in shown_geo]}
+    if is_trunc:
+        desc["anchors_total"] = len(geo)
+    return desc
 
 
-def audit_pptx(output: Path, source=None, reference=None, pairs=None, outline: bool = False):
+def audit_pptx(
+    output: Path,
+    source=None,
+    reference=None,
+    pairs=None,
+    outline: bool = False,
+    full: bool = False,
+    limit: int | None = None,
+):
     """Page pairs are output:reference. No template or content similarity thresholds."""
+    if limit is not None and limit < 0:
+        raise ValueError("--limit must be >= 0 (0 means unlimited)")
+    unlimited = bool(full) or (limit == 0)
+    pair_limit = None if unlimited else (limit if limit is not None else 10)
+    item_limit = None if unlimited else (limit if limit is not None else 20)
+    num_limit = None if unlimited else (limit if limit is not None else 30)
+    anchor_limit = None if unlimited else 6
+
     current = _read(output, source is not None)
     pages = current[0]
     report = {"pages": len(pages)}
     if source:
-        report["content"] = _preservation(_read(source, True), current)
+        report["content"] = _preservation(
+            _read(source, True),
+            current,
+            item_limit=item_limit,
+            missing_num_limit=num_limit,
+        )
     if pairs and not reference:
         raise ValueError("--pairs requires --reference")
     if reference:
@@ -262,13 +366,32 @@ def audit_pptx(output: Path, source=None, reference=None, pairs=None, outline: b
             )
             rows.append({"output_page": i, "reference_page": j,
                          "same_geometry": same_geo,
-                         "output": _describe(a), "reference": _describe(b)})
-        report["reference"] = {"pages": len(ref), "compared": len(rows),
-                               "geometry_changed": [r["output_page"] for r in rows if not r["same_geometry"]],
-                               "pairs": rows[:10]}
+                         "output": _describe(a, anchor_limit=anchor_limit),
+                         "reference": _describe(b, anchor_limit=anchor_limit)})
+        # Explicit --pairs requests should never be silently truncated unless --limit was explicitly set.
+        effective_pair_limit = (None if (pairs and limit is None) else pair_limit)
+        shown_pairs, pairs_trunc = _cap_list(rows, effective_pair_limit)
+        ref_report = {
+            "pages": len(ref),
+            "compared": len(rows),
+            "pairs_shown": len(shown_pairs),
+            "pairs_truncated": pairs_trunc,
+            "geometry_changed": [r["output_page"] for r in rows if not r["same_geometry"]],
+            "pairs": shown_pairs,
+        }
+        if pairs_trunc:
+            ref_report["omitted_pairs"] = [
+                f"{r['output_page']}:{r['reference_page']}" for r in rows[len(shown_pairs):]
+            ]
+        report["reference"] = ref_report
     elif not source:
         report["profiles"] = [
-            {"page": i, **_describe(p), "texts": p["texts"][:20], "numbers": p["numbers"][:20]}
+            {
+                "page": i,
+                **_describe(p, anchor_limit=anchor_limit),
+                "texts": _cap_list(p["texts"], item_limit)[0],
+                "numbers": _cap_list(p["numbers"], item_limit)[0],
+            }
             for i, p in enumerate(pages, 1)
         ]
     if outline:

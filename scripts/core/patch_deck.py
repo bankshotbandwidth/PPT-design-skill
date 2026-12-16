@@ -10,7 +10,14 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .schema import dump_yaml_clean, find_pptd_entry, load_yaml_safe, parse_hex_rgba
+from .schema import (
+    dump_yaml_clean,
+    find_pptd_entry,
+    load_yaml_safe,
+    parse_hex_rgba,
+    snapshot_deck_dir,
+    write_deck_state,
+)
 from .skeleton_expander import build_pptd_theme_block, derive_dark_gradient_stops, load_themes, resolve_theme_id
 
 
@@ -72,21 +79,7 @@ def _migrate_static_dark_gradient_bg(
 
 
 def _snapshot_deck(deck_root: Path) -> int:
-    snap_root = deck_root / ".snapshots"
-    snap_root.mkdir(exist_ok=True)
-    existing = sorted(
-        int(p.name.split("_")[1])
-        for p in snap_root.iterdir()
-        if p.is_dir() and p.name.startswith("rev_") and p.name.split("_")[1].isdigit()
-    )
-    next_rev = (existing[-1] + 1) if existing else 1
-    dst = snap_root / f"rev_{next_rev}"
-    dst.mkdir(parents=True, exist_ok=True)
-    for f in deck_root.glob("*.pptd"):
-        shutil.copy2(f, dst / f.name)
-    if (deck_root / "pages").exists():
-        shutil.copytree(deck_root / "pages", dst / "pages", dirs_exist_ok=True)
-    return next_rev
+    return snapshot_deck_dir(deck_root)
 
 
 def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: str) -> dict[str, Any]:
@@ -116,6 +109,7 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
         raise KeyError(f"Text element '{element_id}' not found on page {page_num}")
 
     pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
+    write_deck_state(root, source="patch", patched=True, action="patch_text")
     return {"rev_backup": rev, "page": page_num, "elementId": element_id, "status": "patched"}
 
 
@@ -196,6 +190,7 @@ def patch_slide_element(
             changed.append("fill")
 
     pfile.write_text(dump_yaml_clean(pdata), encoding="utf-8")
+    write_deck_state(root, source="patch", patched=True, action="patch_el")
     return {
         "rev_backup": rev,
         "page": page_num,
@@ -318,6 +313,7 @@ def switch_deck_theme(
                 pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
 
     entry.write_text(dump_yaml_clean(pptd), encoding="utf-8")
+    write_deck_state(root, source="patch", patched=True, action="patch_theme")
     return {"rev_backup": rev, "themeId": pptd.get("themeId"), "brandId": pptd.get("brandId")}
 
 
@@ -334,6 +330,7 @@ def delete_slide(deck_dir: Path, page_num: int) -> dict[str, Any]:
     removed = pages.pop(page_num - 1)
     pptd["pages"] = pages
     entry.write_text(dump_yaml_clean(pptd), encoding="utf-8")
+    write_deck_state(root, source="patch", patched=True, action="delete_slide")
     return {"rev_backup": rev, "removed": removed, "remaining": len(pages)}
 
 
@@ -349,4 +346,5 @@ def rollback_deck(deck_dir: Path, rev: int) -> dict[str, Any]:
         if (root / "pages").exists():
             shutil.rmtree(root / "pages")
         shutil.copytree(snap / "pages", root / "pages")
+    write_deck_state(root, source="patch", patched=True, action=f"rollback_rev_{rev}")
     return {"restored_rev": rev}

@@ -54,7 +54,8 @@
 | `ISS-039` | 2026-12-16 | 2026-12-16 01:40 | Round 3 10 场景全量复测与 `ISS-031`–`ISS-038` 实战验收报告发布 | 基于 Commit `a1f5d92` 开展 BYD PPT Maker V3 vs `ppt-master` v6.11.0 10 场景全量复测与 LibreOffice 25 真实渲染盲审（BYD V3 `10 胜 0 平 0 负`，6 维 Rubric `118/120` vs `91/120`，104/104 页零重叠 vs 24/100 页重叠/出框，均耗时 156.8s vs 233.2s 快 1.49×，公平审计 10/10 vs 9/10）；实证 `ISS-031`–`ISS-038` 全部 VERIFIED PASS 且彻底闭环 E8 `R2-EDGE-01`，发布三轮纵向对比 Markdown 报告、纯离线零外链交互 HTML 及 62 张实拍图，并诚实登记 `R3-EDGE-01`–`05` 物理底座优化项 | 已完成（`feat/v3-visual-and-canvas` 分支） | `6836467` |
 | `ISS-040` | 2026-12-16 | 2026-12-16 14:00 | 4 场景线上实测消缺、门面变体精简、全场景素材策略统一与物理底座加固 | ① 彻底移除封面 `left_solid_split` 与封底 `split_summary` 左深实底形态（同步根除 `split_summary` `dark: true` 1.12:1 隐身缺陷），并将 `poster` 下 `timeline_horizontal` 默认恢复横向；② 修复 `layout_solver.py` 窄列标题折行自适应高度、深色父容器极性向下继承（消 1.00:1 同色隐身）及 `surface: transparent`/`valign`；③ `checker.py` 排除空背景框修复 `PageUnderfilled` 盲区、将实测垂直溢出 >4px 升为 Error、移除自由画布 `raw:image` 误报，`audit_pptx.py` 归一化千分位数字；④ `converter_pptx.py` 新增 `--content-only`、丢弃画布外幽灵元素并产出 `media_index` 与 `media_contact_sheet.png`；⑤ `media_tools.py` 延迟导入 PIL 实现 `media` 零三方依赖并在顶层透出 `matched_covers`/`matched_chapters`，`renderer_html.py` 增加双帧预热与截屏瞬态重试；⑥ `package_skillhub.py` 永久排除 `README.md`，对齐 `README.md`/`SKILL.md`/`pptd-spec.md` 10 大子命令口径，新增 `references/blueprint-examples.yaml` 完整可跑样例，并在 `SKILL.md` 统一全场景视觉素材检索与生图逻辑（封面/过渡与内页可视化素材均遵循内置优先、无匹配可生图、尽量可视化但不滥用） | 已修复（已推送） | `6ba06a4` |
 | `ISS-041` | 2026-12-16 | 2026-12-16 17:45 | `compile` 缺图门禁、全链路图片裁切锚点 `fit.position` 与 20 套宏完整范例补齐 | ① `compile` 存在 `missing_media` 时直接返回 `ok: false`（退出码 `1`，`error_type: MissingMedia`）并在 `missing_media_details` 中给出实际检索过的路径（蓝图相对目录与内置图库），不再亮绿灯拖到 `check` 才报错，并同步覆盖 `elements[]` 图片填充本地化；② 在 `schema.py` 统一实现 `parse_fit_position` / `format_css_object_position` / `make_image_fit`，打通 `renderer_html.py`（`object-position` / `background-position`）、`exporter_pptx.py`（Pillow 同口径偏移裁切/贴图）、5 大带图宏 `image_position`（封底 `banner_echo` 自动继承封面锚点）与 `patch el --fit-pos` / `--fit cover:bottom`，解决宽幅框居中裁掉主体问题；③ 顺带修复 `_expand_progress_bars_board` 截断告警宏名笔误与 `matrix_2x2` `so_what` 声明不一致；④ 将 `references/blueprint-examples.yaml` 扩写为覆盖全部 20 套宏 + 自由画布的 21 页零告警范例（0 Error / 0 Warning），并在 `references/pptd-spec.md` 补齐全部容量上限、路径基准与变体不消费字段，彻底消除翻源码开销 | 已修复（4 套全量回归 100% PASS） | `7a3944e` |
-| `ISS-042` | 2026-12-16 | 2026-12-16 22:40 | V3 第一阶段轻量优化（任务 01~06：去冲突审美原则 / 同材料三轨范例 / 按需 `brief.md` / 风险页 4 维点射） | 面向 `deepseek v4.1 flash 1017` 与未来模型升级，落实「更少结构，更多智能」第一阶段 6 项轻量优化（零引擎代码破坏、不增加常规页推理与读图耗时）：① 重写 `SKILL.md` 交付底线与设计原则，精简 `references/editorial-design-rules.md` 消除「等宽等面积 vs 反呆板均分」「表格≤2页且不连续」「100~200字」等规则冲突，补齐事实/推断/建议与计划/结果证据边界，并在 `references/scenarios.md` 新增同材料多任务中性示范；② 在 `references/blueprint-examples.yaml` 新增第 22~24 页「同一流程提速材料 × 快捷宏 / 弹性布局+连线 / 自由画布 `elements`」可编译三轨示范，在 `references/pptd-spec.md` 新增三轨选型对照表；③ 在 `SKILL.md` 与 `references/pptd-spec.md` 补齐复杂任务按需 `brief.md` 边界记录与开工/切版本/交付前三核对点（简单任务不写）；④ 升级 `SKILL.md` 风险页点射与 `references/editorial-design-rules.md` 4 维定向 `patch` 对照表，覆盖 `check` 跳过页并维持 `Max Retry <= 1` | 已完成（阶段提交点，全量回归通过） | 本次提交 |
+| `ISS-042` | 2026-12-16 | 2026-12-16 22:40 | V3 第一阶段轻量优化（任务 01~06：去冲突审美原则 / 同材料三轨范例 / 按需 `brief.md` / 风险页 4 维点射） | 面向 `deepseek v4.1 flash 1017` 与未来模型升级，落实「更少结构，更多智能」第一阶段 6 项轻量优化（零引擎代码破坏、不增加常规页推理与读图耗时）：① 重写 `SKILL.md` 交付底线与设计原则，精简 `references/editorial-design-rules.md` 消除「等宽等面积 vs 反呆板均分」「表格≤2页且不连续」「100~200字」等规则冲突，补齐事实/推断/建议与计划/结果证据边界，并在 `references/scenarios.md` 新增同材料多任务中性示范；② 在 `references/blueprint-examples.yaml` 新增第 22~24 页「同一流程提速材料 × 快捷宏 / 弹性布局+连线 / 自由画布 `elements`」可编译三轨示范，在 `references/pptd-spec.md` 新增三轨选型对照表；③ 在 `SKILL.md` 与 `references/pptd-spec.md` 补齐复杂任务按需 `brief.md` 边界记录与开工/切版本/交付前三核对点（简单任务不写）；④ 升级 `SKILL.md` 风险页点射与 `references/editorial-design-rules.md` 4 维定向 `patch` 对照表，覆盖 `check` 跳过页并维持 `Max Retry <= 1` | 已完成（已推送） | `e70c05f` |
+| `ISS-043` | 2026-12-16 | 2026-12-16 23:25 | V3 第二阶段核心 P0 工程反馈修复（任务 07~10：统一宏截断明细 / `audit` 全量展开 / 图表 `120` vs `120.0` 数值等价 / `compile` 防覆盖保护） | ① **任务 07（消除静默截断）**：在 `schema.py` 新增统一 `cap_items_with_feedback`，补齐 `two_col_compare`（`left.items`/`right.items` 独立上报）、`architecture_layers`（`layers` 与嵌套 `layers[i].modules` 含父层名）、`chart_left_insights`、`bento_asymmetric`、`flywheel_cycle`、`funnel_pyramid`、`matrix_2x2`、`chapter_divider/split_panel` 与页眉 `tags` 共 10 处静默切片，并修复 `toc_editorial` 截断宏名误报 `progress_bars_board`；在 `compile` 回执兼容保留 `truncated_warnings` 并新增结构化 `truncated_details`；② **任务 08（`audit` 全量明细）**：为 `audit` 新增 `--full` 与 `--limit N`（`0` 不限），显式传入 `--pairs` 时不再硬砍为 10 组，默认截断时明确返回 `pairs_truncated / omitted_pairs / truncated_fields / missing_truncated`；③ **任务 09（图表数值等价）**：在 `audit_pptx.py` 对图表 `<c:numCache>/<c:numLit>` 及 `number_coverage` 引入 `Decimal` 精确去尾零比对（`120` == `120.0`、`22.8%` == `22.80%`），同时严格保留编号 `"001"`、单位与正负号差异不误放行；④ **任务 10（最小版本防覆盖保护）**：通过 `.deck_state.json` 指纹与快照检测阻止 `compile` 覆盖已局改或无状态目录（返回 `PatchedDeckConflict` 保护原稿），支持 `--force` 先自动保存可回滚快照再重建 | 已修复（3 套全量回归 100% PASS） | 本次提交 |
 
 ---
 
@@ -1153,3 +1154,30 @@
 - 全部 4 组可视化改前/改后对比实测（`compile → check 0 Error → screenshot @2x → export / audit / patch`）均完成真实渲染与视觉复核；
 - `references/blueprint-examples.yaml` 全量 24 页 `compile + check --level auto --json`（24/24 DOM Complete，0 Error / 0 Warning）+ 原生 PPTX 导出通过；
 - 全量回归测试（`test_core_pipeline.py`、`test_unit_and_edge_cases.py`、`test_feedback_regression.py`）与 `package_skillhub.py` 安全打包门禁全部通过。
+
+---
+
+### `ISS-043`：V3 第二阶段核心 P0 工程反馈与防覆盖修复（任务 07~10）
+
+- **发现时间**：2026-12-16
+- **修复时间**：2026-12-16 23:25
+- **问题分类**：编译容量反馈 / `audit` 核对可信度 / 版本防覆盖保护（Phase 2 P0）
+- **关联 Commit**：本次提交
+
+#### 1. 问题现象
+1. **宏超限静默丢内容（任务 07）**：`two_col_compare`（每栏 6 项）、`architecture_layers`（5 层或第 2 层 6 模块）以及 `chart_left_insights / bento_asymmetric / flywheel_cycle / funnel_pyramid / matrix_2x2` 等共 10 处直接切片截断，既不报警也不输出未排项明细，`check` 仍报 0 Error；且 `toc_editorial` 截断告警宏名误写为 `progress_bars_board`。
+2. **`audit` 长文稿截断盲区（任务 08）**：`audit --reference` 写死 `rows[:10]`，超过 10 页（甚至显式指定 >10 组 `--pairs`）时后半段被无声截断，且缺少展开全量明细的开关。
+3. **图表整数与浮点误报丢数（任务 09）**：原稿图表缓存 `120` 经 `convert -> export` 后变为 `120.0`，`audit` 按纯字符串比对导致整张图表被判 `unmatched`、`number_coverage` 报缺少 `120`。
+4. **重编译旧蓝图静默覆盖局改稿（任务 10）**：用户通过 `patch` 修改工作图纸后，再次拿旧 `blueprint.yaml` 编译到同一目录会直接覆盖已确认的局部修改。
+
+#### 2. 彻底修复方案
+1. **任务 07（统一容量截断反馈）**：在 `scripts/core/schema.py` 新增 `cap_items_with_feedback(...)`，在 `skeleton_expander.py` 与 `layout_variants.py` 全量接入 10 处静默切片并修正 `toc_editorial` 宏名；兼容保留 `truncated_warnings`，新增结构化 `truncated_details`（页码、宏名、字段路径、父层名、输入/保留/丢弃数、未排项序号及可读预览）。
+2. **任务 08（`audit` 全量与截断可见性）**：在 `scripts/core/audit_pptx.py` 与 `scripts/byd_ppt.py` 为 `audit` 新增 `--full` 与 `--limit N`（`0` 不限）；显式传入 `--pairs` 时完整返回不截断；默认模式截断时显式返回 `pairs_truncated / omitted_pairs / truncated_fields / missing_truncated`。
+3. **任务 09（图表 `Decimal` 精确数值等价）**：在 `scripts/core/audit_pptx.py` 仅对图表数值缓存 `<c:numCache>/<c:numLit>` 与 `_norm_number` 数值体执行 `Decimal` 去尾零对齐（`120 == 120.0`），同时严格保留前导零编号（如 `"001"`）、单位（`%` 等）与正负号差异防止误放行。
+4. **任务 10（最小版本防覆盖保护）**：在 `scripts/core/schema.py`、`skeleton_expander.py`、`patch_deck.py` 与 `byd_ppt.py` 落地 `.deck_state.json` 指纹校验与共用 `snapshot_deck_dir`；未局改前重编译无缝放行，已局改或无状态目录默认拒覆并返回 `PatchedDeckConflict` 保护原稿，显式传入 `--force` 时自动先存可回滚快照再重建（回执透出 `overwrite_backup_rev`）。
+
+#### 3. 验证结果
+- `tests/test_feedback_regression.py`：**19/19 PASS**（新增 `test_task07`、`test_task08`、`test_task09`、`test_task10` 四项端到端回归测试）；
+- `tests/test_core_pipeline.py`：**6/6 PASS**（同步清理临时 `deck_v1` 防历史脏快照触发冲突）；
+- `tests/test_unit_and_edge_cases.py`：**100% PASS**；
+- `python byd-ppt-maker/package_skillhub.py` 双包打包与安全自检 **0 告警通过**。

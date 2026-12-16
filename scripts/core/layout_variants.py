@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from .schema import make_image_fit
+from .schema import cap_items_with_feedback, make_image_fit
 
 # 5 transparent theme layout profiles (each theme declares its default in themes.json;
 # explicit `variant:` on any slide always takes precedence).
@@ -378,11 +378,14 @@ def expand_chapter_variant(
 
     if variant == "split_panel":
         raw_guide_items = list(spec.get("items") or [])
-        if len(raw_guide_items) > 4:
-            deck_meta.setdefault("truncated_warnings", []).append(
-                f"P{page_num} (chapter_divider/split_panel): items truncated from {len(raw_guide_items)} to 4"
-            )
-        guide_items = raw_guide_items[:4]
+        guide_items = cap_items_with_feedback(
+            raw_guide_items,
+            4,
+            deck_meta,
+            page_num,
+            "chapter_divider/split_panel",
+            "items",
+        )
         has_right_detail = bool(guide_items or spec.get("cutout"))
         els: list[dict[str, Any]] = [
             {

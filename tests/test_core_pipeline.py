@@ -12,6 +12,7 @@ Unit & Integration Tests for byd-ppt-maker Core CLI Pipeline:
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -142,6 +143,8 @@ slides:
 """, encoding="utf-8")
 
     deck_dir = WORK / "deck_v1"
+    if deck_dir.exists():
+        shutil.rmtree(deck_dir)
     print("[1/6] Compiling blueprint -> .pptd v2...")
     run_cli("compile", str(bp_path), "-o", str(deck_dir))
     assert (deck_dir / "deck.pptd").exists()

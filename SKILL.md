@@ -11,11 +11,11 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作 Skill。基于 .
 - **核心 CLI**：`python "<SKILL_ROOT>/scripts/byd_ppt.py" <subcommand>`（优先使用当前运行时已装依赖的托管 Python；若默认 `python` 报 `MissingDependency`，切换至环境托管虚拟环境的 Python 重试）
   - `probe-media <用户图片目录>`：探测本地用户图片的客观分辨率、宽高比、横竖方向与明暗（需要选图或判断裁切时使用）；
   - `media --recommend-deck --scenario 01..07 --query "关键词" [--tone light|dark]`：一键推荐整套配图方案（含封面 + 章节 + 4 个高匹配 3D 透明主体 `cutout` + 实证图 + 8 个推荐矢量图标，顶层显式返回 `matched_images / matched_covers / matched_chapters / fallback`）；也支持 `--category cover|chapter|inset|cutout --query "关键词"` 按类检索（内置业务同义词与零空载保底，**不要直接读取 32KB `manifest.json`**）；
-  - `compile <blueprint.yaml> -o <deck_dir>`：编译图纸并返回 `pages / layout_profile / resolved_variants / copied_media / missing_media / missing_media_details / style_warnings / connector_warnings / truncated_warnings` 回执（若 `missing_media` 非空直接返回 `ok: false` 阻断，不带缺图进入下一步）；
+  - `compile <blueprint.yaml> -o <deck_dir> [--force]`：编译图纸并返回 `pages / layout_profile / resolved_variants / copied_media / missing_media / missing_media_details / style_warnings / connector_warnings / truncated_warnings / truncated_details` 回执（缺图直接 `ok: false` 阻断；目标目录已有局改时默认拒覆，需整套重编可输出新目录或加 `--force` 自动备份后再覆盖）；
   - `check <deck_dir> [--level auto] [--json]`：静态规范 + 页面几何均衡度（`MissingTitle / PageUnderfilled / BalanceWarning`）+ 无头浏览器真实字形与对比度检测（`TextOverflow / TextOverlap / ChineseOrphanWrap / LowContrast`，附带 `bounds` 与 `fontSize`）；
   - `screenshot <deck_dir> -o <shots_dir> --scale 2`：渲染单页 PNG（`shots/pages/page-N.png`）与自动分页九宫格（≤9 页为 `contact_sheet.png`，>9 页按 9 页/张拆分为 `contact_sheet_1.png, _2.png...`）；
   - `export <deck_dir> -o <out.pptx>`：导出 100% 原生可编辑 `.pptx`（WPS 无默认阴影、实心线条、企业标准字体白名单），返回 `pages / media_count / skipped_images / fonts`；
-  - `audit <pptx> [--outline] [--source 原稿.pptx] [--reference 模板.pptx]`：只读核对内容去向、关键数字覆盖率、每页文本大纲与几何差异，详见 `references/pptd-spec.md` 末节；
+  - `audit <pptx> [--outline] [--source 原稿.pptx] [--reference 模板.pptx] [--full]`：只读核对内容去向、关键数字覆盖率、每页文本大纲与几何差异（加 `--full` 展开全部明细），详见 `references/pptd-spec.md` 末节；
   - `convert <in.pptx> -o <deck_dir> [--content-only]`：反向解析既有 `.pptx` 模板为可编辑 `.pptd v2`（`--content-only` 仅抽正文/图/表并剥离母版装饰；提取多图时自动生成 `media_contact_sheet.png` 索引图），返回含配色、尺寸、图表及转换损失的 `summary` 回执；
   - `patch <text|el|theme|delete|rollback> <deck_dir> ...`：单页秒级无损微调（`patch el` 可直接修改单个元素的 `bounds / fontSize / fit / --fit-pos / fill`）；
   - `style-dna <参考图.png>`：从参考图片离线提取配色与最近主题。

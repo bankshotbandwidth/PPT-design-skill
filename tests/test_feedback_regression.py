@@ -641,3 +641,426 @@ class Feedback(unittest.TestCase):
         self.assertEqual(c_chk, 0, r_chk["lines"])
         self.assertEqual(r_chk["error_count"], 0, r_chk["lines"])
         self.assertEqual(r_chk["warning_count"], 0, r_chk["lines"])
+
+    def test_task07_unified_capacity_truncation_feedback(self):
+        """Task 07 (P0): eliminate silent macro truncation and verify exact dropped-item sets across pptd & pptx."""
+        from pptx import Presentation
+
+        def _pptx_all_text(pptx_path: Path) -> str:
+            prs = Presentation(str(pptx_path))
+            chunks: list[str] = []
+            for slide in prs.slides:
+                for shp in slide.shapes:
+                    if shp.has_text_frame:
+                        chunks.append(shp.text_frame.text)
+                    if shp.has_table:
+                        for row in shp.table.rows:
+                            for cell in row.cells:
+                                chunks.append(cell.text)
+            return "\n".join(chunks)
+
+        # 1. two_col_compare: 4/4 and 5/5 must NOT false-alarm; all UIDs present in .page and .pptx
+        bp_ok = self.d / "bp_cap_ok.yaml"
+        uids_ok = []
+        bp_ok.write_text(yaml.safe_dump({
+            "title": "Capacity Boundary No-Trunc",
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "cmp_4_4",
+                    "macro": "two_col_compare",
+                    "title": "每栏四项不误报",
+                    "left": {"title": "改进前", "items": [{"heading": f"UID-4L{i}", "body": f"L{i}"} for i in range(1, 5)]},
+                    "right": {"title": "改进后", "items": [{"heading": f"UID-4R{i}", "body": f"R{i}"} for i in range(1, 5)]},
+                },
+                {
+                    "slug": "cmp_5_5",
+                    "macro": "two_col_compare",
+                    "title": "每栏五项临界不误报",
+                    "left": {"title": "改进前", "items": [{"heading": f"UID-5L{i}", "body": f"L{i}"} for i in range(1, 6)]},
+                    "right": {"title": "改进后", "items": [{"heading": f"UID-5R{i}", "body": f"R{i}"} for i in range(1, 6)]},
+                },
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        for i in range(1, 5):
+            uids_ok.extend([f"UID-4L{i}", f"UID-4R{i}"])
+        for i in range(1, 6):
+            uids_ok.extend([f"UID-5L{i}", f"UID-5R{i}"])
+
+        deck_ok = self.d / "deck_cap_ok"
+        c_ok, r_ok = self.cli("compile", bp_ok, "-o", deck_ok)
+        self.assertEqual(c_ok, 0, r_ok)
+        self.assertEqual(r_ok["truncated_warnings"], [])
+        self.assertEqual(r_ok["truncated_details"], [])
+        out_ok = self.d / "out_cap_ok.pptx"
+        c_exp, r_exp = self.cli("export", deck_ok, "-o", out_ok)
+        self.assertEqual(c_exp, 0, r_exp)
+        txt_ok = _pptx_all_text(out_ok)
+        self.assertEqual({u for u in uids_ok if u not in txt_ok}, set())
+
+        # 2. two_col_compare: 6/6, 6/3, architecture_layers (5 layers + layer[1] 6 modules),
+        #    plus all previously silent macros + header tags + toc_editorial macro-name fix + chapter split_panel
+        bp_tr = self.d / "bp_cap_trunc.yaml"
+        bp_tr.write_text(yaml.safe_dump({
+            "title": "Capacity Truncation Audit",
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "cmp_6_6",
+                    "macro": "two_col_compare",
+                    "title": "每栏六项双边同时超限",
+                    "tags": ["TAG1", "TAG2", "TAG3", "TAG4-DROPPED"],
+                    "left": {"title": "旧方案", "items": [{"heading": f"UID-6L{i}", "body": f"L{i}"} for i in range(1, 7)]},
+                    "right": {"title": "新方案", "items": [{"heading": f"UID-6R{i}", "body": f"R{i}"} for i in range(1, 7)]},
+                },
+                {
+                    "slug": "cmp_6_3",
+                    "macro": "two_col_compare",
+                    "title": "左六右三仅左侧超限",
+                    "left": {"title": "左栏", "items": [{"heading": f"UID-63L{i}", "body": f"L{i}"} for i in range(1, 7)]},
+                    "right": {"title": "右栏", "items": [{"heading": f"UID-63R{i}", "body": f"R{i}"} for i in range(1, 4)]},
+                },
+                {
+                    "slug": "arch_nested",
+                    "macro": "architecture_layers",
+                    "title": "架构图五层且第二层六个模块",
+                    "layers": [
+                        {"name": "接入层", "modules": ["M1-1", "M1-2"]},
+                        {"name": "编排层", "modules": [f"UID-M2{i}" for i in range(1, 7)]},
+                        {"name": "数据层", "modules": ["M3-1"]},
+                        {"name": "算力层", "modules": ["M4-1"]},
+                        {"name": "UID-L5-EXTRA", "modules": ["M5-1"]},
+                    ],
+                },
+                {
+                    "slug": "chart_ins",
+                    "macro": "chart_left_insights",
+                    "title": "图表五条洞察超限",
+                    "chart": {"data": {"cols": ["X", "Y"], "rows": [["A", 10], ["B", 20]]}, "series": [{"type": "bar", "name": "Y", "encode": {"x": "X", "y": "Y"}}]},
+                    "insights": [f"UID-INS{i}" for i in range(1, 6)],
+                },
+                {
+                    "slug": "bento_5",
+                    "macro": "bento_asymmetric",
+                    "title": "Bento五个tiles超限",
+                    "tiles": [{"title": f"UID-BT{i}", "body": f"B{i}"} for i in range(1, 6)],
+                },
+                {
+                    "slug": "fw_6",
+                    "macro": "flywheel_cycle",
+                    "title": "飞轮六段超限",
+                    "stages": [{"title": f"UID-FW{i}", "desc": f"D{i}"} for i in range(1, 7)],
+                },
+                {
+                    "slug": "fp_6",
+                    "macro": "funnel_pyramid",
+                    "title": "漏斗六层超限",
+                    "layers": [{"label": f"UID-FP{i}", "value": str(i), "desc": ""} for i in range(1, 7)],
+                },
+                {
+                    "slug": "mx_11",
+                    "macro": "matrix_2x2",
+                    "title": "四象限十一个气泡超限",
+                    "quadrants": ["Q1", "Q2", "Q3", "Q4"],
+                    "items": [{"name": f"UID-MX{i}", "x": 10 + i * 7, "y": 20 + i * 6, "size": 2} for i in range(1, 12)],
+                },
+                {
+                    "slug": "toc_7",
+                    "macro": "toc_editorial",
+                    "variant": "split_list",
+                    "items": [{"title": f"UID-TOC{i}", "desc": ""} for i in range(1, 8)],
+                },
+                {
+                    "slug": "ch_5",
+                    "macro": "chapter_divider",
+                    "variant": "split_panel",
+                    "number": "01",
+                    "title": "章节五条导览超限",
+                    "items": [f"UID-CH{i}" for i in range(1, 6)],
+                },
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+        deck_tr = self.d / "deck_cap_trunc"
+        c_tr, r_tr = self.cli("compile", bp_tr, "-o", deck_tr)
+        self.assertEqual(c_tr, 0, r_tr)
+        details = r_tr["truncated_details"]
+        by_key = {(d["page"], d["macro"], d["field"]): d for d in details}
+
+        # P1: tags + left.items + right.items (all 3 reported independently)
+        self.assertIn((1, "two_col_compare", "tags"), by_key)
+        self.assertEqual(by_key[(1, "two_col_compare", "tags")]["dropped_indices"], [4])
+        self.assertIn((1, "two_col_compare", "left.items"), by_key)
+        self.assertEqual(by_key[(1, "two_col_compare", "left.items")]["dropped_indices"], [6])
+        self.assertEqual(by_key[(1, "two_col_compare", "left.items")]["dropped_previews"], ["UID-6L6"])
+        self.assertIn((1, "two_col_compare", "right.items"), by_key)
+        self.assertEqual(by_key[(1, "two_col_compare", "right.items")]["dropped_indices"], [6])
+        self.assertEqual(by_key[(1, "two_col_compare", "right.items")]["dropped_previews"], ["UID-6R6"])
+
+        # P2: left 6, right 3 -> only left.items reported
+        self.assertIn((2, "two_col_compare", "left.items"), by_key)
+        self.assertNotIn((2, "two_col_compare", "right.items"), by_key)
+        self.assertEqual(by_key[(2, "two_col_compare", "left.items")]["dropped_previews"], ["UID-63L6"])
+
+        # P3: architecture_layers -> 5th layer + layer[1] 6th module with parent name
+        self.assertIn((3, "architecture_layers", "layers"), by_key)
+        self.assertEqual(by_key[(3, "architecture_layers", "layers")]["dropped_previews"], ["UID-L5-EXTRA"])
+        self.assertIn((3, "architecture_layers", "layers[1].modules"), by_key)
+        self.assertEqual(by_key[(3, "architecture_layers", "layers[1].modules")]["parent"], "编排层")
+        self.assertEqual(by_key[(3, "architecture_layers", "layers[1].modules")]["dropped_indices"], [6])
+        self.assertEqual(by_key[(3, "architecture_layers", "layers[1].modules")]["dropped_previews"], ["UID-M26"])
+
+        # P4..P10: every other capped macro reported with exact macro name & dropped index
+        self.assertEqual(by_key[(4, "chart_left_insights", "insights")]["dropped_previews"], ["UID-INS5"])
+        self.assertEqual(by_key[(5, "bento_asymmetric", "tiles")]["dropped_previews"], ["UID-BT5"])
+        self.assertEqual(by_key[(6, "flywheel_cycle", "stages")]["dropped_previews"], ["UID-FW6"])
+        self.assertEqual(by_key[(7, "funnel_pyramid", "layers")]["dropped_previews"], ["UID-FP6"])
+        self.assertEqual(by_key[(8, "matrix_2x2", "items")]["dropped_previews"], ["UID-MX11"])
+        self.assertEqual(by_key[(9, "toc_editorial", "items")]["dropped_previews"], ["UID-TOC7"])
+        self.assertEqual(by_key[(10, "chapter_divider/split_panel", "items")]["dropped_previews"], ["UID-CH5"])
+
+        # Verify exact missing UID set in exported PPTX for P1, P2, P3
+        out_tr = self.d / "out_cap_trunc.pptx"
+        c_et, r_et = self.cli("export", deck_tr, "-o", out_tr)
+        self.assertEqual(c_et, 0, r_et)
+        txt_tr = _pptx_all_text(out_tr)
+        all_p123 = (
+            [f"UID-6L{i}" for i in range(1, 7)]
+            + [f"UID-6R{i}" for i in range(1, 7)]
+            + [f"UID-63L{i}" for i in range(1, 7)]
+            + [f"UID-63R{i}" for i in range(1, 4)]
+            + [f"UID-M2{i}" for i in range(1, 7)]
+            + ["UID-L5-EXTRA"]
+        )
+        actual_missing = {u for u in all_p123 if u not in txt_tr}
+        self.assertEqual(actual_missing, {"UID-6L6", "UID-6R6", "UID-63L6", "UID-M26", "UID-L5-EXTRA"})
+
+        # 3. Switch 6x6 comparison to table_three_line -> 0 truncations and 100% of UIDs preserved in PPTX
+        bp_sw = self.d / "bp_cap_switched.yaml"
+        bp_sw.write_text(yaml.safe_dump({
+            "title": "Switched Layout Preserves All 6 Pairs",
+            "theme_id": "1",
+            "slides": [
+                {
+                    "slug": "cmp_table_6",
+                    "macro": "table_three_line",
+                    "title": "换用三线表完整保留全部六组对照",
+                    "columnWidths": [0.16, 0.42, 0.42],
+                    "headers": ["维度", "旧方案", "新方案"],
+                    "rows": [[f"D{i}", f"UID-6L{i}", f"UID-6R{i}"] for i in range(1, 7)],
+                }
+            ],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        deck_sw = self.d / "deck_cap_sw"
+        c_sw, r_sw = self.cli("compile", bp_sw, "-o", deck_sw)
+        self.assertEqual(c_sw, 0, r_sw)
+        self.assertEqual(r_sw["truncated_warnings"], [])
+        self.assertEqual(r_sw["truncated_details"], [])
+        out_sw = self.d / "out_cap_sw.pptx"
+        c_esw, r_esw = self.cli("export", deck_sw, "-o", out_sw)
+        self.assertEqual(c_esw, 0, r_esw)
+        txt_sw = _pptx_all_text(out_sw)
+        expected_12 = {f"UID-6L{i}" for i in range(1, 7)} | {f"UID-6R{i}" for i in range(1, 7)}
+        self.assertEqual({u for u in expected_12 if u not in txt_sw}, set())
+
+    def test_task08_audit_full_and_explicit_pairs(self):
+        """Task 08: audit shows truncation visibility by default and returns full details via --full / --pairs / --limit."""
+        from pptx import Presentation
+        from pptx.util import Inches
+
+        def _make_deck(path: Path, n_pages: int, *, extra_nums: bool = False):
+            prs = Presentation()
+            prs.slide_width = Inches(13.333)
+            prs.slide_height = Inches(7.5)
+            blank = prs.slide_layouts[6]
+            for idx in range(1, n_pages + 1):
+                sl = prs.slides.add_slide(blank)
+                tb = sl.shapes.add_textbox(Inches(0.6), Inches(0.6), Inches(10), Inches(1.0))
+                if extra_nums:
+                    nums = " ".join(f"{idx * 100 + k}%" for k in range(1, 5))
+                    tb.text_frame.text = f"SRC-P{idx:02d} {nums}"
+                else:
+                    tb.text_frame.text = f"OUT-P{idx:02d}"
+            prs.save(str(path))
+
+        src_p = self.d / "audit14_src.pptx"
+        out_p = self.d / "audit14_out.pptx"
+        _make_deck(src_p, 14, extra_nums=True)   # 14 * 4 = 56 unique numbers (>30)
+        _make_deck(out_p, 14, extra_nums=False)  # 14 unmatched texts + 56 missing numbers
+
+        # 1. Default reference audit: capped at 10 pairs, explicitly reports truncated & omitted_pairs
+        c1, r1 = self.cli("audit", out_p, "--source", src_p, "--reference", src_p)
+        self.assertEqual(c1, 0, r1)
+        ref1 = r1["reference"]
+        self.assertEqual(ref1["compared"], 14)
+        self.assertEqual(ref1["pairs_shown"], 10)
+        self.assertTrue(ref1["pairs_truncated"])
+        self.assertEqual(ref1["omitted_pairs"], ["11:11", "12:12", "13:13", "14:14"])
+        self.assertEqual(len(ref1["pairs"]), 10)
+        self.assertTrue(r1["content"]["number_coverage"].get("missing_truncated"))
+        self.assertEqual(len(r1["content"]["number_coverage"]["missing"]), 30)
+        self.assertEqual(r1["content"]["number_coverage"]["missing_count"], 56)
+
+        # 2. Explicit --pairs with 12 entries: never silently clipped to 10
+        pairs_12 = ",".join(f"{i}:{i}" for i in range(1, 13))
+        c2, r2 = self.cli("audit", out_p, "--reference", src_p, "--pairs", pairs_12)
+        self.assertEqual(c2, 0, r2)
+        self.assertEqual(r2["reference"]["compared"], 12)
+        self.assertEqual(r2["reference"]["pairs_shown"], 12)
+        self.assertFalse(r2["reference"]["pairs_truncated"])
+        self.assertEqual(len(r2["reference"]["pairs"]), 12)
+
+        # 3. --full returns all 14 pairs & all 56 missing numbers without truncation
+        c3, r3 = self.cli("audit", out_p, "--source", src_p, "--reference", src_p, "--full")
+        self.assertEqual(c3, 0, r3)
+        self.assertEqual(len(r3["reference"]["pairs"]), 14)
+        self.assertFalse(r3["reference"]["pairs_truncated"])
+        self.assertNotIn("omitted_pairs", r3["reference"])
+        self.assertEqual(len(r3["content"]["number_coverage"]["missing"]), 56)
+        self.assertNotIn("missing_truncated", r3["content"]["number_coverage"])
+
+        # 4. --limit 5 caps pairs to 5; --limit 0 behaves like --full
+        c4, r4 = self.cli("audit", out_p, "--reference", src_p, "--limit", "5")
+        self.assertEqual(c4, 0, r4)
+        self.assertEqual(len(r4["reference"]["pairs"]), 5)
+        self.assertTrue(r4["reference"]["pairs_truncated"])
+        self.assertEqual(len(r4["reference"]["omitted_pairs"]), 9)
+
+        c5, r5 = self.cli("audit", out_p, "--reference", src_p, "--limit", "0")
+        self.assertEqual(c5, 0, r5)
+        self.assertEqual(len(r5["reference"]["pairs"]), 14)
+        self.assertFalse(r5["reference"]["pairs_truncated"])
+
+    def test_task09_chart_numeric_equivalence_and_guards(self):
+        """Task 09 (P0): chart 120 vs 120.0 must not false-alarm, while code IDs ('001' vs '1') and value/unit changes stay caught."""
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.oxml.ns import qn
+        from pptx.util import Inches
+
+        def _make_chart_pptx(path: Path, cats: list[str], vals: list[float], *, raw_num_strs: list[str] | None = None):
+            prs = Presentation()
+            prs.slide_width = Inches(13.333)
+            prs.slide_height = Inches(7.5)
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            cd = CategoryChartData()
+            cd.categories = cats
+            cd.add_series("销量", vals)
+            ch = sl.shapes.add_chart(
+                XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(8), Inches(4.5), cd
+            ).chart
+            if raw_num_strs is not None:
+                v_nodes = [
+                    v for nc in ch._element.iter(qn("c:numCache"))
+                    for v in nc.iter(qn("c:v"))
+                ]
+                for node, txt in zip(v_nodes, raw_num_strs):
+                    node.text = txt
+            prs.save(str(path))
+
+        # 1. Equivalent integer vs float chart cache: '120','40' vs '120.0','40.00' -> 0 unmatched & 0 missing
+        p_int = self.d / "chart_int.pptx"
+        p_flt = self.d / "chart_flt.pptx"
+        _make_chart_pptx(p_int, ["001", "002"], [120, 40], raw_num_strs=["120", "40"])
+        _make_chart_pptx(p_flt, ["001", "002"], [120.0, 40.0], raw_num_strs=["120.0", "40.00"])
+        c_eq, r_eq = self.cli("audit", p_flt, "--source", p_int)
+        self.assertEqual(c_eq, 0, r_eq)
+        self.assertEqual(r_eq["content"]["unmatched_count"], 0, r_eq["content"])
+        self.assertEqual(r_eq["content"]["number_coverage"]["missing_count"], 0, r_eq["content"])
+
+        # 2. Real convert -> export round-trip of integer chart also passes with 0 unmatched & 0 missing
+        rt_deck = self.d / "chart_rt_deck"
+        rt_out = self.d / "chart_rt_out.pptx"
+        self.assertEqual(self.cli("convert", p_int, "-o", rt_deck)[0], 0)
+        self.assertEqual(self.cli("export", rt_deck, "-o", rt_out)[0], 0)
+        c_rt, r_rt = self.cli("audit", rt_out, "--source", p_int)
+        self.assertEqual(c_rt, 0, r_rt)
+        self.assertEqual(r_rt["content"]["unmatched_count"], 0, r_rt["content"])
+        self.assertEqual(r_rt["content"]["number_coverage"]["missing_count"], 0, r_rt["content"])
+
+        # 3. Guard: leading-zero string category '001' changed to '1' MUST still be flagged
+        p_id_chg = self.d / "chart_id_chg.pptx"
+        _make_chart_pptx(p_id_chg, ["1", "002"], [120.0, 40.0], raw_num_strs=["120.0", "40.0"])
+        c_id, r_id = self.cli("audit", p_id_chg, "--source", p_int)
+        self.assertEqual(c_id, 0, r_id)
+        self.assertEqual(r_id["content"]["unmatched_count"], 1, r_id["content"])
+        self.assertIn("001", r_id["content"]["number_coverage"]["missing"])
+
+        # 4. Guard: real numeric value change 120 -> 120.5 MUST still be flagged
+        p_val_chg = self.d / "chart_val_chg.pptx"
+        _make_chart_pptx(p_val_chg, ["001", "002"], [120.5, 40.0], raw_num_strs=["120.5", "40.0"])
+        c_val, r_val = self.cli("audit", p_val_chg, "--source", p_int)
+        self.assertEqual(c_val, 0, r_val)
+        self.assertEqual(r_val["content"]["unmatched_count"], 1, r_val["content"])
+        self.assertIn("120", r_val["content"]["number_coverage"]["missing"])
+
+        # 5. Guard: unit/sign normalization rules
+        from scripts.core.audit_pptx import _norm_number
+        self.assertEqual(_norm_number("120.0"), _norm_number("120"))
+        self.assertEqual(_norm_number("70,730.00"), _norm_number("70730"))
+        self.assertEqual(_norm_number("22.80%"), _norm_number("22.8%"))
+        self.assertNotEqual(_norm_number("001"), _norm_number("1"))
+        self.assertNotEqual(_norm_number("120%"), _norm_number("120"))
+        self.assertNotEqual(_norm_number("-12.0%"), _norm_number("12%"))
+
+    def test_task10_compile_overwrite_guard_and_rollback(self):
+        """Task 10 (P0): block re-compiling old blueprint over locally patched/edited deck; --force auto-backs up for rollback."""
+        bp = self.d / "bp_guard.yaml"
+        bp.write_text(yaml.safe_dump({
+            "title": "版本防覆盖演示",
+            "theme_id": "1",
+            "slides": [{
+                "slug": "s1",
+                "macro": "two_col_compare",
+                "title": "平均用时为五天",
+                "left": {"title": "改进前", "items": [{"heading": "现状", "body": "人工核对"}]},
+                "right": {"title": "改进后", "items": [{"heading": "方案", "body": "自动校验"}]},
+            }],
+        }, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        deck = self.d / "deck_guard"
+
+        def _read_title() -> str:
+            pd = yaml.safe_load((deck / "pages" / "01_s1.page").read_text("utf-8"))
+            el = next(e for e in pd["elements"] if e["elementId"] == "action_title")
+            return str(el["content"]["text"])
+
+        # 1. Initial compile + clean re-compile (no local edits) both succeed
+        c1, r1 = self.cli("compile", bp, "-o", deck)
+        self.assertEqual(c1, 0, r1)
+        self.assertEqual(_read_title(), "平均用时为五天")
+        c2, r2 = self.cli("compile", bp, "-o", deck)
+        self.assertEqual(c2, 0, r2)
+
+        # 2. Local patch changes title to 两天; re-compiling old blueprint without --force is BLOCKED
+        cp, rp = self.cli("patch", "text", deck, "-p", "1", "--id", "action_title", "--text", "平均用时为两天")
+        self.assertEqual(cp, 0, rp)
+        self.assertEqual(_read_title(), "平均用时为两天")
+
+        c_blk, r_blk = self.cli("compile", bp, "-o", deck)
+        self.assertEqual(c_blk, 1, r_blk)
+        self.assertFalse(r_blk["ok"])
+        self.assertEqual(r_blk["error_type"], "PatchedDeckConflict")
+        self.assertEqual(r_blk["reason"], "deck_has_local_patches")
+        # Crucial: patched title remains intact!
+        self.assertEqual(_read_title(), "平均用时为两天")
+
+        # 3. Explicit --force auto-saves a rollback snapshot before overwriting, and rollback restores 两天
+        c_frc, r_frc = self.cli("compile", bp, "-o", deck, "--force")
+        self.assertEqual(c_frc, 0, r_frc)
+        backup_rev = r_frc.get("overwrite_backup_rev")
+        self.assertIsInstance(backup_rev, int)
+        self.assertEqual(_read_title(), "平均用时为五天")
+
+        c_rb, r_rb = self.cli("patch", "rollback", deck, "--rev", str(backup_rev))
+        self.assertEqual(c_rb, 0, r_rb)
+        self.assertEqual(_read_title(), "平均用时为两天")
+
+        # 4. Legacy directory without .deck_state.json is also protected by default
+        deck_legacy = self.d / "deck_legacy_nostate"
+        self.assertEqual(self.cli("compile", bp, "-o", deck_legacy)[0], 0)
+        (deck_legacy / ".deck_state.json").unlink()
+        c_leg, r_leg = self.cli("compile", bp, "-o", deck_legacy)
+        self.assertEqual(c_leg, 1, r_leg)
+        self.assertEqual(r_leg["error_type"], "PatchedDeckConflict")
+        self.assertEqual(r_leg["reason"], "existing_deck_without_state")

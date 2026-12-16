@@ -8,7 +8,10 @@ extensions (optional brand VI header/footer metadata & high-level macro support)
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -693,3 +696,194 @@ def validate_deck_static(
         loaded_pages.append((pnum, rel, pdata))
 
     return pptd_data, loaded_pages, issues
+
+
+def _summarize_item_preview(item: Any, max_len: int = 28) -> str:
+    """Produce a compact human-readable preview for a truncated item."""
+    if isinstance(item, dict):
+        for key in ("heading", "title", "name", "label", "text", "value", "body", "desc", "time"):
+            val = item.get(key)
+            if val is not None and str(val).strip():
+                s = " ".join(str(val).strip().split())
+                return s if len(s) <= max_len else s[: max_len - 1] + "…"
+        s = " ".join(str(item).strip().split())
+        return s if len(s) <= max_len else s[: max_len - 1] + "…"
+    s = " ".join(str(item or "").strip().split())
+    return s if len(s) <= max_len else s[: max_len - 1] + "…"
+
+
+def cap_items_with_feedback(
+    items: list[Any],
+    limit: int,
+    deck_meta: dict[str, Any],
+    page_num: int,
+    macro_name: str,
+    field_name: str,
+    parent: str | None = None,
+) -> list[Any]:
+    """Slice a list to macro capacity and record both legacy truncated_warnings and structured truncated_details."""
+    if len(items) > limit:
+        dropped = items[limit:]
+        dropped_indices = list(range(limit + 1, len(items) + 1))
+        dropped_previews = [_summarize_item_preview(x) for x in dropped]
+        parent_suffix = f" ({parent})" if parent else ""
+        deck_meta.setdefault("truncated_warnings", []).append(
+            f"P{int(page_num):02d} {macro_name}.{field_name}{parent_suffix}: "
+            f"received {len(items)} items, truncated to {limit} "
+            f"(dropped #{','.join(str(i) for i in dropped_indices)})"
+        )
+        detail: dict[str, Any] = {
+            "page": int(page_num),
+            "macro": macro_name,
+            "field": field_name,
+            "input_count": len(items),
+            "kept_count": limit,
+            "dropped_count": len(dropped),
+            "dropped_indices": dropped_indices,
+            "dropped_previews": dropped_previews,
+        }
+        if parent:
+            detail["parent"] = parent
+        deck_meta.setdefault("truncated_details", []).append(detail)
+    return items[:limit]
+
+
+DECK_STATE_FILE = ".deck_state.json"
+
+
+class DeckOverwriteConflictError(RuntimeError):
+    """Raised when `compile` targets a deck directory that has local edits or unverified state."""
+
+    def __init__(self, message: str, details: dict[str, Any]):
+        super().__init__(message)
+        self.details = details
+
+
+def compute_deck_fingerprint(deck_root: Path) -> str:
+    """Compute a short deterministic SHA-256 fingerprint of deck.pptd and all referenced .page files."""
+    entry = find_pptd_entry(deck_root)
+    h = hashlib.sha256()
+    if not entry or not entry.exists():
+        return ""
+    root = entry.parent
+    h.update(entry.name.encode("utf-8"))
+    h.update(b"\0")
+    h.update(entry.read_bytes())
+    pptd, _ = load_yaml_safe(entry)
+    pages = (pptd.get("pages") or []) if isinstance(pptd, dict) else []
+    for rel in pages:
+        pf = root / str(rel)
+        h.update(b"\0")
+        h.update(str(rel).encode("utf-8"))
+        h.update(b"\0")
+        if pf.is_file():
+            h.update(pf.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def list_deck_snapshots(deck_root: Path) -> list[int]:
+    snap_root = deck_root / ".snapshots"
+    if not snap_root.is_dir():
+        return []
+    return sorted(
+        int(p.name.split("_")[1])
+        for p in snap_root.iterdir()
+        if p.is_dir() and p.name.startswith("rev_") and p.name.split("_")[1].isdigit()
+    )
+
+
+def snapshot_deck_dir(deck_root: Path) -> int:
+    """Save a restorable rev_N snapshot of *.pptd and pages/ before destructive or patch edits."""
+    snap_root = deck_root / ".snapshots"
+    snap_root.mkdir(exist_ok=True)
+    existing = list_deck_snapshots(deck_root)
+    next_rev = (existing[-1] + 1) if existing else 1
+    dst = snap_root / f"rev_{next_rev}"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in deck_root.glob("*.pptd"):
+        shutil.copy2(f, dst / f.name)
+    if (deck_root / "pages").exists():
+        shutil.copytree(deck_root / "pages", dst / "pages", dirs_exist_ok=True)
+    return next_rev
+
+
+def read_deck_state(deck_root: Path) -> dict[str, Any] | None:
+    sf = deck_root / DECK_STATE_FILE
+    if not sf.is_file():
+        return None
+    try:
+        data = json.loads(sf.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_deck_state(
+    deck_root: Path,
+    *,
+    source: str,
+    patched: bool,
+    action: str,
+    blueprint: str | None = None,
+) -> dict[str, Any]:
+    prev = read_deck_state(deck_root) or {}
+    fp = compute_deck_fingerprint(deck_root)
+    state: dict[str, Any] = {
+        "source": source if not patched else str(prev.get("source") or source),
+        "compiled_fingerprint": fp if (source == "compile" and not patched) else str(prev.get("compiled_fingerprint") or ""),
+        "current_fingerprint": fp,
+        "patched": bool(patched),
+        "patch_count": (int(prev.get("patch_count") or 0) + 1) if patched else 0,
+        "last_action": action,
+    }
+    bp_val = blueprint if blueprint is not None else prev.get("blueprint")
+    if bp_val:
+        state["blueprint"] = str(bp_val)
+    (deck_root / DECK_STATE_FILE).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    return state
+
+
+def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int | None:
+    """Block `compile` from silently overwriting locally patched or unverified existing decks unless force=True."""
+    entry = find_pptd_entry(out_dir) if out_dir.exists() else None
+    if not entry:
+        return None
+    root = entry.parent
+    state = read_deck_state(root)
+    snaps = list_deck_snapshots(root)
+    cur_fp = compute_deck_fingerprint(root)
+
+    reason: str | None = None
+    if state is None:
+        reason = "existing_deck_without_state"
+    elif state.get("patched"):
+        reason = "deck_has_local_patches"
+    elif state.get("source") != "compile":
+        reason = f"deck_origin_{state.get('source') or 'unknown'}"
+    elif snaps:
+        reason = "deck_has_patch_snapshots"
+    elif state.get("compiled_fingerprint") and cur_fp != state.get("compiled_fingerprint"):
+        reason = "deck_modified_after_compile"
+
+    if reason is None:
+        return None
+
+    if force:
+        return snapshot_deck_dir(root)
+
+    details: dict[str, Any] = {
+        "deck_dir": str(root),
+        "reason": reason,
+        "patch_count": int((state or {}).get("patch_count") or 0),
+        "snapshots": snaps,
+        "suggestions": [
+            "继续使用 patch 对当前图纸进行局部微调",
+            "编译到新的独立输出目录（-o <new_deck_dir>）",
+            "确认需覆盖重编时显式传入 --force（将先自动生成可回滚快照）",
+        ],
+    }
+    raise DeckOverwriteConflictError(
+        f"Refusing to overwrite modified/existing deck at '{root}' ({reason}). "
+        "Use `patch` for local edits, compile to a new output dir, or pass `--force` (auto-backs up a rollback snapshot first).",
+        details,
+    )
