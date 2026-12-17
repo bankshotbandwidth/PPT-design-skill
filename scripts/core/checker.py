@@ -18,10 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
 
 from ..shared.browser_engine import get_browser_launch_args, make_intranet_route_blocker
-from .renderer_html import build_page_html
 from .schema import (
     CheckIssue,
     contrast_ratio,
@@ -128,7 +126,9 @@ SLIDE_DOM_INSPECTOR_JS = """
     const boxX = Math.round(el.offsetLeft);
     const boxY = Math.round(el.offsetTop);
     const fsVal = Math.round(parseFloat(cs.fontSize || '14') * 10) / 10;
-    const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}]`;
+    const chars = Array.from(rawTxt);
+    const excerpt = chars.length > 60 ? chars.slice(0, 60).join('') + '…' : rawTxt;
+    const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}] text=${JSON.stringify(excerpt)}`;
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
 
@@ -316,6 +316,35 @@ SLIDE_DOM_INSPECTOR_JS = """
           });
         }
       }
+    }
+  });
+
+  // The painted contain rectangle excludes letterboxing. A badge may be
+  // intentional, so report the geometry without blocking editable export.
+  allEls.forEach((frame, i) => {
+    if (frame.dataset.type !== 'image') return;
+    const img = frame.querySelector('img');
+    const fs = getComputedStyle(frame);
+    if (!img || !img.naturalWidth || !img.naturalHeight || fs.transform !== 'none' || !Number(fs.opacity)) return;
+    const style = getComputedStyle(img);
+    if (style.objectFit !== 'contain') return;
+    const r = img.getBoundingClientRect();
+    const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+    const [fx, fy] = style.objectPosition.split(' ').map(v => parseFloat(v) / 100);
+    const x = r.left + (r.width - w) * fx, y = r.top + (r.height - h) * fy;
+    for (let j = i + 1; j < allEls.length; j++) {
+      const top = allEls[j];
+      if (top.dataset.type !== 'shape') continue;
+      const cs = getComputedStyle(top);
+      if (cs.transform !== 'none' || parseRgba(cs.backgroundColor)[3] * Number(cs.opacity) < 0.99) continue;
+      const b = top.getBoundingClientRect();
+      const dx = Math.min(x + w, b.right) - Math.max(x, b.left);
+      const dy = Math.min(y + h, b.bottom) - Math.max(y, b.top);
+      if (dx > 1 && dy > 1) issues.push({
+        severity: 'Warning', type: 'ImageOcclusion', elementId: frame.dataset.id,
+        detail: `Opaque shape "${top.dataset.id}" overlaps the contain image area by ${Math.round(dx)}x${Math.round(dy)}px. Check the preview for hidden content.`
+      });
     }
   });
 
@@ -854,6 +883,12 @@ def _check_deck_rhythm(
     _flush(cur_sig, cur_run)
 
 
+def sync_playwright():
+    # Static checks and native export also work without the optional preview engine.
+    from playwright.sync_api import sync_playwright as start
+    return start()
+
+
 def check_deck_full(
     deck_dir: Path,
     page_spec: str | None = None,
@@ -886,6 +921,7 @@ def check_deck_full(
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
         try:
+            from .renderer_html import build_page_html
             with TemporaryDirectory(dir=deck_root, prefix=".check_") as temp, sync_playwright() as pw:
                 browser = pw.chromium.launch(**get_browser_launch_args())
                 browser_version = browser.version

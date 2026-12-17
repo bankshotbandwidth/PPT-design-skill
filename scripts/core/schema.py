@@ -27,6 +27,71 @@ DEFAULT_CHART_PALETTE = [
 ]
 
 
+def chart_series_color(series: dict[str, Any], fallback: str) -> str:
+    fill = series.get("lineColor") or series.get("fill")
+    if isinstance(fill, dict):
+        fill = fill.get("color")
+    return fill if isinstance(fill, str) and fill else fallback
+
+
+def secondary_series(s: dict[str, Any], has_bar_and_line: bool) -> bool:
+    if s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary"):
+        return True
+    return has_bar_and_line and s.get("type") == "line"
+
+
+def bar_label_color(fill: str) -> str:
+    return "#FFFFFF" if contrast_ratio(fill, "#FFFFFF") >= 4.5 else "#000000"
+
+
+def show_combo_values(values: list[str]) -> bool:
+    # Apply the existing native label density policy to both renderers.
+    return len(values) < 7 and (len(values) < 5 or max(map(len, values)) < 5)
+
+
+def chart_range(values: list[float], secondary: bool = False) -> tuple[float, float]:
+    lo, hi = min([0.0, *values]), max([0.0, *values])
+    return lo, (hi if hi > lo else lo + 10.0) * (1.18 if secondary else 1.14)
+
+
+def lower_line_labels(el: dict[str, Any]) -> set[tuple[int, int]]:
+    """Compare heights, not raw values, when lines use different units."""
+    series = el.get("series") or []
+    lines = [i for i, s in enumerate(series) if s.get("type") == "line"]
+    if len(lines) != 2:
+        return set()
+    mixed = any(s.get("type") == "bar" for s in series)
+    axes = [secondary_series(series[i], mixed) for i in lines]
+    if not mixed and axes[0] == axes[1]:
+        return set()
+    data = el.get("data") or {}
+    cols = {str(key): i for i, key in enumerate(data.get("cols") or [])}
+    positions = [cols.get((series[i].get("encode") or {}).get("y")) for i in lines]
+    if None in positions:
+        return set()
+    rows = data.get("rows") or []
+    scales = []
+    if axes[0] != axes[1]:
+        for col, right in zip(positions, axes):
+            values = []
+            for row in rows:
+                try:
+                    values.append(float(row[col]))
+                except (IndexError, TypeError, ValueError):
+                    continue
+            scales.append(chart_range(values, right))
+    result = set()
+    for category, row in enumerate(rows):
+        try:
+            a, b = (float(row[i]) for i in positions)
+        except (IndexError, TypeError, ValueError):
+            continue
+        if scales:
+            a, b = ((v - lo) / (hi - lo) for v, (lo, hi) in zip((a, b), scales))
+        result.add((lines[0] if a < b else lines[1], category))
+    return result
+
+
 def chart_hole_percent(series: dict[str, Any]) -> int:
     radius = float(series.get("innerRadius") or 0)
     return max(10, min(90, round(radius * 100))) if radius > 0 else 0
@@ -460,6 +525,17 @@ def _validate_chart(
 
     # Series type mixing rules
     tset = set(types_seen)
+    # The benchmark overlay is measured against the primary value axis only.
+    target = el.get("target_line") or el.get("targetLine")
+    if isinstance(target, dict) and target.get("value") is not None:
+        axis = target.get("yAxisIndex", target.get("axis"))
+        if ({"bar", "line"} <= tset or axis is not None) and axis not in (0, "0", "left", "primary"):
+            issues.append(CheckIssue(
+                "Error", "TargetAxisError", file_rel, el_id,
+                "target_line uses the primary axis. Set target_line.yAxisIndex: 0 for a primary "
+                "target. For a secondary target, remove target_line and add a constant data column "
+                "as a line series with yAxisIndex: 1."
+            ))
     for ex in EXCLUSIVE_CHART_TYPES:
         if ex in tset and len(series) > 1:
             issues.append(CheckIssue("Error", "SeriesMixError", file_rel, el_id, f"Chart type '{ex}' must be sole series"))
@@ -480,6 +556,31 @@ def _validate_chart(
             _check_color_ref(hl_obj["color"], theme_colors, issues, file_rel, el_id, "highlight.color")
         if hl_obj.get("dimColor"):
             _check_color_ref(hl_obj["dimColor"], theme_colors, issues, file_rel, el_id, "highlight.dimColor")
+
+
+def _table_grid_error(rows: list, columns: int) -> str | None:
+    """Match OOXML placement, including columns reserved by earlier merged cells."""
+    reserved_until = [0] * columns
+    for ri, row in enumerate(rows):
+        if not isinstance(row, list):
+            return f"Table row {ri + 1} must be a list of cells"
+        ci = 0
+        for index, cell in enumerate(row, 1):
+            while ci < columns and reserved_until[ci] > ri:
+                ci += 1
+            spec = cell if isinstance(cell, dict) else {}
+            try:
+                width = int(spec.get("colSpan", 1))
+                height = int(spec.get("rowSpan", 1))
+            except (TypeError, ValueError, OverflowError):
+                return f"Table row {ri + 1}, cell {index}: invalid rowSpan or colSpan"
+            if (width < 1 or height < 1 or ci + width > columns or ri + height > len(rows)
+                    or any(end > ri for end in reserved_until[ci:ci + width])):
+                return (f"Table row {ri + 1}, cell {index} does not fit the {len(rows)}x{columns} grid. "
+                        "Check columnWidths, spans and unquoted commas in YAML cells.")
+            reserved_until[ci:ci + width] = [ri + height] * width
+            ci += width
+    return None
 
 
 def validate_deck_static(
@@ -585,6 +686,17 @@ def validate_deck_static(
                 issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"Unknown elementType '{etype}'"))
                 continue
 
+            # Resolve solid color shorthand once for checker, preview and OOXML.
+            if etype in ("shape", "icon") and el.get("fill") is not None:
+                fill = el["fill"]
+                if isinstance(fill, str):
+                    fill = el["fill"] = {"type": "solid", "color": fill.strip()}
+                if not isinstance(fill, dict):
+                    issues.append(CheckIssue("Error", "InvalidType", rel, el_id, "Expected a color or fill mapping"))
+                    el.pop("fill")
+                elif fill.get("type", "solid") == "solid":
+                    _check_color_ref(fill.get("color"), theme_colors, issues, rel, el_id, "fill.color")
+
             bounds = el.get("bounds")
             if not isinstance(bounds, list) or len(bounds) != 4:
                 issues.append(CheckIssue("Error", "InvalidType", rel, el_id, f"Expected 4 numbers for bounds, got {bounds}"))
@@ -643,9 +755,6 @@ def validate_deck_static(
                     issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Shape missing shapeName"))
                 if sname == "custom" and (not el.get("viewBox") or not el.get("path")):
                     issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Custom shape requires viewBox and path"))
-                fill = el.get("fill")
-                if isinstance(fill, dict) and fill.get("type") == "solid":
-                    _check_color_ref(fill.get("color"), theme_colors, issues, rel, el_id, "fill.color")
                 if sname == "roundRect" and bw >= 140 and bh >= 90 and bw < w_canvas * 0.7:
                     has_border = isinstance(el.get("border"), dict)
                     card_rects.append((bw, bh, has_border))
@@ -666,6 +775,10 @@ def validate_deck_static(
                 if not isinstance(cw, list) or not isinstance(rh, list) or not isinstance(rows_t, list):
                     issues.append(CheckIssue("Error", "MissingField", rel, el_id, "Table requires columnWidths, rowHeights, rows"))
                 else:
+                    if cw:
+                        problem = _table_grid_error(rows_t, len(cw))
+                        if problem:
+                            issues.append(CheckIssue("Error", "TableGridError", rel, el_id, problem))
                     if abs(sum(float(x) for x in cw) - 1.0) > 0.03:
                         issues.append(CheckIssue("Warning", "OutOfRange", rel, el_id, f"columnWidths sum={sum(cw):.3f} != 1.0"))
                     if abs(sum(float(x) for x in rh) - 1.0) > 0.03:
@@ -1105,20 +1218,25 @@ def write_deck_state(
     return state
 
 
-def record_deck_export(deck_root: Path, out_pptx: Path) -> None:
+def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None = None) -> str | None:
     """Record the latest exported PPTX path & deck version in .deck_state.json (best-effort)."""
     try:
         prev = read_deck_state(deck_root)
         if not isinstance(prev, dict):
             return
+        previous = prev.get("last_export")
         prev["last_export"] = {
             "path": str(out_pptx),
             "version": int(prev.get("version") or 1),
             "fingerprint": compute_deck_fingerprint(deck_root),
         }
         atomic_write_text(deck_root / DECK_STATE_FILE, json.dumps(prev, ensure_ascii=False, indent=2))
+        fingerprint = prev["last_export"]["fingerprint"]
+        if report is not None and isinstance(previous, dict) and previous.get("fingerprint"):
+            report["same_deck_as_last_export"] = previous["fingerprint"] == fingerprint
+        return fingerprint
     except OSError:
-        pass
+        return None
 
 
 def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int | None:

@@ -1,6 +1,7 @@
 """Read-only OOXML evidence for preservation, text/number inspection and template review."""
 from __future__ import annotations
 
+import csv
 import re
 import zipfile
 from collections import Counter, defaultdict
@@ -15,8 +16,9 @@ from pptx.oxml.ns import qn
 
 from .converter_pptx import picture_bytes, slide_background, visible_shapes
 
-_NUM_TOKEN_RE = re.compile(r"^([¥$€±+\-]?)(\d[\d,]*(?:\.\d+)?)(.*)$")
-_PURE_CELL_NUM_RE = re.compile(r"^[¥$€±+\-]?\d[\d,]*(?:\.\d+)?(?:\s*[%‰])?$")
+_SIGN_MAP = str.maketrans({"−": "-", "－": "-", "＋": "+"})
+_NUM_TOKEN_RE = re.compile(r"^([¥$€±+−－＋\-]?)(\d[\d,]*(?:\.\d+)?)(.*)$")
+_PURE_CELL_NUM_RE = re.compile(r"^[¥$€±+−－＋\-]?\d[\d,]*(?:\.\d+)?(?:\s*[%‰])?$")
 _YEAR_OR_Q_HEADER_RE = re.compile(r"^(?:19\d\d|20\d\d)(?:年|Q[1-4]|H[12])?$|^Q[1-4]$|^H[12]$", re.IGNORECASE)
 _CHART_NUM_CONTAINERS = {qn("c:numCache"), qn("c:numLit")}
 _CHART_PLOT_TYPES = {
@@ -84,7 +86,7 @@ def _extract_chart_cache_key(chart_el) -> tuple[tuple[str, ...], ...]:
 
 
 _KEY_NUM_RE = re.compile(
-    r"(?<![A-Za-z0-9_])([¥$€±+\-]?\d[\d,.]*(?:\s*(?:%|‰|万亿|亿元|万元|亿美元|万美元|美元|欧元|亿|万|元|百分点|pp|bps|倍|[xX×]|ms|GB|TB|MB|kW|MW|GWh|MWh|kWh|req/s|QPS|TPS|FPS|nm|mm|km|kg))?)"
+    r"(?<![A-Za-z0-9_])([¥$€±+−－＋\-]?\d[\d,.]*(?:\s*(?:%|‰|万亿|亿元|万元|亿美元|万美元|美元|欧元|亿|万|元|百分点|pp|bps|倍|[xX×]|ms|GB|TB|MB|kW|MW|GWh|MWh|kWh|req/s|QPS|TPS|FPS|nm|mm|km|kg))?)"
 )
 _PAGE_NUM_ONLY_RE = re.compile(r"^[\d\s/\-·—\.第页共]+$")
 _GENERIC_TEMPLATE_WORDS = {
@@ -131,6 +133,7 @@ def _extract_key_numbers(text: str) -> list[str]:
 def _norm_label(text: str) -> str:
     """Normalize a label for attribution comparison without losing entity names or qualifiers."""
     s = _LABEL_STRIP_RE.sub("", " ".join(str(text or "").split()))
+    s = s.replace("（", "(").replace("）", ")")
     return re.sub(r"[\s:：\-—·•]+", "", s).lower()
 
 
@@ -178,7 +181,7 @@ def _qualifiers_conflict(q1: dict[str, tuple[str, ...]], q2: dict[str, tuple[str
 
 def _split_num_parts(norm_tok: str) -> tuple[str, str, str]:
     """Return (sign, unsigned_number_body, unit_suffix) from a normalized token."""
-    s = str(norm_tok or "")
+    s = str(norm_tok or "").translate(_SIGN_MAP)
     m = _NUM_TOKEN_RE.match(s)
     if not m:
         return "", s, ""
@@ -558,9 +561,9 @@ def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
                     for ser_vals in data:
                         for v_txt in ser_vals:
                             page_nums.extend(_extract_key_numbers(v_txt))
+                    page_chart_bindings.extend(c_bindings)
                     if content:
                         records.append((kind, data, where))
-                        page_chart_bindings.extend(c_bindings)
                 except Exception as exc:
                     if content:
                         unreadable.append({**where, "reason": type(exc).__name__})
@@ -606,6 +609,7 @@ def _norm_number(raw: str) -> str:
     compact = re.sub(r"[\s,，]+", "", str(raw or "")).lower()
     if not compact:
         return ""
+    compact = compact.translate(_SIGN_MAP)
     m = _NUM_TOKEN_RE.match(compact)
     if not m:
         return compact
@@ -623,17 +627,22 @@ def _cap_list(rows, limit: int | None):
 
 
 def _number_coverage(src_pages, dst_pages, *, limit: int | None = 30):
+    # Count signed positive values like their unsigned spelling. Attribution
+    # still uses the original tokens for direction and unit comparisons.
+    def coverage_key(num):
+        return _norm_number(num).removeprefix("+")
+
     src_map: dict[str, tuple[str, list[int]]] = {}
     for idx, p in enumerate(src_pages, 1):
         for num in p.get("numbers") or []:
-            nk = _norm_number(num)
+            nk = coverage_key(num)
             if not nk:
                 continue
             if nk not in src_map:
                 src_map[nk] = (num, [idx])
             elif idx not in src_map[nk][1]:
                 src_map[nk][1].append(idx)
-    dst_set = {_norm_number(num) for p in dst_pages for num in (p.get("numbers") or [])}
+    dst_set = {coverage_key(num) for p in dst_pages for num in (p.get("numbers") or [])}
     missing = [orig for nk, (orig, _pgs) in src_map.items() if nk not in dst_set]
     missing_pages = sorted({pg for nk, (_orig, pgs) in src_map.items() if nk not in dst_set for pg in pgs})
     shown_missing, truncated = _cap_list(missing, limit)
@@ -644,9 +653,108 @@ def _number_coverage(src_pages, dst_pages, *, limit: int | None = 30):
         "missing": shown_missing,
         "missing_pages": missing_pages,
     }
+    # A written reduction and a signed delta can describe the same value.
+    # Surface potential counterparts without clearing or accepting a mismatch.
+    signs = []
+    for token in shown_missing[:8]:
+        key = coverage_key(token)
+        other = key[1:] if key.startswith("-") else "-" + key
+        if other in dst_set:
+            locations = [i for i, page in enumerate(dst_pages, 1)
+                         if any(coverage_key(n) == other for n in page.get("numbers", []))]
+            signs.append({"source": token, "output_normalized": other, "output_pages": locations[:6]})
+    if signs:
+        out["different_sign_candidates"] = signs
+    # A series caption may carry the unit instead of each numeric cache point.
+    # Give the reader its exact coordinates. No scale or unit equivalence assumed.
+    chart_hits = []
+    for token in shown_missing[:8]:
+        sign, number, unit = _split_num_parts(coverage_key(token))
+        if not unit:
+            continue
+        point = next((b for page in dst_pages for b in page.get("chart_bindings", ())
+                      if coverage_key(b["raw"]) == sign + number
+                      and (unit in b["series"].lower() or unit == b["unit"].lower())), None)
+        if point:
+            chart_hits.append({"source": token, "page": point["page"], "series": point["series"][:64],
+                               "category": point["category"][:48], "raw": point["raw"][:32]})
+    if chart_hits:
+        out["chart_candidates"] = chart_hits
     if truncated:
         out["missing_truncated"] = True
     return out
+
+
+def _source_rows(path: Path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        if path.suffix.lower() == ".csv":
+            # Adjacent CSV cells must not turn into a thousands-separated value.
+            yield from (" | ".join(row) for row in csv.reader(stream))
+        else:
+            yield from stream
+
+
+def source_excerpts(path: Path, review: dict, page_text: dict) -> dict:
+    """Retrieve literal neighbours of draft claims, without scoring factual support."""
+    ext = path.suffix.lower()
+    if ext == ".pptx":
+        pages = _read(path, False)[0]
+        rows = ((f"P{i}", text) for i, page in enumerate(pages, 1)
+                for block in page["texts"] for text in block.split("\v\v"))
+    elif ext in {".txt", ".md", ".csv"}:
+        rows = ((f"R{i}", line.strip()) for i, line in enumerate(_source_rows(path), 1))
+    else:
+        raise ValueError("Expected PPTX, MD, TXT or CSV")
+
+    def terms(text):
+        # Chinese character pairs and whole Latin words, never infer synonyms.
+        return set(re.findall(r"(?=([\u3400-\u9fff]{2}|\b[a-zA-Z]{2,}\b))", text.lower()))
+
+    def magnitudes(text):
+        # Rank by shared digits only for retrieval. Never change the signed audit.
+        return {_normalize_decimal_str(m.group(2)) for token in _extract_key_numbers(text)
+                if (m := _NUM_TOKEN_RE.match(token))}
+
+    queries = []
+    for page in review["pages"]:
+        text = re.sub(r"</?[a-zA-Z][^>]*>", "", page_text.get(page["page"], page.get("title", ["", ""])[1]))
+        queries.append((page["page"], terms(text), magnitudes(text)))
+    hits = defaultdict(list)
+    for index, (loc, quote) in enumerate(rows, 1):
+        words, nums = terms(quote), magnitudes(quote)
+        for page, labels, numbers in queries:
+            shared = len(numbers & nums)
+            overlap = len(labels & words)
+            if shared or overlap:
+                # Bound retained matches even when the input is a long CSV.
+                hits[page].append((-shared, -overlap, index, loc, quote if len(quote) <= 120 else quote[:120] + "…"))
+                hits[page].sort()
+                del hits[page][4:]
+    # Share the excerpt budget across pages before adding second choices.
+    quotes, refs = {}, {page: [] for page, _, _ in queries}
+    for rank in range(4):
+        for page in refs:
+            if len(hits[page]) <= rank:
+                continue
+            _, _, index, loc, quote = hits[page][rank]
+            if index not in quotes and len(quotes) >= 24:
+                continue
+            quotes[index] = [loc, quote]
+            refs[page].append(index)
+    return {"status": "retrieved", "scope": "仅按字面重合检索，非事实判定。R 为原文行或 CSV 记录，P 为原稿页。每页最多 4 处，共 24 处。",
+            "by_page": refs, "quotes": quotes}
+
+
+def _source_number_review(path: Path, pages, limit):
+    """Read-only token evidence. No equivalence inferred across units or labels."""
+    source = [{"numbers": _extract_key_numbers(line)} for line in _source_rows(path)]
+    coverage = _number_coverage(source, pages, limit=limit)
+    lines, truncated = _cap_list(coverage.pop("missing_pages"), limit)
+    coverage["missing_rows"] = lines
+    if truncated:
+        coverage["rows_truncated"] = True
+    return {"number_coverage": coverage,
+            "scope": "Literal numeric tokens only. Check listed source rows, chart scales, units and attribution manually."}
 
 
 def _classify_num_delta(src_norm: str, dst_norm: str) -> str:
@@ -879,8 +987,9 @@ def _attribution_check(src_pages, dst_pages, *, item_limit: int | None = 20):
                 else:
                     reason = "value_changed"
         elif same_val_other is not None:
+            # A rephrased or split label alone is insufficient evidence of a swap.
             cand = same_val_other
-            reason = "qualifier_changed" if _qualifiers_conflict(sb["qualifiers"], same_val_other["qualifiers"]) else "attribution_swapped"
+            reason = "qualifier_changed" if _qualifiers_conflict(sb["qualifiers"], cand["qualifiers"]) else "label_unverified"
         else:
             body_match = next((d for d in dst_texts if _classify_num_delta(sb["norm"], d["norm"]) in ("sign_changed", "unit_changed")), None)
             if body_match is not None:
@@ -1135,11 +1244,14 @@ def audit_pptx(
     anchor_limit = None if unlimited else 6
 
     need_img_hash = reference is not None
-    current = _read(output, source is not None, hash_slide_images=need_img_hash)
+    text_input = source is not None and Path(source).suffix.lower() in {".txt", ".md", ".csv"}
+    current = _read(output, source is not None and not text_input, hash_slide_images=need_img_hash)
     pages = current[0]
     report = {"pages": len(pages)}
     src_pages = None
-    if source:
+    if text_input:
+        report["content"] = _source_number_review(Path(source), pages, num_limit)
+    elif source:
         src_read = _read(source, True, hash_slide_images=need_img_hash)
         src_pages = src_read[0]
         report["content"] = _preservation(

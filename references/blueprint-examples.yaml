@@ -112,7 +112,6 @@ slides:
       title: "季度吞吐量（万次/日）与达标率（%）"
       legend: true
       highlight_categories: ["Q4"]
-      target_line: {value: 98, label: "目标线 98%", color: "$danger"}
       data:
         cols: ["季度", "日均调用", "达标率"]
         rows:

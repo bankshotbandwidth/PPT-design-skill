@@ -2,6 +2,12 @@
 
 只看与当前页相关的行。先满足用户原文、品牌和模板要求。材料决定能说到哪一步。宏、变体、效果可以分别使用，熟悉字段时直接写蓝图。下表的名称可用 `ppt example 名称` 取一个可编译的样例，支持一次取多个。返回的 `blueprint` 包含整份示例配置，借用单页只取 `slides[0]`，替换业务事实、素材和 slug，保留本稿主题。
 
+## 制稿前快速看图
+
+[构图墙](../assets/themes/design_gallery.jpg) 用本地渲染器把 12 份 `ppt example` 的真实结果排在一张图上。图下名称可直接查询。比较同一张海岸照片的 `top_bottom_editorial`、`canvas` 和 `panorama`，看标题空间与裁切如何变化。透明主体可看 `cover_editorial`、`type_overlay`、`contour` 和 `callouts`。图中的示例数据与图片都要按任务替换。图片无法读取时仍可直接按名称查样例。
+
+`ppt example split_overlay cover_editorial --query "设备 研发"` 同时返回两份蓝图与 `visual_options`。按标签和题意取舍，候选每类最多两张，空列表表示未命中，不会自动替换示例图片。支持只查索引时加 `--query`。
+
 ## 同一份材料，读者不同，排法不同
 
 两轮各抽 1,000 张工单，首次人工回复平均耗时从 15 分钟缩至 9 分钟。只计工作时间，不计自动回复。
@@ -26,6 +32,18 @@
 | 看图理解 | `image_left_points`、`image_series`、`feature_image`、`image_detail` | 多图对应多段，单图看位置用 `callouts`，看证据细节用 `detail`。先看原图再选点，不猜坐标 |
 | 主次、总览、原话 | `asymmetric_3_7`、`bento_asymmetric`、`quote_manifesto` | 重要性相同就等权排列。原话有出处才署名 |
 | 建立主题、导航、分节、收束 | `cover_editorial`、`cover_split_image`、`toc_editorial`、`chapter_divider`、`closing_loop` | 短稿可直接开讲。没有下一步就不要虚构负责人或期限 |
+
+## 把素材和版式连起来
+
+`ppt media --recommend-deck --query "主体 场景"` 返回内置底图、章节图、透明主体、插图和图标。用返回的 `file` 短路径。标记 fallback 的图片只有风格或场景参考价值，核对主体是否合适。可以单查 `ppt media --category cutout --query "主体"`。配图不代表项目实物。
+
+| 想突出什么 | 可编译示例 | 用法 |
+| --- | --- | --- |
+| 现场或环境 | `ppt example split_overlay top_bottom_editorial center_poster` | `cover_split_image` 的 `image` 接底图。全幅叠字、上下分区、居中海报各适合不同留白。需要 status_line 时用 split_overlay |
+| 一个物件 | `ppt example cover_editorial contour` | 封面用 cutout 接透明 PNG，内页用 image 接同一主体。无图的 cover_editorial 固定右侧三分之一主题色块 |
+| 同一主视觉贯穿 | `ppt example chapter_divider banner_echo` | 用 image 承接封面，章节也可用 classic_line 搭配 cutout。保留下一步行动时用 action_list |
+
+主题、宏、变体和素材分别选择。可在同一套 slides 中穿插原生图表、画布和图解。单页要跨多个宏重新构图时，直接用原子元素或 layout，自行决定锚点。变体清单是可用参数，示例索引只列有现成样例的名称。
 
 ## 调整构图，最后决定是否加效果
 

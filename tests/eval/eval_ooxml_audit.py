@@ -131,6 +131,15 @@ CASE_RULES: dict[str, dict[str, Any]] = {
 }
 
 
+def _has_anchor(text: str, token: str) -> bool:
+    """Permit horizontal spacing before units, keeping the magnitude and unit intact."""
+    parts = re.fullmatch(r"(\d[\d,.]*)([a-zA-Z%‰]+)", token)
+    if not parts:
+        return token.casefold() in text.casefold()
+    number, unit = map(re.escape, parts.groups())
+    return re.search(rf"(?<![\d.])(?<!\d,){number}[^\S\r\n]*{unit}(?![a-zA-Z])", text, re.I) is not None
+
+
 def _extract_plain_text(xml_bytes: bytes) -> str:
     try:
         root = ET.fromstring(xml_bytes)
@@ -228,10 +237,10 @@ def audit_pptx(pptx_path: Path, case_id: str | None = None) -> dict[str, Any]:
             reasons.append(f"[{case_key}] Native tables {tables_count} < required ({rule['min_tables']})")
         if rule.get("min_pictures") and pictures_count < rule["min_pictures"]:
             reasons.append(f"[{case_key}] Pictures {pictures_count} < required ({rule['min_pictures']})")
-        missing_anchors = [tok for tok in rule.get("must_contain", []) if tok.lower() not in full_text.lower()]
+        missing_anchors = [tok for tok in rule.get("must_contain", []) if not _has_anchor(full_text, tok)]
         if missing_anchors:
             reasons.append(f"[{case_key}] Missing required factual anchors: {', '.join(missing_anchors)}")
-        leaked_tokens = [tok for tok in rule.get("forbidden_tokens", []) if tok.lower() in full_text.lower()]
+        leaked_tokens = [tok for tok in rule.get("forbidden_tokens", []) if _has_anchor(full_text, tok)]
         if leaked_tokens:
             reasons.append(f"[{case_key}] Leaked forbidden/legacy tokens: {', '.join(leaked_tokens)}")
 

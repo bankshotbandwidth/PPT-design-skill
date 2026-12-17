@@ -6,6 +6,7 @@ Enables <1.5s multi-turn chat edits without regenerating untouched slides.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import shutil
 from pathlib import Path
 from typing import Any
@@ -85,32 +86,121 @@ def _snapshot_deck(deck_root: Path) -> int:
     return snapshot_deck_dir(deck_root)
 
 
+def _page_refs(entry: Path):
+    pptd, err = load_yaml_safe(entry)
+    if not isinstance(pptd, dict):
+        raise ValueError(err or "Invalid deck")
+    return pptd.get("pages") or []
+
+
+def _read_page(entry: Path, page_num: int, pages=None):
+    if pages is None:
+        pages = _page_refs(entry)
+    if not 1 <= page_num <= len(pages):
+        raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
+    path = (entry.parent / pages[page_num - 1]).resolve()
+    if not path.is_relative_to(entry.parent.resolve()) or path.suffix != ".page":
+        raise ValueError("Expected a .page inside the deck")
+    page, err = load_yaml_safe(path)
+    if not isinstance(page, dict):
+        raise ValueError(err or "Invalid page")
+    return path, page
+
+
+def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict:
+    """Short readback of final titles, takeaways and image windows before rendering."""
+    refs = _page_refs(entry)
+    rows = []
+    for n in range(1, min(24, len(refs)) + 1):
+        _, page = _read_page(entry, n, refs)
+        row = {"page": n}
+        body = []
+        bg = page.get("background")
+        if isinstance(bg, dict) and bg.get("type") == "image":
+            fit = bg.get("fit")
+            row["background_image"] = fit.get("mode", "cover") if isinstance(fit, dict) else "cover"
+        for el in page.get("elements") or []:
+            if not isinstance(el, dict):
+                continue
+            eid = str(el.get("elementId", ""))
+            c = el.get("content")
+            if el.get("elementType") == "text" and isinstance(c, dict):
+                title = c.get("style") in ("$pageTitle", "$coverTitle", "$chapterTitle") or eid == "action_title"
+                key = {"so_what_text": "takeaway", "takeaway_body": "takeaway",
+                       "cover_sub": "subtitle", "page_subtitle": "subtitle",
+                       "status_text": "status", "close_title": "title", "close_sub": "subtitle",
+                       "table_note": "table_note", "cover_meta": "credit", "footer_left": "credit"}.get(eid)
+                text = str(c.get("text", ""))
+                if page_text is not None and not eid.startswith(("footer_", "kicker", "cover_meta")):
+                    body.append(text)
+                pair = [eid[:64], text if len(text) <= 96 else text[:96] + "…"]
+                if key or title:
+                    row.setdefault(key or "title", pair)
+                elif eid.startswith("close_act_") and len(row.get("actions", [])) < 3:
+                    row.setdefault("actions", []).append(pair)
+                elif eid.startswith("ins_b_") and len(row.get("insights", [])) < 4:
+                    row.setdefault("insights", []).append(pair)
+            elif el.get("elementType") == "image":
+                imgs = row.setdefault("images", [])
+                if len(imgs) < 4:
+                    fit = el.get("fit")
+                    mode = fit.get("mode", "cover") if isinstance(fit, dict) else "cover"
+                    imgs.append([eid[:64], mode, bool(el.get("crop"))])
+                else:
+                    row["more_images"] = row.get("more_images", 0) + 1
+        if page_text is not None:
+            page_text[n] = " ".join(body)
+        if len(row) > 1:
+            rows.append(row)
+    return {"pages": rows, "remaining": max(0, len(refs) - 24)}
+
+
+def list_slide_elements(deck_dir: Path, page_num: int, element_id: str = "") -> dict[str, Any]:
+    """Read only the identifiers, placement and current values needed for a local edit."""
+    entry = find_pptd_entry(deck_dir)
+    if not entry:
+        raise FileNotFoundError(f"No .pptd in {deck_dir}")
+    _, page = _read_page(entry, page_num)
+    items = []
+    for el in page.get("elements") or []:
+        if element_id and el.get("elementId") != element_id:
+            continue
+        item = {k: el[k] for k in ("elementId", "elementType", "bounds") if k in el}
+        if el.get("elementType") == "text":
+            content = el.get("content") or {}
+            text = str(content.get("text", ""))
+            item["text"] = text if element_id or len(text) <= 48 else text[:48] + "…"
+            if "fontSize" in content:
+                item["fontSize"] = content["fontSize"]
+        if el.get("elementType") == "image":
+            item.update({k: el[k] for k in ("src", "fit", "crop", "cropShape") if k in el})
+        items.append(item)
+    return {"page": page_num, "elements": items, "status": "read_only"}
+
+
+def _unchanged(page_num, element_id):
+    return {"page": page_num, "elementId": element_id, "changed": [], "status": "unchanged"}
+
+
 def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: str) -> dict[str, Any]:
     entry = find_pptd_entry(deck_dir)
     if not entry:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
     with deck_write_lock(root, action="patch_text"):
-        rev = _snapshot_deck(root)
-        pptd, err = load_yaml_safe(entry)
-        if err or not isinstance(pptd, dict):
-            raise ValueError(err)
-        pages = pptd.get("pages") or []
-        if page_num < 1 or page_num > len(pages):
-            raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
-        pfile = root / pages[page_num - 1]
-        pdata, perr = load_yaml_safe(pfile)
-        if perr or not isinstance(pdata, dict):
-            raise ValueError(perr)
+        pfile, pdata = _read_page(entry, page_num)
 
         updated = False
         for el in pdata.get("elements") or []:
             if el.get("elementId") == element_id and el.get("elementType") == "text":
+                if (el.get("content") or {}).get("text") == new_text:
+                    return _unchanged(page_num, element_id)
                 el.setdefault("content", {})["text"] = new_text
                 updated = True
                 break
         if not updated:
-            raise KeyError(f"Text element '{element_id}' not found on page {page_num}")
+            ids = [e["elementId"] for e in pdata.get("elements", []) if e.get("elementType") == "text" and e.get("elementId")]
+            raise KeyError(f"Text element '{element_id}' not found on page {page_num}. Text IDs: {ids}")
 
         details = {}
         if element_id == "kpi_hero_value" and any(
@@ -118,6 +208,7 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
         ):
             from .design_effects import refresh_metric_backdrop
             details["number_backdrop"] = refresh_metric_backdrop(pdata["elements"], el)
+        rev = _snapshot_deck(root)
         atomic_write_text(pfile, dump_yaml_clean(pdata))
         st = write_deck_state(root, source="patch", patched=True, action="patch_text")
         return {"rev_backup": rev, "version": st["version"], "page": page_num,
@@ -140,26 +231,24 @@ def patch_slide_element(
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
     with deck_write_lock(root, action="patch_el"):
-        rev = _snapshot_deck(root)
-        pptd, err = load_yaml_safe(entry)
-        if err or not isinstance(pptd, dict):
-            raise ValueError(err)
-        pages = pptd.get("pages") or []
-        if page_num < 1 or page_num > len(pages):
-            raise IndexError(f"Page {page_num} out of range 1..{len(pages)}")
-        pfile = root / pages[page_num - 1]
-        pdata, perr = load_yaml_safe(pfile)
-        if perr or not isinstance(pdata, dict):
-            raise ValueError(perr)
+        pfile, pdata = _read_page(entry, page_num)
 
         target_el = None
         for el in pdata.get("elements") or []:
             if el.get("elementId") == element_id:
                 target_el = el
                 break
+        if fit is not None or fit_position is not None:
+            if target_el is None or target_el.get("elementType") != "image":
+                ids = [e["elementId"] for e in pdata.get("elements", []) if e.get("elementType") == "image" and e.get("elementId")]
+                raise ValueError(f"fit requires an image on page {page_num}. Image IDs: {ids}")
         if target_el is None:
-            raise KeyError(f"Element '{element_id}' not found on page {page_num}")
+            ids = [e.get("elementId") for e in pdata.get("elements", [])]
+            raise KeyError(f"Element '{element_id}' not found on page {page_num}. IDs: {ids}")
+        if font_size is not None and target_el.get("elementType") != "text":
+            raise ValueError("--font-size requires a text element")
 
+        original = deepcopy(target_el)
         changed: list[str] = []
         if bounds is not None:
             if len(bounds) != 4:
@@ -201,6 +290,11 @@ def patch_slide_element(
                 target_el["fill"] = new_fill
                 changed.append("fill")
 
+        if not changed:
+            raise ValueError("Specify --bounds, --font-size, --fit, --fit-pos or --fill")
+        if target_el == original:
+            return _unchanged(page_num, element_id)
+        rev = _snapshot_deck(root)
         atomic_write_text(pfile, dump_yaml_clean(pdata))
         st = write_deck_state(root, source="patch", patched=True, action="patch_el")
         return {
@@ -209,6 +303,7 @@ def patch_slide_element(
             "page": page_num,
             "elementId": element_id,
             "changed": changed,
+            **({"fit": target_el["fit"]} if "fit" in changed else {}),
             "status": "patched",
         }
 
@@ -234,17 +329,24 @@ def _switch_deck_theme_locked(
     brand_id: str | None = None,
     enable_brand_logo: bool | None = None,
 ) -> dict[str, Any]:
-    rev = _snapshot_deck(root)
     pptd, err = load_yaml_safe(entry)
     if err or not isinstance(pptd, dict):
         raise ValueError(err)
 
+    from ..shared.brand_vi import resolve_brand
+    eff_brand = brand_id or (pptd.get("brandId") if enable_brand_logo else None)
+    b_entry = resolve_brand(eff_brand) if eff_brand else None
+    if (brand_id or enable_brand_logo) and not b_entry:
+        raise ValueError("Specify a known --brand before enabling its logo")
+    if not theme_id and not brand_id and enable_brand_logo is None:
+        raise ValueError("Specify --theme, --brand, --brand-logo or --no-brand-logo")
+    resolved_tid = resolve_theme_id(theme_id, strict=True) if theme_id else None
+    rev = _snapshot_deck(root)
     old_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
     old_dark_bg = str(old_theme_colors.get("darkBg") or "").strip()
     old_dark_stops = {h.upper() for h in derive_dark_gradient_stops(old_dark_bg)} if old_dark_bg else set()
 
-    if theme_id:
-        resolved_tid = resolve_theme_id(theme_id)
+    if resolved_tid:
         pptd["themeId"] = resolved_tid
         pptd["theme"] = build_pptd_theme_block(resolved_tid)
         # Upgrade any legacy static-hex dark stage gradient backgrounds & sync cover_scrim on theme switch
@@ -281,52 +383,51 @@ def _switch_deck_theme_locked(
     deck_is_dark = (themes_all.get(pptd.get("themeId") or "", {}).get("mode") == "dark")
     new_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
 
-    eff_brand = brand_id or (pptd.get("brandId") if enable_brand_logo else None)
-    if eff_brand:
-        from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, get_logo_right_bounds, resolve_brand
-        b_entry = resolve_brand(eff_brand)
-        if b_entry:
-            pptd["brandId"] = b_entry["id"]
-            pal = get_brand_palette(eff_brand, dark=deck_is_dark)
-            if pal and brand_id and not theme_id:
-                pptd.setdefault("theme", {}).setdefault("colors", {}).update({
-                    "primary": pal.get("accent", "#D61F2C"),
-                    "accent": pal.get("accent2", "#18222F"),
-                })
-            if enable_brand_logo:
-                media_dir = root / "media"
-                media_dir.mkdir(exist_ok=True)
-                rel_light = b_entry.get("logo_light_bg")
-                rel_dark = b_entry.get("logo_dark_bg")
-                logo_light_dst = None
-                logo_dark_dst = None
-                if rel_light and (BRANDS_DIR / rel_light).exists():
-                    logo_light_dst = f"media/{Path(rel_light).name}"
-                    shutil.copy2(BRANDS_DIR / rel_light, root / logo_light_dst)
-                if rel_dark and (BRANDS_DIR / rel_dark).exists():
-                    logo_dark_dst = f"media/{Path(rel_dark).name}"
-                    shutil.copy2(BRANDS_DIR / rel_dark, root / logo_dark_dst)
-                # Inject/update brand logo ONLY on first cover page (top-right); remove from all other slides
-                for idx_p, rel_p in enumerate(pptd.get("pages") or []):
-                    pf = root / rel_p
-                    pd, _ = load_yaml_safe(pf)
-                    if not isinstance(pd, dict):
-                        continue
-                    ptype = str(pd.get("pageType") or "").lower()
-                    is_dark_pg = _is_dark_page_bg(pd.get("background"), deck_is_dark, new_theme_colors)
-                    chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
-                    els = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
-                    if chosen and (idx_p == 0 or ptype == "cover"):
-                        logo_bounds = get_logo_right_bounds(root / chosen)
-                        els.append({
-                            "elementId": "cover_logo",
-                            "elementType": "image",
-                            "bounds": logo_bounds,
-                            "src": chosen,
-                            "fit": {"mode": "contain"},
-                        })
-                    pd["elements"] = els
-                    pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
+    logo_pages = []
+    if b_entry:
+        from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, get_logo_right_bounds
+        pptd["brandId"] = b_entry["id"]
+        pal = get_brand_palette(eff_brand, dark=deck_is_dark)
+        if pal and brand_id and not theme_id:
+            pptd.setdefault("theme", {}).setdefault("colors", {}).update({
+                "primary": pal.get("accent", "#D61F2C"),
+                "accent": pal.get("accent2", "#18222F"),
+            })
+        if enable_brand_logo:
+            media_dir = root / "media"
+            media_dir.mkdir(exist_ok=True)
+            rel_light = b_entry.get("logo_light_bg")
+            rel_dark = b_entry.get("logo_dark_bg")
+            logo_light_dst = None
+            logo_dark_dst = None
+            if rel_light and (BRANDS_DIR / rel_light).exists():
+                logo_light_dst = f"media/{Path(rel_light).name}"
+                shutil.copy2(BRANDS_DIR / rel_light, root / logo_light_dst)
+            if rel_dark and (BRANDS_DIR / rel_dark).exists():
+                logo_dark_dst = f"media/{Path(rel_dark).name}"
+                shutil.copy2(BRANDS_DIR / rel_dark, root / logo_dark_dst)
+            # Inject/update brand logo ONLY on first cover page (top-right); remove from all other slides
+            for idx_p, rel_p in enumerate(pptd.get("pages") or []):
+                pf = root / rel_p
+                pd, _ = load_yaml_safe(pf)
+                if not isinstance(pd, dict):
+                    continue
+                ptype = str(pd.get("pageType") or "").lower()
+                is_dark_pg = _is_dark_page_bg(pd.get("background"), deck_is_dark, new_theme_colors)
+                chosen = logo_dark_dst if is_dark_pg and logo_dark_dst else logo_light_dst
+                els = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
+                if chosen and (idx_p == 0 or ptype == "cover"):
+                    logo_pages.append(idx_p + 1)
+                    logo_bounds = get_logo_right_bounds(root / chosen)
+                    els.append({
+                        "elementId": "cover_logo",
+                        "elementType": "image",
+                        "bounds": logo_bounds,
+                        "src": chosen,
+                        "fit": {"mode": "contain"},
+                    })
+                pd["elements"] = els
+                pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
 
     if enable_brand_logo is False:
         for rel_p in pptd.get("pages") or []:
@@ -338,7 +439,8 @@ def _switch_deck_theme_locked(
 
     atomic_write_text(entry, dump_yaml_clean(pptd))
     st = write_deck_state(root, source="patch", patched=True, action="patch_theme")
-    return {"rev_backup": rev, "version": st["version"], "themeId": pptd.get("themeId"), "brandId": pptd.get("brandId")}
+    return {"rev_backup": rev, "version": st["version"], "themeId": pptd.get("themeId"),
+            "brandId": pptd.get("brandId"), "logo_pages": logo_pages if enable_brand_logo is not None else None}
 
 
 def delete_slide(deck_dir: Path, page_num: int) -> dict[str, Any]:

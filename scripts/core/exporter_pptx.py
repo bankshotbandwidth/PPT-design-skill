@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -369,6 +370,7 @@ def _prepare_image_bytes(
         return buf
 
     with Image.open(image_file) as im:
+        keep_png = im.format == "PNG" and fit_mode == "contain"
         im = im.convert("RGBA")
         iw, ih = im.size
 
@@ -396,11 +398,22 @@ def _prepare_image_bytes(
                 im = im.crop((0, top, iw, top + new_h))
             im = im.resize((tw, th), Image.Resampling.LANCZOS)
         elif fit_mode == "contain":
-            im.thumbnail((tw, th), Image.Resampling.LANCZOS)
+            # Browser object-fit also enlarges small sources. Keep native pixels
+            # for a matching aspect ratio and let Office scale the whole picture.
+            if iw < tw and ih < th:
+                if iw * th == ih * tw and not crop_shape:
+                    tw, th = iw, ih
+                else:
+                    ratio = min(tw / iw, th / ih)
+                    im = im.resize((max(1, round(iw * ratio)), max(1, round(ih * ratio))),
+                                   Image.Resampling.LANCZOS)
+            else:
+                im.thumbnail((tw, th), Image.Resampling.LANCZOS)
             bg = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
             px = max(0, min(tw - im.size[0], int(round((tw - im.size[0]) * fx))))
             py = max(0, min(th - im.size[1], int(round((th - im.size[1]) * fy))))
-            bg.paste(im, (px, py), im)
+            # Copy RGBA directly. Using the source as a mask applies alpha twice.
+            bg.paste(im, (px, py))
             im = bg
         else:
             im = im.resize((tw, th), Image.Resampling.LANCZOS)
@@ -428,7 +441,8 @@ def _prepare_image_bytes(
                 im.putalpha(ImageChops.multiply(existing_a, mask))
 
         out = io.BytesIO()
-        if im.mode == "RGBA" and im.getextrema()[3][0] < 255:
+        # Exact-fit PNGs deserve the same lossless encoding as padded PNGs.
+        if keep_png or im.getextrema()[3][0] < 255:
             im.save(out, format="PNG")
         else:
             im.convert("RGB").save(out, format="JPEG", quality=92)
@@ -521,6 +535,9 @@ def export_pptd_to_pptx(
     pptd, loaded_pages, issues = validate_deck_static(deck_dir)
     if pptd is None:
         raise RuntimeError(f"Failed to load .pptd from {deck_dir}")
+    for issue in issues:
+        if issue.issue_type in {"TableGridError", "TargetAxisError"}:
+            raise ValueError(issue.format_line())
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
 
@@ -772,7 +789,7 @@ def export_pptd_to_pptx(
                         while (ri, ci) in occupied and ci < ncols:
                             ci += 1
                         if ci >= ncols:
-                            break
+                            raise ValueError(f"{_rel}: table row {ri + 1} exceeds {ncols} columns")
                         if not isinstance(cell_spec, dict):
                             cell_spec = {"text": str(cell_spec)}
                         rspan = int(cell_spec.get("rowSpan", 1))
@@ -844,6 +861,35 @@ def export_pptd_to_pptx(
     tmp_pptx = out_pptx.parent / f".{out_pptx.name}.{os.getpid()}.{time.time_ns()}.tmp.pptx"
     try:
         prs.save(str(tmp_pptx))
+        if report is not None:
+            # Inspect the saved package, including chart types rendered as shapes.
+            with zipfile.ZipFile(tmp_pptx) as package:
+                parts = package.namelist()
+                slides = [n for n in parts if re.fullmatch(r"ppt/slides/slide[0-9]+[.]xml", n)]
+                counts = {"native_charts": 0, "native_tables": 0}
+                for slide_part in slides:
+                    xml = etree.fromstring(package.read(slide_part))
+                    counts["native_charts"] += sum(1 for _ in xml.iter(qn("c:chart")))
+                    counts["native_tables"] += sum(1 for _ in xml.iter(qn("a:tbl")))
+                # Read actual plot groups and axis positions. Two line groups may use distinct axes.
+                chart_parts = [n for n in parts if re.fullmatch(r"ppt/charts/chart[0-9]+[.]xml", n)]
+                if chart_parts:
+                    report["chart_parts"] = []
+                    for part in chart_parts[:16]:
+                        plot = etree.fromstring(package.read(part)).find(".//" + qn("c:plotArea"))
+                        if plot is None:
+                            continue
+                        axes = {}
+                        for ax in plot.findall(qn("c:valAx")):
+                            key, pos = ax.find(qn("c:axId")), ax.find(qn("c:axPos"))
+                            if key is not None and pos is not None:
+                                axes[key.get("val")] = pos.get("val")
+                        groups = [{"type": etree.QName(g).localname, "series": len(g.findall(qn("c:ser"))),
+                                   "value_axes": [axes[a.get("val")] for a in g.findall(qn("c:axId")) if a.get("val") in axes]}
+                                  for g in plot if g.find(qn("c:ser")) is not None]
+                        report["chart_parts"].append({"part": Path(part).name, "groups": groups})
+                counts["embedded_workbooks"] = sum(
+                    n.startswith("ppt/embeddings/") and n.endswith(".xlsx") for n in parts)
         os.replace(tmp_pptx, out_pptx)
     finally:
         if tmp_pptx.exists():
@@ -851,14 +897,17 @@ def export_pptd_to_pptx(
                 tmp_pptx.unlink()
             except OSError:
                 pass
-    record_deck_export(deck_root, out_pptx)
+    fingerprint = record_deck_export(deck_root, out_pptx, report=report)
     if report is not None:
+        if fingerprint:
+            report["deck_fingerprint"] = fingerprint
         for st_def in (theme.get("textStyles") or {}).values():
             if isinstance(st_def, dict) and st_def.get("fontFamily"):
                 lat, ea = _split_font_family(st_def["fontFamily"], safe_office_fonts=safe_office_fonts)
                 used_fonts.update(f for f in (lat, ea) if f)
         report.update({
             "pages": len(loaded_pages),
+            **counts,
             "media_count": media_count,
             "skipped_images": skipped_images,
             "fonts": sorted(used_fonts),

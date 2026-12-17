@@ -9,6 +9,7 @@ Dual-Track Native Editable Chart Exporter for byd-ppt-maker:
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from lxml import etree
@@ -21,6 +22,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import DEFAULT_CHART_PALETTE as DEFAULT_PALETTE, chart_hole_percent, parse_hex_rgba, resolve_color
+from .schema import bar_label_color, chart_series_color, lower_line_labels, secondary_series, show_combo_values
 from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
 
 def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
@@ -245,15 +247,38 @@ def _add_chart_growth_bridge(
         run.font.color.rgb = RGBColor(255, 255, 255)
 
 
-def _is_secondary_series(s: dict[str, Any], has_bar_and_line: bool) -> bool:
-    if s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary"):
-        return True
-    return has_bar_and_line and s.get("type") == "line"
+def _contrast_bar_labels(ser):
+    """Override the white in-base labels only where the actual bar fill is light."""
+    def color(node):
+        rgb = node.find("/".join(map(qn, ("c:spPr", "a:solidFill", "a:srgbClr"))))
+        return "#" + rgb.get("val") if rgb is not None else "#000000"
+
+    base = color(ser)
+    overrides = {int(pt.find(qn("c:idx")).get("val")): color(pt) for pt in ser.findall(qn("c:dPt"))}
+    labels = etree.Element(qn("c:dLbls"))
+    for pt in ser.find(qn("c:val")).iter(qn("c:pt")):
+        idx = pt.get("idx")
+        ink = bar_label_color(overrides.get(int(idx), base))
+        if ink == "#FFFFFF":
+            continue
+        label = etree.SubElement(labels, qn("c:dLbl"))
+        etree.SubElement(label, qn("c:idx"), val=idx)
+        tx = etree.SubElement(label, qn("c:txPr"))
+        etree.SubElement(tx, qn("a:bodyPr"))
+        etree.SubElement(tx, qn("a:lstStyle"))
+        para = etree.SubElement(etree.SubElement(tx, qn("a:p")), qn("a:pPr"))
+        style = etree.SubElement(para, qn("a:defRPr"), sz="850", b="1")
+        etree.SubElement(etree.SubElement(style, qn("a:solidFill")), qn("a:srgbClr"), val=ink[1:])
+        etree.SubElement(label, qn("c:dLblPos"), val="inBase")
+        etree.SubElement(label, qn("c:showVal"), val="1")
+    if len(labels):
+        ser.find(qn("c:cat")).addprevious(labels)
 
 
 def _upgrade_to_dual_axis_combo_ooxml(
     chart,
     series: list[dict[str, Any]],
+    lower_labels: set[tuple[int, int]],
     palette: list[str],
     tc: dict[str, str],
 ) -> None:
@@ -276,7 +301,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
     if len(all_sers) < 2:
         return
 
-    line_indices = [i for i, s in enumerate(series) if _is_secondary_series(s, True)]
+    line_indices = [i for i, s in enumerate(series) if secondary_series(s, True)]
     if not line_indices or len(line_indices) == len(series):
         return
 
@@ -299,8 +324,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
         barChart.remove(ser_el)
         # Apply crisp line stroke + circle marker styling
         scfg = series[idx]
-        col = scfg.get("lineColor") or scfg.get("fill") or palette[idx % len(palette)]
-        rgb_c = _rgb(col if isinstance(col, str) else palette[idx % len(palette)], tc)
+        rgb_c = _rgb(chart_series_color(scfg, palette[idx % len(palette)]), tc)
         hex_v = f"{rgb_c[0]:02X}{rgb_c[1]:02X}{rgb_c[2]:02X}"
 
         for old_inv in list(ser_el.findall(_cq("invertIfNegative"))):
@@ -336,6 +360,17 @@ def _upgrade_to_dual_axis_combo_ooxml(
                 break
         ser_el.insert(insert_pos, spPr)
         ser_el.insert(insert_pos + 1, mk)
+        below = sorted(point for i, point in lower_labels if i == idx)
+        if below:
+            labels = etree.Element(_cq("dLbls"))
+            for point in below:
+                label = etree.SubElement(labels, _cq("dLbl"))
+                etree.SubElement(label, _cq("idx"), val=str(point))
+                etree.SubElement(label, _cq("dLblPos"), val="b")
+                etree.SubElement(label, _cq("showVal"), val="1")
+            etree.SubElement(labels, _cq("dLblPos"), val="t")
+            etree.SubElement(labels, _cq("showVal"), val="1")
+            ser_el.insert(insert_pos + 2, labels)
 
         # Smooth line = 0 (crisp analytical segments, placed after <c:val> per CT_LineSer)
         for old_sm in list(ser_el.findall(_cq("smooth"))):
@@ -348,8 +383,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
     line_col_hex = "C0563E"
     if line_indices:
         scfg_first = series[line_indices[0]]
-        l_col = scfg_first.get("lineColor") or scfg_first.get("fill") or palette[line_indices[0] % len(palette)]
-        l_rgb = _rgb(l_col if isinstance(l_col, str) else palette[line_indices[0] % len(palette)], tc)
+        l_rgb = _rgb(chart_series_color(scfg_first, palette[line_indices[0] % len(palette)]), tc)
         line_col_hex = f"{l_rgb[0]:02X}{l_rgb[1]:02X}{l_rgb[2]:02X}"
 
     dlbls = etree.SubElement(lineChart, _cq("dLbls"))
@@ -376,9 +410,10 @@ def _upgrade_to_dual_axis_combo_ooxml(
         for v_node in bar_sers[0].findall(f".//{_cq('val')}//{_cq('v')}"):
             if v_node.text:
                 bar_val_texts.append(v_node.text.strip())
-    n_bars = len(bar_val_texts)
-    max_bar_len = max((len(t) for t in bar_val_texts), default=0)
-    show_bar_vals = "0" if (n_bars >= 7 or (n_bars >= 5 and max_bar_len >= 5)) else "1"
+    show_bar_vals = "1" if show_combo_values(bar_val_texts) else "0"
+    if show_bar_vals == "1":
+        for ser in bar_sers:
+            _contrast_bar_labels(ser)
 
     bar_dlbls = barChart.find(_cq("dLbls"))
     if bar_dlbls is not None:
@@ -414,7 +449,46 @@ def _upgrade_to_dual_axis_combo_ooxml(
     bar_pos = list(plotArea).index(barChart)
     plotArea.insert(bar_pos + 1, lineChart)
 
-    # Add secondary <c:valAx> on right side
+    _right_axis(plotArea, cat_ax_id, sec_val_ax_id, tc)
+
+
+def _split_line_axes(chart, series, tc, lower_labels):
+    """Keep native series, formulas and formatting, splitting only the axis groups."""
+    right = {i for i, item in enumerate(series) if secondary_series(item, False)}
+    if not right or len(right) == len(series):
+        return
+    plot = chart._chartSpace.chart.plotArea
+    left_group = plot.find(qn("c:lineChart"))
+    right_group = deepcopy(left_group)
+    axis_id = "209900001"
+    for group, is_right in ((left_group, False), (right_group, True)):
+        for i, item in enumerate(group.findall(qn("c:ser"))):
+            if (i in right) != is_right:
+                group.remove(item)
+        labels = group.find(qn("c:dLbls"))
+        if labels is not None:
+            for index, point in sorted(lower_labels):
+                if (index in right) == is_right:
+                    label = etree.Element(qn("c:dLbl"))
+                    etree.SubElement(label, qn("c:idx"), val=str(point))
+                    etree.SubElement(label, qn("c:dLblPos"), val="b")
+                    etree.SubElement(label, qn("c:showVal"), val="1")
+                    labels.insert_element_before(label, "c:numFmt", "c:spPr", "c:txPr", "c:showVal")
+            labels.insert_element_before(etree.Element(qn("c:dLblPos"), val="t"),
+                                         "c:showLegendKey", "c:showVal")
+    cat, value = right_group.findall(qn("c:axId"))
+    value.set("val", axis_id)
+    left_group.addnext(right_group)
+    _right_axis(plot, cat.get("val"), axis_id, tc)
+
+
+def _right_axis(plotArea, cat_ax_id, sec_val_ax_id, tc):
+    def _cq(tag):
+        return qn("c:" + tag)
+
+    def _aq(tag):
+        return qn("a:" + tag)
+
     muted_rgb = _rgb("$muted", tc, "#5C6863")
     muted_hex = f"{muted_rgb[0]:02X}{muted_rgb[1]:02X}{muted_rgb[2]:02X}"
     secAx = etree.Element(_cq("valAx"))
@@ -440,7 +514,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(secAx, _cq("crossAx"), val=cat_ax_id)
     etree.SubElement(secAx, _cq("crosses"), val="max")
     etree.SubElement(secAx, _cq("crossBetween"), val="between")
-    plotArea.append(secAx)
+    plotArea.find(qn("c:valAx")).addnext(secAx)
 
 
 def _rgb(hex_str: str, tc: dict[str, str], default: str = "#16283C") -> RGBColor:
@@ -833,7 +907,10 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         # Upgrade mixed bar + line series into genuine native dual-axis combo chart
         series_types = {str(s.get("type", "bar")) for s in series}
         if "bar" in series_types and "line" in series_types:
-            _upgrade_to_dual_axis_combo_ooxml(chart, series, palette, tc)
+            _upgrade_to_dual_axis_combo_ooxml(chart, series, lower_line_labels(el), palette, tc)
+
+        elif series_types == {"line"}:
+            _split_line_axes(chart, series, tc, lower_line_labels(el))
 
         # Optional native target_line dashed benchmark + growth_bridge top-corridor bracket
         if first_type in ("bar", "line", "area") and not is_horiz_c:

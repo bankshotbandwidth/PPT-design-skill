@@ -22,7 +22,7 @@ from scripts import byd_ppt
 from scripts.core import checker
 from scripts.core.converter_pptx import convert_pptx_to_pptd
 from scripts.core.skeleton_expander import compile_blueprint_to_pptd
-from scripts.core.exporter_pptx import export_pptd_to_pptx
+from scripts.core.exporter_pptx import _prepare_image_bytes, export_pptd_to_pptx
 
 
 class Feedback(unittest.TestCase):
@@ -33,6 +33,51 @@ class Feedback(unittest.TestCase):
         self.d = Path(tmp.name)
         self.img = self.d / "图.png"
         Image.new("RGB", (80, 40), "#246699").save(self.img)
+
+    def test_contain_png_preserves_pixels_with_and_without_padding(self):
+        for alpha, height in [(255, 20), (128, 30)]:
+            with self.subTest(alpha=alpha):
+                rgba = (12, 99, 207, alpha)
+                Image.new("RGBA", (80, 40), rgba).save(self.img)
+                with Image.open(_prepare_image_bytes(self.img, 40, height, "contain")) as result:
+                    self.assertEqual(result.format, "PNG")
+                    self.assertEqual(result.getpixel((40, height)), rgba)
+                    if height > 20:
+                        self.assertEqual(result.getpixel((40, 0))[3], 0)
+
+    def test_short_color_fill_is_shared_by_check_preview_and_export(self):
+        from scripts.core.schema import validate_deck_static
+        from scripts.core.renderer_html import _render_shape_el
+        shape = {"elementType": "shape", "elementId": "panel", "shapeName": "rect",
+                 "bounds": [20, 40, 300, 90], "fill": "$accent"}
+        deck, _ = self.build([{"elements":[shape]}])
+        page = next((deck/"pages").glob("*.page"))
+        before = page.read_bytes()
+        doc, pages, _ = validate_deck_static(deck)
+        el = next(e for e in pages[0][2]["elements"] if e["elementId"] == "panel")
+        self.assertEqual(el["fill"], {"type":"solid", "color":"$accent"})
+        color = doc["theme"]["colors"]["accent"]
+        self.assertIn(color.lower(), _render_shape_el(el, doc["theme"], deck).lower())
+        out = self.d/"colors.pptx"
+        export_pptd_to_pptx(deck,out)
+        self.assertEqual(str(Presentation(out).slides[0].shapes[-1].fill.fore_color.rgb), color[1:].upper())
+        self.assertEqual(before, page.read_bytes())
+        for bad, kind in [("$missing_fixture", "InvalidTheme"), (["#FF0000"], "InvalidType")]:
+            shape["fill"] = bad
+            broken, _ = self.build([{"elements":[shape]}], kind)
+            self.assertIn(kind, [i.issue_type for i in validate_deck_static(broken)[2]])
+
+    def test_contain_small_source_fills_limiting_dimension_like_browser(self):
+        for size, position, expected in [
+            ((100, 50), "center", (0, 0, 80, 40)),
+            ((100, 70), "center", (0, 20, 200, 120)),
+            ((100, 70), "bottom", (0, 40, 200, 140)),
+            ((140, 50), "right", (80, 0, 280, 100)),
+        ]:
+            with self.subTest(size=size, position=position):
+                with Image.open(_prepare_image_bytes(self.img, *size, "contain", position)) as result:
+                    self.assertEqual(result.getbbox(), expected)
+                    self.assertEqual(result.width * size[1], result.height * size[0])
 
     def build(self, slides, name="deck"):
         bp = self.d / "bp.yaml"
@@ -46,6 +91,79 @@ class Feedback(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             status = byd_ppt.main(list(map(str, opts)))
         return status, json.loads(out.getvalue())
+
+    def test_contain_overlap_uses_painted_area_and_stacking_order(self):
+        def block(name, y, opacity=1):
+            return {"elementId": name, "elementType": "shape", "shapeName": "rect",
+                    "bounds": [110, y, 30, 20], "fill": "$accent", "opacity": opacity}
+        img = {"elementId": "evidence", "elementType": "image", "src": str(self.img),
+               "bounds": [100, 100, 200, 200], "fit": {"mode": "contain", "position": "bottom"}}
+        deck, _ = self.build([{"title": "Review", "elements": [
+            block("behind", 220), img, block("padding", 170), block("hidden", 225, 0),
+            block("badge", 190)]}])
+        report = checker.check_deck_full(deck)
+        self.assertEqual(report["dom"]["status"], "complete", report["issues"])
+        issues = [i for i in report["issues"] if i["type"] == "ImageOcclusion"]
+        self.assertEqual(len(issues), 1, report["issues"])
+        self.assertEqual(issues[0]["severity"], "Warning")
+        self.assertIn("badge", issues[0]["detail"])
+        self.assertIn("30x10px", issues[0]["detail"])
+
+    def test_chart_unit_candidates_are_evidence_only(self):
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        series = CategoryChartData()
+        series.categories = ["North", "South"]
+        series.add_series("Margin (%)", (37.6, -14.8))
+        slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, Pt(50), Pt(300), Pt(240), series)
+        out, src = self.d/"report.pptx", self.d/"original.txt"
+        prs.save(out)
+        src.write_text("North 37.6%\nSouth 14.8%\nOther 33.1%", encoding="utf8")
+        code, report = self.cli("audit", out, "--source", src)
+        self.assertEqual(code, 0)
+        match = report["content"]["number_coverage"]
+        self.assertEqual(match["missing_count"], 3)
+        self.assertEqual(match["chart_candidates"], [
+            dict(page=1, series="Margin (%)", category="North", raw="37.6", source="37.6%")])
+
+    def test_text_source_number_review_uses_rows_and_real_cells(self):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.shapes.add_textbox(0, 0, Pt(500), Pt(40)).text = "进度 19.2%   12,300 台"
+        out = self.d/"数字.pptx"
+        prs.save(out)
+        before = out.read_bytes()
+        for suffix, text in [("md", "进度 **+19.20%**\n基数 12,300\n\n毛利率 17.8%"),
+                             ("csv", '进度,基数\n19.2%,"12,300"\n\n17.8%,890')]:
+            source = self.d/("输入."+suffix)
+            source.write_text(text, encoding="utf-8-sig")
+            status, report = self.cli("audit", out, "--source", source, "--limit", "1")
+            self.assertEqual(status, 0, report)
+            coverage = report["content"]["number_coverage"]
+            self.assertEqual(coverage["matched"], 2, coverage)
+            self.assertEqual(coverage["missing_rows"], [4])
+            self.assertEqual(coverage["missing"], ["17.8%"])
+            self.assertEqual(coverage["missing_count"], 1 if suffix == "md" else 2)
+            self.assertNotIn("attribution", report["content"])
+        self.assertEqual(out.read_bytes(), before)
+
+    def test_changed_label_without_counterpart_stays_unverified(self):
+        def make(name, text):
+            prs = Presentation()
+            slide = prs.slides.add_slide(prs.slide_layouts[6])
+            slide.shapes.add_textbox(0, 0, Pt(500), Pt(40)).text = text
+            path = self.d/(name+".pptx")
+            prs.save(path)
+            return path
+        src = make("source", "连续运行 142 天")
+        out = make("output", "142 天")
+        status, report = self.cli("audit", out, "--source", src)
+        self.assertEqual(status, 0)
+        attr = report["content"]["attribution"]
+        self.assertFalse(attr["clean"])
+        self.assertEqual(attr["by_reason"], {"label_unverified": 1})
 
     def test_compiler(self):
         def slide(key):
@@ -66,6 +184,413 @@ class Feedback(unittest.TestCase):
         self.assertEqual(sum(s._element.tag == qn("p:pic") for s in Presentation(out).slides[0].shapes), 7)
         _, report = self.build([{"layout": {"elementType": "image", "src": "media/no.png"}}])
         self.assertEqual(report["missing_media"], ["media/no.png"])
+
+    def test_combo_line_label_positions_follow_crossing_and_ties(self):
+        from scripts.core.renderer_html import _render_chart_svg
+        from lxml import etree
+        from zipfile import ZipFile
+        metric = {"elementType": "chart", "elementId": "trend", "bounds": [60, 80, 760, 400],
+                  "data": {"cols": ["period", "n", "value", "base"],
+                           "rows": [["A", 30, 81, 82], ["B", 32, 82, 82], ["C", 29, 84, 82]]},
+                  "series": [{"type": "bar", "encode": {"x": "period", "y": "n"}},
+                             {"type": "line", "yAxisIndex": 1, "encode": {"x": "period", "y": "value"}},
+                             {"type": "line", "yAxisIndex": 1, "encode": {"x": "period", "y": "base"},
+                              "fill": {"type": "solid", "color": "#D42131"}}]}
+        svg = etree.fromstring(_render_chart_svg(metric, {}).encode())
+        dots = svg.findall(".//{*}circle")
+        self.assertEqual(len(dots), 6)
+        self.assertEqual([float(c.getnext().get("y")) > float(c.get("cy")) for c in dots],
+                         [True, False, False, False, True, True])
+        self.assertEqual(dots[-1].get("stroke").upper(), "#D42131")
+        deck, _ = self.build([{"elements": [metric]}])
+        out = self.d / "combo.pptx"
+        export_pptd_to_pptx(deck, out)
+        with ZipFile(out) as z:
+            xml = etree.fromstring(z.read("ppt/charts/chart1.xml"))
+        lines = xml.findall(".//{*}lineChart/{*}ser")
+        self.assertEqual([[int(label.find("{*}idx").get("val")) for label in
+                           line.findall("{*}dLbls/{*}dLbl") if label.find("{*}dLblPos").get("val") == "b"]
+                          for line in lines], [[0], [1, 2]])
+        self.assertEqual(lines[1].find("{*}spPr/{*}ln/{*}solidFill/{*}srgbClr").get("val"), "D42131")
+
+    def test_line_axes_and_combo_label_contrast(self):
+        from scripts.core.renderer_html import _render_chart_svg
+        from lxml import etree
+        from zipfile import ZipFile
+        chart = {"elementType": "chart", "elementId": "trend", "bounds": [60, 80, 760, 400],
+                 "data": {"cols": ["period", "n", "v"], "rows": [["A", 300, 24], ["B", 600, 12]]},
+                 "series": [{"type": "line", "encode": {"x": "period", "y": "n"}},
+                            {"type": "line", "yAxisIndex": 1, "encode": {"x": "period", "y": "v"}}]}
+        svg = etree.fromstring(_render_chart_svg(chart, {}).encode())
+        ticks = svg.findall(".//{*}text")
+        self.assertIn("684", [t.text for t in ticks if t.get("text-anchor") == "end"])
+        self.assertIn("28", [t.text for t in ticks if t.get("text-anchor") == "start"])
+        deck, _ = self.build([{"elements": [chart]}])
+        out = self.d / "lines.pptx"
+        export_pptd_to_pptx(deck, out)
+        with ZipFile(out) as z:
+            root = etree.fromstring(z.read("ppt/charts/chart1.xml"))
+        plots = root.findall(".//{*}lineChart")
+        axes = root.findall(".//{*}valAx")
+        self.assertEqual(len(plots), 2)
+        self.assertEqual([p.find("{*}ser/{*}idx").get("val") for p in plots], ["0", "1"])
+        self.assertEqual([a.find("{*}axPos").get("val") for a in axes], ["l", "r"])
+        self.assertEqual([p.findall("{*}axId")[1].get("val") for p in plots],
+                         [a.find("{*}axId").get("val") for a in axes])
+        self.assertEqual([p.find("{*}dLbls/{*}dLbl/{*}idx").get("val") for p in plots], ["0", "1"])
+        chart["series"][0].update(type="bar", fill="#002244")
+        chart.update(highlight_categories=["B"], dim_color="#EEEEEE")
+        svg = etree.fromstring(_render_chart_svg(chart, {}).encode())
+        self.assertEqual([t.get("fill") for t in svg.findall(".//{*}text") if t.text in ("300", "600")],
+                         ["#000000", "#FFFFFF"])
+        deck, _ = self.build([{"elements": [chart]}], "bars")
+        export_pptd_to_pptx(deck, out)
+        with ZipFile(out) as z:
+            root = etree.fromstring(z.read("ppt/charts/chart1.xml"))
+        labels = root.findall(".//{*}barChart/{*}ser/{*}dLbls/{*}dLbl")
+        self.assertEqual([x.find("{*}idx").get("val") for x in labels], ["0"])
+        self.assertEqual(labels[0].find(".//{*}srgbClr").get("val"), "000000")
+
+    def test_combo_threshold_cannot_silently_use_wrong_axis(self):
+        metric = {"elementType": "chart", "elementId": "trend", "bounds": [60, 80, 760, 400],
+                  "data": {"cols": ["month", "count", "rate"], "rows": [["A", 4, 83], ["B", 5, 84]]},
+                  "series": [{"type": "bar", "encode": {"x": "month", "y": "count"}},
+                             {"type": "line", "yAxisIndex": 1, "encode": {"x": "month", "y": "rate"}}]}
+        out = self.d / "result.pptx"
+        out.write_bytes(b"original")
+        for i, target in enumerate(({"value": 82}, {"value": 82, "yAxisIndex": 1})):
+            deck, _ = self.build([{"elements": [dict(metric, target_line=target)]}], f"invalid{i}")
+            code, report = self.cli("check", deck, "--json", "--no-dom")
+            self.assertEqual(code, 1)
+            self.assertIn("TargetAxisError", [e["type"] for e in report["issues"]])
+            with self.assertRaisesRegex(ValueError, "constant data column"):
+                export_pptd_to_pptx(deck, out)
+            self.assertEqual(out.read_bytes(), b"original")
+        primary = dict(metric, target_line={"value": 4, "yAxisIndex": 0})
+        deck, _ = self.build([{"elements": [primary]}], "primary")
+        export_pptd_to_pptx(deck, out)
+        metric["data"]["cols"].append("goal")
+        for row in metric["data"]["rows"]:
+            row.append(82)
+        metric["series"].append(dict(metric["series"][1], encode={"x": "month", "y": "goal"}))
+        deck, _ = self.build([{"elements": [metric]}], "secondary")
+        export_pptd_to_pptx(deck, out)
+        chart = next(s.chart for s in Presentation(out).slides[0].shapes if s.has_chart)
+        self.assertEqual([tuple(s.values) for s in chart.plots[1].series], [(83, 84), (82, 82)])
+
+    def test_table_grid_prevents_silent_cell_loss(self):
+        # A bare comma in a flow sequence creates another cell.
+        row = yaml.safe_load('[units, 1,200, 900]')
+        deck, _ = self.build([dict(macro="table_three_line", title="Review",
+                                headers=["metric", "before", "after"], rows=[row])])
+        code, report = self.cli("check", deck, "--json", "--no-dom")
+        self.assertEqual(code, 1)
+        issue, = [i for i in report["issues"] if i["type"] == "TableGridError"]
+        self.assertIn("row 2, cell 4", issue["detail"])
+        self.assertEqual(issue["elementId"], "editorial_table")
+        out = self.d / "old.pptx"
+        out.write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "TableGridError"):
+            export_pptd_to_pptx(deck, out)
+        self.assertEqual(out.read_bytes(), b"keep")
+
+        good, _ = self.build([dict(macro="table_three_line", title="Review",
+                                headers=["metric", "before", "after"],
+                                rows=[["units", "1,200", "900"]])], "quoted")
+        export_pptd_to_pptx(good, out)
+        table, = [s.table for s in Presentation(out).slides[0].shapes if s.has_table]
+        self.assertEqual([c.text for c in table.rows[1].cells], ["units", "1,200", "900"])
+
+    def test_table_spans_reserve_columns(self):
+        from scripts.core.schema import _table_grid_error
+        rows = [[{"rowSpan": 2}, {"colSpan": 2}], ["a", "b"]]
+        self.assertIsNone(_table_grid_error(rows, 3))
+        rows[1].append("extra")
+        self.assertIn("row 2, cell 3", _table_grid_error(rows, 3))
+        self.assertIn("row 1", _table_grid_error([[{"colSpan": 4}]], 3))
+        self.assertIn("row 2", _table_grid_error([["a", {"rowSpan": 2}], [{"colSpan": 2}]], 3))
+
+    def test_failed_patch_preserves_state_and_reports_targets(self):
+        deck, _ = self.build([dict(macro="cover_split_image", title="Review", image=self.img.name)])
+        def snapshot():
+            return {p.relative_to(deck): p.read_bytes() for p in deck.rglob("*") if p.is_file()}
+        before = snapshot()
+        for action, target, opts, hint in (
+            ("el", "cover_title", ["--fit", "contain"], "cover_banner"),
+            ("el", "cover_banner", ["--font-size", "20"], "text"),
+            ("el", "cover_title", [], "--bounds"),
+            ("text", "missing", ["--text", "update"], "cover_title"),
+        ):
+            code, result = self.cli("patch", action, deck, "--id", target, *opts)
+            self.assertEqual(code, 1)
+            self.assertIn(hint, result["error"])
+            self.assertEqual(snapshot(), before)
+        code, result = self.cli("patch", "el", deck, "--id", "cover_banner", "--fit", "contain")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["changed"], ["fit"])
+        edited = snapshot()
+        code, result = self.cli("patch", "el", deck, "--id", "cover_banner", "--fit", "contain")
+        self.assertEqual(result["status"], "unchanged")
+        code, result = self.cli("patch", "list", deck, "--id", "cover_banner")
+        self.assertEqual(result["elements"][0]["fit"]["mode"], "contain")
+        self.assertEqual(snapshot(), edited)
+
+    def test_compile_reviews_actual_headings_and_image_fit(self):
+        path = self.d / "brief.yaml"
+        slides = [dict(macro="cover_split_image", title="First\nSecond", image=self.img.name)]
+        slides.append({"title": "Scope", "elements": [
+            {"elementType": "text", "elementId": "so_what_text", "bounds": [50, 280, 700, 80],
+             "content": {"text": "Conclusion " + "x"*150}}]})
+        path.write_text(yaml.safe_dump({"slides": slides}), encoding="utf8")
+        status, report = self.cli("compile", path, "-o", self.d/"deck")
+        self.assertEqual(status, 0, report)
+        cover, content = report["review"]["pages"]
+        self.assertEqual(cover["title"], ["cover_title","First\nSecond"])
+        self.assertEqual(cover["images"][0][0], "cover_banner")
+        self.assertEqual(content["page"], 2)
+        self.assertEqual(content["takeaway"][0], "so_what_text")
+        self.assertTrue(content["takeaway"][1].endswith("…"))
+        self.assertNotIn("x"*100, str(report["review"]))
+
+    def test_compile_retrieves_source_without_certifying_claims(self):
+        bp, src, dest = self.d/"plan.yaml", self.d/"数据.csv", self.d/"deck"
+        bp.write_text(yaml.safe_dump({"slides": [dict(macro="cover_editorial", title="Result",
+            subtitle="Values 82.5% and 81.3%", status_line="Both lead")]}), encoding="utf8")
+        src.write_text("team,result\na,82.5%\nb,81.3%\nc,14%\n", encoding="utf8")
+        before = src.read_bytes()
+        status, result = self.cli("compile", bp, "-o", dest, "--source", src)
+        self.assertEqual(status, 0, result)
+        page, = result["review"]["pages"]
+        self.assertIn("82.5%", page["subtitle"][1])
+        self.assertEqual(page["status"][1], "Both lead")
+        evidence = result["source_excerpts"]
+        self.assertEqual(evidence["status"], "retrieved")
+        self.assertEqual([evidence["quotes"][str(i)][0] for i in evidence["by_page"]["1"]], ["R2","R3","R1"])
+        self.assertEqual(src.read_bytes(), before)
+        status, result = self.cli("compile", bp, "-o", dest, "--source", self.d/"bad.md")
+        self.assertEqual(status, 0, result)
+        self.assertEqual(result["source_excerpts"]["status"], "unavailable")
+        before = (dest/"deck.pptd").read_bytes()
+        status, result = self.cli("compile", bp, "-o", dest, "--source", dest/"deck.pptd")
+        self.assertNotEqual(status, 0)
+        self.assertEqual((dest/"deck.pptd").read_bytes(), before)
+
+    def test_excerpt_limits_and_signed_candidates(self):
+        from scripts.core.audit_pptx import source_excerpts, _number_coverage
+        path = self.d/"source.md"
+        path.write_text("\n".join(f"{i}% " + "原文"*100 for i in range(20, 60)), encoding="utf8")
+        review = {"pages": [{"page": n, "title": ["id", f"{n}%"]} for n in range(20, 44)]}
+        data = source_excerpts(path, review, {})
+        self.assertLessEqual(len(data["quotes"]), 24)
+        self.assertTrue(all(len(q[1]) <= 121 for q in data["quotes"].values()))
+        self.assertTrue(all(len(v) <= 4 for v in data["by_page"].values()))
+        result = _number_coverage([{"numbers": ["12%", "-45%"]}],
+                                   [{"numbers": ["12"]}, {"numbers": ["−12%", "45%"]}])
+        self.assertEqual(result["missing_count"], 2)
+        self.assertEqual([x["output_pages"] for x in result["different_sign_candidates"]], [[2], [2]])
+
+    def test_page_batch_and_drawing_identity(self):
+        bp, deck = self.d/"batch.yaml", self.d/"deck"
+        slides = [dict(macro="cover_editorial", title=t, org="Source") for t in ("One", "Two")]
+        bp.write_text(yaml.safe_dump({"slides": slides}), encoding="utf8")
+        code, built = self.cli("compile", bp, "-o", deck)
+        self.assertEqual(code, 0)
+        self.assertIn("Source", built["review"]["pages"][0]["credit"][1])
+        code, report = self.cli("patch", "list", deck, "-p", "2,1,2", "--id", "cover_title")
+        self.assertEqual(code, 0)
+        self.assertEqual([p["elements"][0]["text"] for p in report["pages"]], ["Two","One"])
+        self.assertEqual(report["status"], "read_only")
+        self.assertNotEqual(self.cli("patch", "delete", deck, "-p", "1,2")[0], 0)
+        self.assertNotEqual(self.cli("patch", "list", deck, "-p", "2,3")[0], 0)
+        dest = self.d/"out.pptx"
+        code, original = self.cli("export", deck, "-o", dest)
+        self.assertEqual(original["deck_fingerprint"], built["deck_fingerprint"])
+        self.assertNotIn("same_deck_as_last_export", original)
+        bp.write_text("slides: []", encoding="utf8")
+        code, same = self.cli("export", deck, "-o", dest)
+        self.assertTrue(same["same_deck_as_last_export"])
+        self.assertEqual(self.cli("patch", "text", deck, "-p", "2", "--id", "cover_title", "--text", "After")[0], 0)
+        code, edited = self.cli("export", deck, "-o", dest)
+        self.assertNotEqual(edited["deck_fingerprint"], built["deck_fingerprint"])
+        self.assertFalse(edited["same_deck_as_last_export"])
+
+    def test_closing_actions_are_reviewable_before_export(self):
+        from scripts.core.patch_deck import review_compiled_pages
+        deck, _ = self.build([dict(macro="closing_loop", title="Review", next_steps=["Pending approval"])])
+        action = review_compiled_pages(deck / "deck.pptd")["pages"][0]["actions"][0]
+        self.assertEqual(action[0], "close_act_1")
+        self.assertIn("Pending approval", action[1])
+
+    def test_review_is_bounded_and_read_only(self):
+        from scripts.core.patch_deck import review_compiled_pages
+        deck, _ = self.build([dict(macro="cover_editorial", title="Cover")])
+        p = deck / "deck.pptd"
+        entry = yaml.safe_load(p.read_text(encoding="utf8"))
+        entry["pages"] *= 26
+        p.write_text(yaml.safe_dump(entry), encoding="utf8")
+        before = p.read_bytes()
+        report = review_compiled_pages(p)
+        self.assertEqual(len(report["pages"]), 24)
+        self.assertEqual(report["remaining"], 2)
+        self.assertEqual(before, p.read_bytes())
+
+    def test_export_compares_written_file_and_keeps_source(self):
+        deck, _ = self.build([dict(macro="cover_editorial", title="Margin 19.2%")])
+        src = self.d/"材料.md"
+        src.write_text("Margin 19.2%\nOther 88%", encoding="utf8")
+        out = self.d/"成品.pptx"
+        args = ("export", deck, "--verify", self.d/"shots", "-o", out, "--source")
+        code, report = self.cli(*args, src)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["source_review"]["status"], "compared")
+        self.assertEqual(report["source_review"]["number_coverage"]["missing_rows"], [2])
+        old = out.read_bytes()
+        code, report = self.cli(*args, out)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out.read_bytes(), old)
+        reference = self.d/"ref.pptx"
+        reference.write_bytes(old)
+        code, report = self.cli(*args, reference)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["source_review"]["attribution"], {})
+        self.assertEqual(reference.read_bytes(), old)
+
+    def test_bad_source_does_not_block_native_delivery(self):
+        deck, _ = self.build([dict(macro="cover_editorial", title="Review")])
+        out = self.d/"out.pptx"
+        with patch.object(checker, "sync_playwright", side_effect=RuntimeError("no browser")):
+            code, result = self.cli("export", deck, "-o", out, "--verify", self.d/"shots",
+                                    "--source", self.d/"missing.txt")
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["source_review"]["status"], "unavailable")
+        self.assertNotIn("number_coverage", result["source_review"])
+        self.assertEqual(result["dom"]["status"], "unavailable")
+        self.assertEqual(len(Presentation(out).slides), 1)
+
+    def test_verified_export_rejects_errors_and_preserves_previous_file(self):
+        deck, _ = self.build([dict(macro="table_three_line", title="Grid", headers=["a","b"],
+                                  rows=[["one", "two", "three"]])])
+        out = self.d / "原稿.pptx"
+        out.write_bytes(b"previous")
+        code, r = self.cli("export", deck, "-o", out, "--verify", self.d / "预览")
+        self.assertNotEqual(code, 0)
+        self.assertFalse(r["exported"])
+        self.assertIn("TableGridError", [x["type"] for x in r["issues"]])
+        self.assertEqual(out.read_bytes(), b"previous")
+        self.assertFalse((self.d / "预览").exists())
+
+    def test_verified_export_error_has_bounded_text_context(self):
+        long = "⚙" * 80
+        text = {"elementId": "label", "elementType": "text", "bounds": [60, 100, 40, 26],
+                "content": {"text": "evidence " + long, "wrap": False, "fontSize": 15}}
+        deck, _ = self.build([{"title": "Example", "elements": [text]}])
+        code, r = self.cli("export", deck, "-o", self.d / "a.pptx", "--verify", self.d / "shots")
+        self.assertEqual(code, 1, r)
+        overflow = next(i for i in r["issues"] if i["type"] == "TextOverflow")
+        self.assertIn("evidence", overflow["detail"])
+        self.assertNotIn(long, overflow["detail"])
+        self.assertNotIn("lines", r)
+        self.assertFalse((self.d / "a.pptx").exists())
+
+    def test_verified_export_offline_degradation(self):
+        deck, _ = self.build([dict(macro="cover_editorial", title="Review")])
+        dest = self.d / "out.pptx"
+        args = ("export", deck, "-o", dest, "--verify", self.d / "shots")
+        with patch.object(checker, "sync_playwright", side_effect=RuntimeError("no browser")):
+            code, result = self.cli(*args)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["dom"]["status"], "unavailable")
+        self.assertIn("preview_error", result)
+        self.assertEqual(len(Presentation(dest).slides), 1)
+        with patch("scripts.core.renderer_html.render_deck_screenshots", side_effect=OSError("no preview")):
+            code, result = self.cli(*args)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["dom"]["status"], "complete")
+        self.assertIn("no preview", result["preview_error"])
+        self.assertNotIn("preview", result)
+
+    def test_verified_export_refreshes_changed_pages_only(self):
+        deck, _ = self.build([dict(macro="cover_editorial", title=t) for t in ("Alpha", "Beta")])
+        out = self.d / "报告.pptx"
+        args = ("export", deck / "deck.pptd", "--verify", self.d / "预览 图", "-o", out)
+        code, first = self.cli(*args)
+        self.assertEqual(code, 0, first)
+        self.assertEqual(first["dom"]["checked"], [1, 2])
+        self.assertEqual(first["preview"]["rendered_pages"], [1, 2])
+        sheet = Path(first["preview"]["contact_sheet"])
+        before = sheet.read_bytes()
+        rc, patch_result = self.cli("patch", "text", deck, "-p", 2, "--id", "cover_title", "--text", "Gamma")
+        self.assertEqual(rc, 0, patch_result)
+        code, last = self.cli(*args)
+        self.assertEqual(code, 0, last)
+        self.assertEqual(last["preview"]["reused_pages"], [1])
+        self.assertEqual(last["preview"]["rendered_pages"], [2])
+        self.assertNotEqual(before, sheet.read_bytes())
+        self.assertIn("Gamma", [s.text for s in Presentation(out).slides[1].shapes if s.has_text_frame])
+
+    def test_header_width_keeps_qualifiers(self):
+        from scripts.core.audit_pptx import _norm_label
+        self.assertEqual(_norm_label("产量(实际)"), _norm_label("产量（实际）"))
+        self.assertNotEqual(_norm_label("产量(实际)"), _norm_label("产量（计划）"))
+
+    def test_coverage_positive_sign_and_unit(self):
+        from scripts.core.audit_pptx import _number_coverage
+        def cover(src, dest):
+            return _number_coverage([{"numbers": [src]}], [{"numbers": [dest]}])["matched"]
+        self.assertEqual(cover("7.40", "+7.4"), 1)
+        self.assertEqual(cover("+8.2%", "8.2%"), 1)
+        for wrong in ("-7.4", "7.4%", "±7.4"):
+            self.assertEqual(cover("7.4", wrong), 0)
+
+    def test_typographic_signs_in_source_and_output(self):
+        from scripts.core.audit_pptx import _extract_cell_nums, _norm_number
+        self.assertEqual(_norm_number(_extract_cell_nums("－7")[0]), "-7")
+        self.assertEqual(_norm_number("＋7.50%"), "+7.5%")
+        def presentation(name, token):
+            prs = Presentation()
+            page = prs.slides.add_slide(prs.slide_layouts[6])
+            page.shapes.add_textbox(0, 0, Pt(400), Pt(40)).text = "变化 " + token
+            out = self.d / (name + ".pptx")
+            prs.save(out)
+            return out
+        src = presentation("source", "-12.3%")
+        for token in ("−12.30%", "－12.3%", "+12.3%", "12.3%", "±12.3%"):
+            with self.subTest(token=token):
+                status, r = self.cli("audit", presentation("new", token), "--source", src)
+                a = r["content"]
+                self.assertEqual(status, 0)
+                same = token[0] in ("−", "－")
+                self.assertEqual(a["number_coverage"]["matched"], int(same))
+                self.assertEqual(a["attribution"]["clean"], same)
+                if not same:
+                    self.assertIn("sign_changed", a["attribution"]["by_reason"])
+
+    def test_local_spec_exact_field(self):
+        code, result = self.cli("example", "--spec", "target_line", "yAxisIndex")
+        self.assertEqual(code, 0)
+        self.assertTrue(any("target_line" in x for x in result["lines"].values()))
+        lines = (ROOT / result["source"]).read_text(encoding="utf-8-sig").splitlines()
+        for n, line in result["lines"].items():
+            self.assertEqual(line, lines[int(n)-1].strip())
+        code, partial = self.cli("example", "--spec", "target_line", "../bad")
+        self.assertEqual(code, 1)
+        self.assertEqual(partial["unknown"], ["../bad"])
+        self.assertTrue(partial["lines"])
+
+    def test_export_receipt_reports_saved_objects(self):
+        from scripts.core.design_examples import lookup_examples
+        examples = lookup_examples(ROOT, ["chart_left_insights", "table_three_line"])
+        deck, _ = self.build([x["blueprint"]["slides"][0] for x in examples.values()])
+        out = self.d / "result.pptx"
+        code, result = self.cli("export", deck, "-o", out)
+        self.assertEqual(code, 0, result)
+        shapes = [s for page in Presentation(out).slides for s in page.shapes]
+        self.assertEqual(result["native_charts"], sum(s.has_chart for s in shapes))
+        self.assertEqual(result["native_tables"], sum(s.has_table for s in shapes))
+        self.assertEqual(result["embedded_workbooks"], 1)
+        group = result["chart_parts"][0]["groups"][0]
+        self.assertGreater(group["series"], 0)
+        self.assertTrue(group["value_axes"])
 
     def test_convert(self):
         prs = Presentation()

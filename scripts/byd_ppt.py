@@ -56,12 +56,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="byd_ppt.py", description="BYD Enterprise PPTD v2 Pure-Python CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_example = sub.add_parser("example", help="Look up packaged examples by macro, variant or effect")
-    p_example.add_argument("names", nargs="+")
+    mode = p_example.add_mutually_exclusive_group()
+    mode.add_argument("--query", help="Include short local backdrop and cutout paths for a topic")
+    mode.add_argument("--spec", action="store_true", help="Find fields in the local PPTD specification")
+    p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes")
 
     # compile
     p_comp = sub.add_parser("compile", help="Compile high-level blueprint YAML into standard .pptd v2 directory")
     p_comp.add_argument("blueprint", type=Path)
     p_comp.add_argument("-o", "--output", type=Path, required=True)
+    p_comp.add_argument("--source", type=Path, help="Find original passages near draft claims (MD, TXT, CSV or PPTX)")
     p_comp.add_argument("--force", action="store_true", help="Overwrite a locally patched/existing deck after auto-saving a rollback snapshot")
 
     # check
@@ -86,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     p_exp = sub.add_parser("export", help="Export .pptd v2 directory to 100%% native editable .pptx")
     p_exp.add_argument("deck", type=Path)
     p_exp.add_argument("-o", "--output", type=Path, required=True)
+    p_exp.add_argument("--verify", type=Path, metavar="SHOTS", help="Check the deck and update all previews in SHOTS before export")
+    p_exp.add_argument("--source", type=Path, help="Compare the saved file to an original PPTX or UTF-8 MD/TXT/CSV with --verify")
     p_exp.add_argument("--keep-custom-fonts", action="store_true", help="Keep custom display font names instead of OS-safe mapping")
 
     # convert
@@ -96,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_audit = sub.add_parser("audit", help="Inspect PPTX geometry, text/number outline, or compare output with original and reference")
     p_audit.add_argument("pptx", type=Path)
-    p_audit.add_argument("--source", type=Path, help="Original PPTX whose content should be preserved")
+    p_audit.add_argument("--source", type=Path, help="Original PPTX for preservation, or UTF-8 MD/TXT/CSV for numeric coverage by row")
     p_audit.add_argument("--reference", type=Path, help="Reference PPTX for layout comparison")
     p_audit.add_argument("--pairs", help="Output:reference page pairs, e.g. 1:1,3:5")
     p_audit.add_argument("--outline", action="store_true", help="Include per-page text outline and key numbers")
@@ -105,11 +111,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # patch
     p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
-    p_pat.add_argument("action", choices=["text", "el", "theme", "delete", "rollback"])
+    p_pat.add_argument("action", choices=["list", "text", "el", "theme", "delete", "rollback"], help="list reads element IDs, positions and current values without changing the deck")
     p_pat.add_argument("deck", type=Path)
-    p_pat.add_argument("-p", "--page", type=int, default=1)
+    p_pat.add_argument("-p", "--page", default="1", help="One page, or comma-separated pages for list only")
     p_pat.add_argument("--id", dest="element_id", type=str, default="")
-    p_pat.add_argument("--text", type=str, default="")
+    p_pat.add_argument("--text", type=str, default=None)
     p_pat.add_argument("--bounds", type=str, default=None, help="x,y,w,h for patch el")
     p_pat.add_argument("--font-size", dest="font_size", type=float, default=None, help="fontSize pt for patch el")
     p_pat.add_argument("--fit", type=str, default=None, help="cover|contain|fill (or cover:bottom shorthand) for patch el")
@@ -168,12 +174,18 @@ def main(argv: list[str] | None = None) -> int:
 
 def _run(args, emit) -> int:
     if args.cmd == "example":
-        from scripts.core.design_examples import lookup_examples
-        emit({"ok": True, "examples": lookup_examples(ROOT, args.names)})
-        return 0
+        from scripts.core.design_examples import example_result, lookup_fields
+        result = lookup_fields(ROOT, args.names) if args.spec else example_result(ROOT, args.names)
+        if args.query and args.query.strip():
+            from scripts.core.design_examples import visual_options
+            result["visual_options"] = visual_options(args.query)
+        emit(result)
+        return 0 if result["ok"] else 1
 
     if args.cmd == "compile":
-        from scripts.core.schema import DeckOverwriteConflictError
+        if args.source and args.source.resolve().is_relative_to(args.output.resolve()):
+            raise ValueError("Keep source files outside the compiled deck")
+        from scripts.core.schema import DeckOverwriteConflictError, read_deck_state
         from scripts.core.skeleton_expander import compile_blueprint_to_pptd
         report: dict[str, object] = {}
         try:
@@ -199,6 +211,17 @@ def _run(args, emit) -> int:
                 **report,
             })
             return 1
+        from scripts.core.patch_deck import review_compiled_pages
+        state = read_deck_state(entry.parent) or {}
+        report["deck_fingerprint"] = state.get("current_fingerprint")
+        page_text = {} if args.source else None
+        report["review"] = review_compiled_pages(entry, page_text=page_text)
+        if args.source:
+            try:
+                from scripts.core.audit_pptx import source_excerpts
+                report["source_excerpts"] = source_excerpts(args.source, report["review"], page_text)
+            except Exception as exc:
+                report["source_excerpts"] = {"status": "unavailable", "error": type(exc).__name__}
         emit({"ok": True, "pptd": str(entry), **report})
         return 0
 
@@ -235,12 +258,55 @@ def _run(args, emit) -> int:
     if args.cmd == "export":
         from scripts.core.exporter_pptx import export_pptd_to_pptx
         report: dict[str, object] = {}
-        out = export_pptd_to_pptx(
-            args.deck,
-            args.output,
-            safe_office_fonts=not args.keep_custom_fonts,
-            report=report,
-        )
+        from contextlib import nullcontext
+        from scripts.core.schema import deck_write_lock, find_pptd_entry
+        entry = find_pptd_entry(args.deck)
+        if not entry:
+            raise ValueError("Expected a .pptd file or deck directory")
+        if args.source:
+            if not args.verify:
+                raise ValueError("Use --source with --verify, or audit an existing PPTX")
+            if args.output.resolve() == args.source.resolve() or (args.output.exists() and args.source.exists()
+                    and args.output.samefile(args.source)):
+                raise ValueError("Keep the original source separate from the exported PPTX")
+        lock = deck_write_lock(entry.parent, action="verified_export") if args.verify else nullcontext()
+        with lock:
+            if args.verify:
+                from scripts.core.checker import check_deck_full
+                checked = check_deck_full(args.deck)
+                if not checked["ok"]:
+                    # JSON issues already carry the details. Avoid duplicating the entire failure.
+                    checked.pop("lines", None)
+                    emit({**checked, "error_type": "CheckError", "exported": False})
+                    return 1
+                report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
+                if checked["dom"]["status"] != "unavailable":
+                    try:
+                        from scripts.core.renderer_html import render_deck_screenshots
+                        preview = render_deck_screenshots(args.deck, out_dir=args.verify)
+                        report["preview"] = preview
+                    except Exception as exc:
+                        report["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
+                else:
+                    report["preview_error"] = "Browser unavailable"
+            out = export_pptd_to_pptx(
+                args.deck, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
+            )
+            if args.source:
+                # Optional evidence is separate from layout verification. A reader
+                # failure must never erase or misreport a successful native export.
+                try:
+                    from scripts.core.audit_pptx import audit_pptx
+                    content = audit_pptx(out, source=args.source, limit=8)["content"]
+                    review = {"status": "compared", "number_coverage": content["number_coverage"],
+                              "scope": "仅核数字。缺项先看原文、符号和图表系列单位。事实一致就保留，勿为日期或数字写法重导。"}
+                    if "attribution" in content:
+                        review.update(attribution=content["attribution"]["by_reason"],
+                                      unreadable_source=content["unreadable_source_count"],
+                                      unreadable_output=content["unreadable_output_count"])
+                    report["source_review"] = review
+                except Exception as exc:
+                    report["source_review"] = {"status": "unavailable", "error": type(exc).__name__}
         emit({"ok": True, "pptx": str(out), **report})
         return 0
 
@@ -270,12 +336,25 @@ def _run(args, emit) -> int:
     if args.cmd == "patch":
         from scripts.core.patch_deck import (
             delete_slide,
+            list_slide_elements,
             patch_slide_element,
             patch_slide_text,
             rollback_deck,
             switch_deck_theme,
         )
-        if args.action == "text":
+        if args.action == "list" and "," in args.page:
+            nums = list(dict.fromkeys(int(n) for n in args.page.split(",")))
+            if len(nums) > 4:
+                raise ValueError("List up to four pages per query")
+            emit({"ok": True, "status": "read_only",
+                  "pages": [list_slide_elements(args.deck, n, args.element_id) for n in nums]})
+            return 0
+        args.page = int(args.page)
+        if args.action == "list":
+            res = list_slide_elements(args.deck, args.page, args.element_id)
+        elif args.action == "text":
+            if args.text is None:
+                raise ValueError("patch text requires --text. Use an explicit empty string to clear text.")
             res = patch_slide_text(args.deck, args.page, args.element_id, args.text)
         elif args.action == "el":
             bounds_list = [float(x.strip()) for x in args.bounds.split(",")] if args.bounds else None

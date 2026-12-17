@@ -155,6 +155,18 @@ def main():
     if args.quick and args.compare:
         parser.error("--compare requires measured runs")
     base = json.loads((FIXTURES / "v4.0.json").read_text(encoding="utf-8"))
+    # ISS-078. Independent 907612b export after removing the wrong-axis overlay
+    # from the example. The original 226 fingerprints remain archived unchanged.
+    combo = json.loads((FIXTURES / "combo-axis.json").read_text(encoding="utf-8"))
+    base["cases"]["original"].update(combo)
+    base["commit"] += "+combo-axis-907612b"
+    # ISS-084/085/089. Four RGBA cutouts recomposed from source and the original
+    # combo XML with only three light-bar label overrides. The pilot
+    # motor now fills the same width as browser object-fit: contain.
+    changes = json.loads((FIXTURES / "media-and-labels.json").read_text(encoding="utf-8"))
+    for case, entries in changes.items():
+        base["cases"][case].update(entries)
+    base["commit"] += "+media-and-labels+contain"
     workspace = ROOT / "workspace"
     workspace.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="t01-", dir=workspace))

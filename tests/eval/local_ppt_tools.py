@@ -6,6 +6,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import subprocess
+import time
 import sys
 
 import yaml
@@ -21,24 +22,24 @@ def tool(name, desc, required, **props):
 
 
 TOOLS = [
-    tool("read_file", "读取会话文件或 references 下的资料。支持目录、文本、CSV、XLSX。offset 为字符偏移。PPTX 请用 ppt audit 或 convert。",
-         ["path"], path="string", offset="integer"),
-    tool("write_file", "在会话中写蓝图 YAML、JSON 或 brief.md。append=true 可以分段追加。覆盖时传完整内容。",
-         ["path", "content"], path="string", content="string", append="boolean"),
+    tool("read_file", "读取会话文件或 references 下的资料。支持目录、文本、CSV、XLSX。offset 为字符偏移。query 可定位下一处原文并返回附近内容。PPTX 请用 ppt audit 或 convert。",
+         ["path"], path="string", offset="integer", query="string"),
+    tool("write_file", "在会话中写蓝图 YAML、JSON 或 brief.md。append=true 可以分段追加。改一处可传唯一原文 old_text 和替换片段 content，省去整篇重写。",
+         ["path", "content"], path="string", content="string", append="boolean", old_text="string"),
     tool("ppt", '运行本地 ppt 命令。args 只传子命令和各参数，如 ["compile","brief.yaml","-o","deck"]。'
-         '所有路径相对会话目录。compile/convert/screenshot/export 须给 -o，check 使用 --json。'
+         '所有路径相对会话目录。compile/convert/screenshot/export 须给 -o，check 使用 --json。compile 返回标题与结论，加 --source 原件可同屏核对原文片段。export --verify shots 同时检查并生成预览，可加 --source 原文件核数。example 可批取多个示例，example --spec 查字段。patch list deck -p 1,3 只读查多页对象，写操作限单页。'
          '可用 example,media,probe-media,style-dna,compile,convert,check,screenshot,patch,export,audit。',
          ["args"], args="array"),
-    tool("read_image", "按需查看本地截图或素材，优先联系表，最多两次；不可用时离线兜底。", ["path"], path="string", question="string"),
+    tool("read_image", "按需看构图墙、截图或 media 返回的 file 短路径。question 可说明想比较的构图，最多两次；不可用时离线兜底。", ["path"], path="string", question="string"),
     tool("text2img-drawer", "请求宿主生图。若不可用，使用本地素材或原生排版。", ["prompt"], prompt="string"),
 ]
 FILES = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".page", ".pptd", ".xlsx"}
 NO_VALUE = {"--force", "--content-only", "--full", "--outline", "--json", "--no-sheet",
             "--refresh", "--update-sheet", "--brand-logo", "--no-brand-logo", "--keep-custom-fonts",
-            "--recommend-deck", "--help"}
+            "--recommend-deck", "--help", "--spec"}
 VALUE = {"--query", "--tone", "--top", "--category", "--scenario", "--level", "-p", "--page",
          "--pairs", "--limit", "--id", "--text", "--bounds", "--font-size", "--fit", "--fit-pos",
-         "--fill", "--theme", "--brand", "--rev", "--scale"}
+         "--fill", "--theme", "--brand", "--rev", "--scale", "--verify"}
 COMMANDS = {"example", "media", "probe-media", "style-dna", "compile", "convert",
             "check", "screenshot", "patch", "export", "audit"}
 
@@ -55,7 +56,12 @@ def relative(s):
 
 def validate_blueprint(path):
     # Validate indirect paths as well as CLI paths before invoking the real compiler.
-    data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except yaml.MarkedYAMLError as exc:
+        mark = exc.problem_mark
+        where = f"line {mark.line+1}, column {mark.column+1}" if mark else "unknown line"
+        raise ValueError(f"YAML at {where}: {exc.problem}") from exc
     seen = set()
 
     def visit(v, key=""):
@@ -80,13 +86,24 @@ class LocalTools:
     def __init__(self, root, work):
         self.root, self.work = root.resolve(), work.resolve()
         self.decks = {}
+        self.compile_targets = set()
+        self.entries = {}
         self.exports = {}
+        self.export_ready_at = None
         self.export_sources = {}
+        self.preview_pages = {}
+        self.checked_pages = {}
 
     def path(self, name, write=False):
         rel = Path(relative(name))
         prefix = rel.parts[0] if rel.parts else ""
-        if prefix.lower() in {"references", "skill.md"}:
+        if prefix.lower() == "assets":
+            # Only expose the shipped theme catalogue, never the whole asset tree.
+            if write or rel.as_posix() not in {"assets/themes", "assets/themes/themes.json",
+                                              "assets/themes/themes_picker.png", "assets/themes/design_gallery.jpg"}:
+                raise ValueError("Only assets/themes is readable. Use ppt example for brands, themes and layouts, ppt media for assets.")
+            base = self.root / "assets" / "themes"
+        elif prefix.lower() in {"references", "skill.md"}:
             if write:
                 raise ValueError("Read only")
             base = self.root / prefix
@@ -97,6 +114,18 @@ class LocalTools:
             raise ValueError("Outside writable area")
         return p
 
+    def image_path(self, name):
+        """Allow reading only catalogued images, without exposing the asset tree."""
+        rel = relative(name).removeprefix("assets/curated_media/")
+        if rel.startswith(("covers_16x9/", "chapters_16x9/", "cutouts_png/", "insets_4x3/")):
+            base = self.root / "assets/curated_media"
+            src = (base / rel).resolve()
+            manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+            if src.is_relative_to(base) and any(it.get("file") == rel for it in manifest[rel.split("/")[0]]):
+                return src
+            raise ValueError("Use a file returned by media")
+        return self.path(name)
+
     def invoke(self, name, params, remaining):
         if name in {"read_image", "text2img-drawer"}:
             return {"available": False, "message": "未接入宿主视觉或生图工具。请按离线兜底继续，不要声称已读图。"}
@@ -104,6 +133,8 @@ class LocalTools:
             p = self.path(params["path"])
             if p.is_dir():
                 return sorted(x.name + ("/" if x.is_dir() else "") for x in p.iterdir())[:300]
+            if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                raise ValueError("Use read_image for images")
             if p.suffix.lower() not in FILES or p.stat().st_size > 5_000_000:
                 raise ValueError("Unsupported or large input. For PPTX use ppt audit --outline.")
             if p.suffix.lower() == ".xlsx":
@@ -116,16 +147,35 @@ class LocalTools:
             else:
                 text = p.read_text(encoding="utf-8-sig")
             start = max(0, int(params.get("offset", 0)))
+            query = params.get("query")
+            if query:
+                hit = text.find(query, start)
+                if hit < 0:
+                    return {"content": "", "match": None, "length": len(text)}
+                lo = max(0, hit - 300)
+                return {"content": text[lo:hit+len(query)+300], "offset": lo,
+                        "match": hit, "length": len(text)}
             return {"content": text[start:start+12000], "length": len(text)}
         if name == "write_file":
             p = self.path(params["path"], True)
             if p.suffix.lower() not in {".yaml", ".yml", ".md", ".json"}:
                 raise ValueError("Write a blueprint or brief only")
-            if any(p.is_relative_to(d) for d in self.decks):
+            if any(p.is_relative_to(d) for d in self.decks.keys() | self.compile_targets):
                 raise ValueError("Use patch to edit a deck")
+            content = params["content"]
+            if not isinstance(content, str):
+                raise ValueError("Expected text content")
+            if "old_text" in params:
+                old = params["old_text"]
+                if not isinstance(old, str) or not old or params.get("append"):
+                    raise ValueError("Provide a nonempty old_text without append")
+                original = p.read_text(encoding="utf-8")
+                if old not in original or original.find(old) != original.rfind(old):
+                    raise ValueError("old_text must match exactly once. Locate it with read_file query.")
+                content = original.replace(old, content, 1)
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a" if params.get("append") else "w", encoding="utf-8") as f:
-                f.write(params["content"])
+                f.write(content)
             return {"written": params["path"], "bytes": p.stat().st_size}
         if name != "ppt":
             raise ValueError("Unknown tool")
@@ -146,6 +196,8 @@ class LocalTools:
             if s in NO_VALUE:
                 continue
             if s in VALUE | {"-o", "--output", "--source", "--reference"}:
+                if i >= len(rest):
+                    raise ValueError(f"Missing value for {s}")
                 val = rest[i]
                 i += 1
                 if val.startswith("-"):
@@ -154,6 +206,10 @@ class LocalTools:
                     if out is not None:
                         raise ValueError("Duplicate output path")
                     out = self.path(val, True)
+                elif s == "--verify":
+                    if cmd != "export":
+                        raise ValueError("Use --verify with export")
+                    self.path(val, True)
                 elif s in {"--source", "--reference"}:
                     self.path(val)
                 elif s == "--scale" and not 0.25 <= float(val) <= 3:
@@ -161,30 +217,37 @@ class LocalTools:
                 continue
             paths.append(self.path(s))
         deck = None
+        if cmd == "patch" and len(rest) == 2 and rest[1] == "--help" and rest[0] in {
+                "list", "el", "text", "theme", "delete", "rollback"}:
+            rest = ["--help"]
         if "--help" in rest and rest != ["--help"]:
             raise ValueError("Use help separately")
         if "--help" not in rest:
             if cmd in {"compile", "convert", "screenshot", "export"} and out is None:
                 raise ValueError("Specify -o output")
             if cmd in {"compile", "convert"}:
-                if any(out != d and (out.is_relative_to(d) or d.is_relative_to(out)) for d in self.decks):
+                if any(out != d and (out.is_relative_to(d) or d.is_relative_to(out)) for d in self.decks.keys() | self.compile_targets):
                     raise ValueError("Use independent deck directories")
                 if out in self.decks and cmd == "convert":
                     raise ValueError("Use a fresh directory")
-                if out not in self.decks and out.exists():
+                # A failed compile can leave copied media behind. Only the session
+                # that claimed a fresh output may retry there. The CLI still checks
+                # locks and refuses to overwrite a patched deck without --force.
+                retry = cmd == "compile" and out in self.compile_targets
+                if out not in self.decks and out.exists() and not retry:
                     raise ValueError("Use a fresh output directory")
                 if cmd == "compile":
+                    if not paths:
+                        raise ValueError("Specify the blueprint file")
                     validate_blueprint(paths[0])
+                    self.compile_targets.add(out)
             if cmd in {"check", "screenshot", "export", "patch"}:
+                if len(paths) < (2 if cmd == "patch" else 1):
+                    raise ValueError(f"Specify a deck. See ppt {cmd} --help")
                 deck = paths[1 if cmd == "patch" else 0]
-                if deck.name == "deck.pptd":
-                    deck = deck.parent
+                deck = self.entries.get(deck, deck)
                 if deck not in self.decks:
                     raise ValueError("Use a session deck from compile or convert")
-                if cmd in {"patch", "check"}:
-                    self.decks[deck]["checked"] = False
-                if cmd in {"patch", "screenshot"}:
-                    self.decks[deck]["preview"] = False
             if cmd == "export" and out.suffix.lower() != ".pptx":
                 raise ValueError("Use .pptx output")
         env = {k: v for k, v in os.environ.items()
@@ -192,27 +255,64 @@ class LocalTools:
         proc = subprocess.run([sys.executable, "-X", "utf8", str(self.root/"scripts/byd_ppt.py"), cmd, *rest],
                               cwd=self.work, env=env, capture_output=True, encoding="utf-8", errors="replace",
                               timeout=min(120, remaining))
+        if rest == ["--help"]:
+            return {"ok": proc.returncode == 0, "help": (proc.stdout or proc.stderr)[:4000]}
         try:
             result = json.loads(proc.stdout)
         except ValueError:
             return {"ok": False, "detail": (proc.stderr or proc.stdout)[-2400:]}
         if cmd == "screenshot":
             result["ok"] = proc.returncode == 0 and bool(result.get("pages")) and not result.get("external_urls_blocked")
+        if cmd in {"check", "export"} and "dom" in result:
+            if any(issue.get("fixed") for issue in result.get("issues", [])):
+                self._invalidate(deck)
+            if result.get("error_count") or result["dom"]["status"] != "complete":
+                self.checked_pages[deck] = set()
+            elif not ({"-p", "--page"} & set(rest)):
+                self.checked_pages[deck] = set(result["dom"]["checked"])
+            self._sync(deck)
+        if cmd == "compile" and result.get("pptd"):
+            self._invalidate(out)
+            self.decks.pop(out, None)
         if proc.returncode == 0 and result.get("ok"):
-            if cmd in {"patch", "compile"}:
-                changed = deck if cmd == "patch" else out
-                for path, source in self.export_sources.items():
-                    if source == changed:
-                        self.exports.pop(path, None)
+            if cmd == "patch" and result.get("status") not in {"read_only", "unchanged"}:
+                self._invalidate(deck, result.get("page") if rest[0] in {"text", "el"} else None)
             if cmd in {"compile", "convert"}:
+                entry = (self.work / result["pptd"]).resolve()
+                if entry.parent == out:
+                    self.entries[entry] = out
                 self.decks[out] = dict(checked=False, preview=False, clean=not (
                     result.get("missing_media") or result.get("truncated_details")))
-            elif cmd == "check" and not ({"-p", "--page"} & set(rest)):
-                self.decks[deck]["checked"] = (not result.get("error_count")
-                                                and result.get("dom", {}).get("status") == "complete")
-            elif cmd == "screenshot":
-                self.decks[deck]["preview"] = bool(result.get("pages"))
-            elif cmd == "export" and out.is_file():
+            if cmd in {"screenshot", "export"}:
+                preview = result if cmd == "screenshot" else result.get("preview", {})
+                if preview.get("pages") and not preview.get("external_urls_blocked"):
+                    pages = self.preview_pages.setdefault(deck, set())
+                    pages.update(preview["rendered_pages"])
+                    pages.update(preview["reused_pages"])
+                self._sync(deck)
+            if cmd == "export" and out.is_file():
+                self.export_ready_at = time.monotonic()
                 self.export_sources[out] = deck
                 self.exports[out] = dict(self.decks[deck], images=not result.get("skipped_images"))
+                result["verification"] = dict(self.exports[out])
         return result
+
+    def _invalidate(self, deck, page=None):
+        for path, source in self.export_sources.items():
+            if source == deck:
+                self.exports.pop(path, None)
+        self.checked_pages[deck] = set()
+        if page is None:
+            self.preview_pages[deck] = set()
+        else:
+            self.preview_pages.setdefault(deck, set()).discard(page)
+        if deck in self.decks:
+            self._sync(deck)
+
+    def _sync(self, deck):
+        checked = self.checked_pages.get(deck, set())
+        state = self.decks[deck]
+        state.update(checked=bool(checked), preview=bool(checked) and checked <= self.preview_pages.get(deck, set()))
+        for path, source in self.export_sources.items():
+            if source == deck and path in self.exports:
+                self.exports[path].update(state)

@@ -27,7 +27,7 @@ def load_themes() -> dict[str, Any]:
     return json.loads(THEMES_PATH.read_text(encoding="utf-8")).get("themes", {})
 
 
-def resolve_theme_id(theme_ref: Any) -> str:
+def resolve_theme_id(theme_ref: Any, *, strict: bool = False) -> str:
     """Resolve exact theme ID, legacy alias, OR 1-based picker number (e.g. '1', '#13', 13) to canonical theme_id."""
     themes = load_themes()
     if not themes:
@@ -43,6 +43,8 @@ def resolve_theme_id(theme_ref: Any) -> str:
         idx = int(cleaned)
         if 1 <= idx <= len(keys):
             return keys[idx - 1]
+    if strict:
+        raise ValueError("Unknown --theme. See ppt example for theme IDs and --brand IDs.")
     return keys[0]
 
 

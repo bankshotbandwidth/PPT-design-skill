@@ -1,0 +1,13 @@
+title: 封面构图
+theme_id: "1"
+slides:
+  - macro: cover_split_image
+    slug: poster
+    variant: center_poster
+    title: 走进研发园区
+    image: covers_16x9/cov_01_mgmt_01.jpg
+  - macro: cover_split_image
+    slug: overlay
+    variant: split_overlay
+    title: 晶圆制造技术交流
+    image: covers_16x9/cov_02_tech_01.jpg

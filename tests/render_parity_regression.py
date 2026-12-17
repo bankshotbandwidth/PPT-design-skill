@@ -25,7 +25,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import yaml
 from PIL import Image, ImageDraw
 
@@ -423,6 +422,8 @@ def render_pptx_to_pngs(
 
 def compare_page_images(browser_png: Path, office_png: Path, out_triptych: Path) -> dict[str, Any]:
     """Compute anti-alias-tolerant pixel diff & band-level breakdown, and save 3-panel inspection PNG."""
+    import numpy as np  # Only the Office pixel comparison needs NumPy.
+
     im_b = Image.open(browser_png).convert("RGB")
     im_o = Image.open(office_png).convert("RGB")
     if im_o.size != im_b.size:

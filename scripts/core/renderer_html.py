@@ -33,6 +33,12 @@ from ..shared.icons import get_icon_svg
 from .schema import (
     DEFAULT_CHART_PALETTE,
     chart_hole_percent,
+    chart_series_color,
+    lower_line_labels,
+    chart_range,
+    secondary_series,
+    bar_label_color,
+    show_combo_values,
     extract_fit_position,
     find_pptd_entry,
     format_css_object_position,
@@ -686,10 +692,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
     legend_cfg = el.get("legend", True)
     show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
     series_types_all = {str(s.get("type", "bar")) for s in series}
-    has_dual_axis = ("bar" in series_types_all and "line" in series_types_all) or any(
-        s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary")
-        for s in series
-    )
+    mixed = {"bar", "line"} <= series_types_all
+    has_dual_axis = any(secondary_series(s, mixed) for s in series)
     bot_pad = 44 if show_legend else 28
     left_pad = 44
     right_pad = 42 if has_dual_axis else 16
@@ -927,9 +931,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         ncat = max(1, len(cats))
 
         def _is_sec(s_item: dict[str, Any]) -> bool:
-            if s_item.get("yAxisIndex") in (1, "1", "right", "secondary") or s_item.get("axis") in ("right", "secondary"):
-                return True
-            return has_dual_axis and s_item.get("type") == "line"
+            return secondary_series(s_item, mixed)
 
         pri_vals = [0.0]
         sec_vals: list[float] = []
@@ -964,21 +966,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                 pri_vals.append(float(tl_pre["value"]))
             except (ValueError, TypeError):
                 pass
-        vmin = min(pri_vals)
-        vmax = max(pri_vals)
-        if vmax == vmin:
-            vmax = vmin + 10.0
-        if stack_mode != "percent":
-            vmax *= 1.14
-
-        if sec_vals:
-            svmin = min(0.0, min(sec_vals))
-            svmax = max(sec_vals)
-            if svmax == svmin:
-                svmax = svmin + 10.0
-            svmax *= 1.18
-        else:
-            svmin, svmax = vmin, vmax
+        vmin, vmax = (0.0, 100.0) if stack_mode == "percent" else chart_range(pri_vals)
+        svmin, svmax = chart_range(sec_vals, True) if sec_vals else (vmin, vmax)
 
         def _y_pos(v: float) -> float:
             return top_pad + plot_h - ((v - vmin) / (vmax - vmin)) * plot_h
@@ -1013,6 +1002,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             cat_fw = ' font-weight="700"' if is_hl_cat else ""
             parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="10.5"{cat_fw} text-anchor="middle" fill="{cat_fill}">{html_lib.escape(cat)}</text>')
 
+        lower_labels = lower_line_labels(el)
         # Draw bar series
         bar_idx = 0
         dim_css = _hex_to_css(dim_color_ref, tc, "#CBD5E1")
@@ -1020,7 +1010,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
         for s_idx, s in enumerate(series):
             stype = s.get("type", "bar")
             yi = col_idx.get((s.get("encode") or {}).get("y"), 1)
-            col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+            col = _hex_to_css(chart_series_color(s, palette[s_idx % len(palette)]), tc, palette[s_idx % len(palette)])
             hl_css = _hex_to_css(hl_color_ref, tc, col) if hl_color_ref else col
             if stype == "bar" and is_stacked_bar:
                 group_w = slot_w * 0.58
@@ -1042,6 +1032,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             elif stype == "bar":
                 group_w = slot_w * 0.64
                 bw_i = group_w / nbars
+                show_values = not mixed or show_combo_values([str(float(row[yi] or 0)) for row in rows])
                 for ci, r in enumerate(rows):
                     val = float(r[yi] or 0)
                     cat_name = cats[ci] if ci < len(cats) else ""
@@ -1059,9 +1050,11 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                         lbl_fill = text_col
                         lbl_fw = "600"
                     parts.append(f'<rect x="{x0:.1f}" y="{y_top:.1f}" width="{max(4, bw_i - 2):.1f}" height="{bar_h:.1f}" rx="3" fill="{bar_fill}"/>')
+                    if not show_values:
+                        continue
                     if has_dual_axis and bar_h >= 22:
-                        # Dual-axis combo chart: place bar value cleanly inside bar base in crisp white to avoid any line label collision
-                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{base_y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#FFFFFF">{val:g}</text>')
+                        ink = bar_label_color(bar_fill)
+                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{base_y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{ink}">{val:g}</text>')
                     else:
                         parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
                     # Focus callout pill + downward pointer arrow above highlighted bar
@@ -1115,12 +1108,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             elif stype in ("line", "area"):
                 y_fn = _y_pos_sec if _is_sec(s) else _y_pos
                 val_sfx = sec_suffix if _is_sec(s) else ""
+                point_ids = []
                 pts = []
                 for ci, r in enumerate(rows):
                     if r[yi] is None:
                         continue
                     cx = left_pad + (ci + 0.5) * slot_w
                     cy = y_fn(float(r[yi]))
+                    point_ids.append(ci)
                     pts.append((cx, cy, float(r[yi])))
                 if pts:
                     if stype == "area":
@@ -1128,9 +1123,10 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                         parts.append(f'<path d="{area_d}" fill="{col}" fill-opacity="0.16"/>')
                     d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
                     parts.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.2"/>')
-                    for x, y, val in pts:
+                    for ci, (x, y, val) in zip(point_ids, pts):
+                        label_y = y + 15 if (s_idx, ci) in lower_labels else y - 8
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
-                        parts.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
+                        parts.append(f'<text x="{x:.1f}" y="{label_y:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
 
         # Optional target_line threshold overlay (dashed horizontal benchmark + collision-free top-right header pill)
         tl_cfg = el.get("target_line") or el.get("targetLine")
@@ -1183,7 +1179,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             lx = left_pad
             ly = bh - 8
             for s_idx, s in enumerate(series):
-                col = _hex_to_css(s.get("fill") or s.get("lineColor") or palette[s_idx % len(palette)], tc, palette[s_idx % len(palette)])
+                col = _hex_to_css(chart_series_color(s, palette[s_idx % len(palette)]), tc, palette[s_idx % len(palette)])
                 name = str(s.get("name") or (s.get("encode") or {}).get("y") or f"S{s_idx+1}")
                 parts.append(f'<rect x="{lx}" y="{ly - 8}" width="10" height="8" rx="1.5" fill="{col}"/>')
                 parts.append(f'<text x="{lx + 14}" y="{ly}" font-size="10.5" fill="{muted_col}">{html_lib.escape(name)}</text>')
