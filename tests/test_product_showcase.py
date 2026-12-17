@@ -92,7 +92,9 @@ class ProductShowcase(unittest.TestCase):
 
     def test_opaque_and_missing_images(self):
         a = dict(self.motor, image=PHOTO, effects=[RECT])
-        p = self.build(a, dict(a, image_shape="cutout"), dict(a, image="missing.png"))
+        p = self.build(a, dict(a, image_shape="cutout"))
+        with self.assertRaisesRegex(ValueError, "missing.png"):
+            self.build(a, dict(a, image_shape="cutout"), dict(a, image="missing.png"))
         self.assertEqual([r["status"] for r in self.report["resolved_effects"]], ["skipped"] * 3)
         self.assertTrue(self.report["missing_media"])
         self.assertNotIn("left_cutout_backdrop", p[0])

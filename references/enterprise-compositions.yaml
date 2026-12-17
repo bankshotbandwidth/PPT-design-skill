@@ -1,0 +1,26 @@
+title: 园区能源项目评审
+theme_id: "1"
+slides:
+  - macro: chapter_divider
+    variant: classic_line
+    slug: scope
+    number: "02"
+    title: 园区供电方案
+    subtitle: 屋顶发电与储能评审
+    image: chapters_16x9/ch_dark_02.jpg
+    cutout: cutouts_png/cut_07_green_energy.png
+  - macro: image_left_points
+    variant: image_left
+    slug: status
+    title: 光伏已并网，储能仍在评审
+    image: insets_4x3/ins_28.jpg
+    image_caption: 园区微网概念示意
+    points:
+      - {heading: 屋顶发电, body: 一期屋顶光伏已并网，优先供车间照明使用。}
+      - {heading: 储能评审, body: 容量和接入位置尚未确定，本期供电量不含储能。}
+  - macro: closing_loop
+    variant: banner_echo
+    slug: visit
+    image: covers_16x9/cov_illus_10.jpg
+    title: 欢迎参观能源控制室
+    subtitle: 现场查看屋顶发电与车间用电曲线

@@ -182,8 +182,8 @@ class Feedback(unittest.TestCase):
         out = self.d / "pictures.pptx"
         export_pptd_to_pptx(deck, out)
         self.assertEqual(sum(s._element.tag == qn("p:pic") for s in Presentation(out).slides[0].shapes), 7)
-        _, report = self.build([{"layout": {"elementType": "image", "src": "media/no.png"}}])
-        self.assertEqual(report["missing_media"], ["media/no.png"])
+        with self.assertRaisesRegex(ValueError, "media/no.png"):
+            self.build([{"layout": {"elementType": "image", "src": "media/no.png"}}])
 
     def test_combo_line_label_positions_follow_crossing_and_ties(self):
         from scripts.core.renderer_html import _render_chart_svg
@@ -335,6 +335,53 @@ class Feedback(unittest.TestCase):
         self.assertEqual(result["elements"][0]["fit"]["mode"], "contain")
         self.assertEqual(snapshot(), edited)
 
+    def test_combined_lookup_preserves_actual_points_and_theme(self):
+        pts = ["工厂发电 4.8 MW", "储能方案仍在评审"]
+        code, result = self.cli("example", "image_right", "--theme", "2", "--query", "园区 光伏",
+                                "--spec", "image_fit", "cutout", "cutout", "--text", pts[0], "--text", pts[1])
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["spec"]["matched_fields"], ["image_fit", "cutout"])
+        self.assertEqual(result["theme"]["theme_id"], result["examples"]["image_right"]["blueprint"]["theme_id"])
+        body = [s for s in result["slide_fragments"] if "points" in s]
+        self.assertEqual(len(body), 3)
+        for slide in body:
+            self.assertEqual([p["body"] for p in slide["points"]], pts)
+        code, mixed = self.cli("example", "hero", "--spec", "invalid_field", "--query", "网关")
+        self.assertEqual(code, 1)
+        self.assertIn("hero", mixed["examples"])
+        self.assertTrue(mixed["visual_options"]["cover_editorial.cutout"])
+
+    def test_changes_and_claims_use_separate_baselines(self):
+        bp, source, deck = self.d/"p.yaml", self.d/"src.md", self.d/"deck"
+        def compile_title(title):
+            bp.write_text(yaml.safe_dump({"slides": [{"macro":"cover_editorial", "title":title}]}))
+            code, result = self.cli("compile", bp, "-o", deck, "--source", source)
+            self.assertEqual(code, 0, result)
+            return result
+        source.write_text("综合毛利率同比 +18.40%\n季度营收目标 19.2 亿元", encoding="utf8")
+        original = "综合毛利率同比 +18.4%"
+        self.assertNotIn("changes", compile_title(original))
+        self.assertEqual(self.cli("export", deck, "-o", self.d/"out.pptx")[0], 0)
+        same = compile_title(original)
+        self.assertTrue(same["same_deck_as_last_export"])
+        self.assertEqual(same["changes"]["count"], 0)
+        self.assertNotIn("not_literal", same["source_excerpts"]["claims"][0])
+        revised = original.replace("+", "-")
+        result = compile_title(revised)
+        self.assertFalse(result["same_deck_as_last_export"])
+        self.assertEqual(result["changes"]["pages"], [1])
+        change, = result["changes"]["samples"]
+        self.assertEqual((change["before"], change["after"]), (original, revised))
+        claim, = result["source_excerpts"]["claims"]
+        self.assertEqual(claim["refs"], [1])
+        self.assertEqual(claim["not_literal"], ["-18.4%"])
+        repeated = compile_title(revised)
+        self.assertEqual(repeated["changes"]["pages"], [])
+        self.assertFalse(repeated["same_deck_as_last_export"])
+        code, receipt = self.cli("patch", "text", deck, "--id", "cover_title", "--text", original)
+        self.assertEqual(code, 0)
+        self.assertEqual((receipt["before"], receipt["after"]), (revised, original))
+
     def test_compile_reviews_actual_headings_and_image_fit(self):
         path = self.d / "brief.yaml"
         slides = [dict(macro="cover_split_image", title="First\nSecond", image=self.img.name)]
@@ -406,7 +453,11 @@ class Feedback(unittest.TestCase):
         code, original = self.cli("export", deck, "-o", dest)
         self.assertEqual(original["deck_fingerprint"], built["deck_fingerprint"])
         self.assertNotIn("same_deck_as_last_export", original)
+        original_bp = bp.read_bytes()
         bp.write_text("slides: []", encoding="utf8")
+        code, stale = self.cli("export", deck, "-o", dest)
+        self.assertEqual((code, stale["error_type"]), (1, "StaleBlueprint"))
+        bp.write_bytes(original_bp)
         code, same = self.cli("export", deck, "-o", dest)
         self.assertTrue(same["same_deck_as_last_export"])
         self.assertEqual(self.cli("patch", "text", deck, "-p", "2", "--id", "cover_title", "--text", "After")[0], 0)
@@ -501,12 +552,14 @@ class Feedback(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual(result["dom"]["status"], "unavailable")
         self.assertIn("preview_error", result)
+        self.assertFalse(result["layout_verified"])
         self.assertEqual(len(Presentation(dest).slides), 1)
         with patch("scripts.core.renderer_html.render_deck_screenshots", side_effect=OSError("no preview")):
             code, result = self.cli(*args)
         self.assertEqual(code, 0, result)
         self.assertEqual(result["dom"]["status"], "complete")
         self.assertIn("no preview", result["preview_error"])
+        self.assertFalse(result["layout_verified"])
         self.assertNotIn("preview", result)
 
     def test_verified_export_refreshes_changed_pages_only(self):
@@ -517,6 +570,7 @@ class Feedback(unittest.TestCase):
         self.assertEqual(code, 0, first)
         self.assertEqual(first["dom"]["checked"], [1, 2])
         self.assertEqual(first["preview"]["rendered_pages"], [1, 2])
+        self.assertTrue(first["layout_verified"])
         sheet = Path(first["preview"]["contact_sheet"])
         before = sheet.read_bytes()
         rc, patch_result = self.cli("patch", "text", deck, "-p", 2, "--id", "cover_title", "--text", "Gamma")
@@ -524,6 +578,7 @@ class Feedback(unittest.TestCase):
         code, last = self.cli(*args)
         self.assertEqual(code, 0, last)
         self.assertEqual(last["preview"]["reused_pages"], [1])
+        self.assertTrue(last["layout_verified"])
         self.assertEqual(last["preview"]["rendered_pages"], [2])
         self.assertNotEqual(before, sheet.read_bytes())
         self.assertIn("Gamma", [s.text for s in Presentation(out).slides[1].shapes if s.has_text_frame])
@@ -627,9 +682,12 @@ class Feedback(unittest.TestCase):
         self.assertEqual(items(4)[-1]["content"]["text"], "证据3")
 
     def test_checks(self):
+        # A valid deck can still lose an asset after compilation.
+        (self.d / "missing.png").write_bytes(self.img.read_bytes())
         deck, _ = self.build([{"title": "试验", "layout": {"elementType": "image",
-                              "src": self.img.name if i != 0 else "media/missing.png"}}
+                              "src": self.img.name if i != 0 else "missing.png"}}
                              for i in range(3)])
+        (deck / "media/missing.png").unlink()
         js = """() => {
           if (location.pathname.endsWith('chk_2.html')) throw new TypeError('simulated');
           return [];

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -202,6 +203,13 @@ def make_image_fit(mode: str = "cover", position: Any = None) -> dict[str, Any]:
     if position is not None and str(position).strip():
         out["position"] = position.strip() if isinstance(position, str) else position
     return out
+
+
+def image_fill_fit(fill: dict) -> tuple[str, Any]:
+    """Use the same mode and focal point for HTML and DrawingML image fills."""
+    fit = fill.get("fit") or {}
+    mode = fit.get("mode") if isinstance(fit, dict) else fit
+    return make_image_fit(mode)["mode"], extract_fit_position(fit)
 
 
 def resolve_deck_media_path(deck_root: Path, src: str) -> Path | None:
@@ -651,9 +659,9 @@ def validate_deck_static(
                 for st_i, st_obj in enumerate(bg.get("stops") or []):
                     if isinstance(st_obj, dict) and "color" in st_obj:
                         _check_color_ref(st_obj["color"], theme_colors, issues, rel, "background", f"background.stops[{st_i}].color")
-            elif bg.get("type") == "image" and "src" in bg:
-                src = str(bg["src"])
-                if not src.startswith(("http://", "https://")) and resolve_deck_media_path(root, src) is None:
+            elif bg.get("type") == "image":
+                src = str(bg.get("src") or "")
+                if resolve_deck_media_path(root, src) is None:
                     issues.append(CheckIssue("Error", "SrcNotFound", rel, "background", f"Background image '{src}' not found"))
 
         elements = pdata.get("elements")
@@ -694,6 +702,10 @@ def validate_deck_static(
                 if not isinstance(fill, dict):
                     issues.append(CheckIssue("Error", "InvalidType", rel, el_id, "Expected a color or fill mapping"))
                     el.pop("fill")
+                elif etype == "shape" and fill.get("type") == "image":
+                    src = str(fill.get("src") or "")
+                    if resolve_deck_media_path(root, src) is None:
+                        issues.append(CheckIssue("Error", "SrcNotFound", rel, el_id, f"Shape fill image '{src}' not found"))
                 elif fill.get("type", "solid") == "solid":
                     _check_color_ref(fill.get("color"), theme_colors, issues, rel, el_id, "fill.color")
 
@@ -873,7 +885,7 @@ MEDIA_CAS_DIR = "_media_cas"
 
 
 class DeckOverwriteConflictError(RuntimeError):
-    """Raised when `compile` targets a deck directory that has local edits or unverified state."""
+    """Raised when a writer targets a deck directory that has local edits or unverified state."""
 
     def __init__(self, message: str, details: dict[str, Any]):
         super().__init__(message)
@@ -976,6 +988,63 @@ def deck_write_lock(
                 pass
 
 
+def publish_staged_deck(stage: Path, root: Path) -> None:
+    """Replace generated files under the writer lock, retaining unrelated user files."""
+    backup = Path(tempfile.mkdtemp(dir=root, prefix=".previous-"))
+    changes = []
+    created = []
+    try:
+        entry, = stage.glob("*.pptd")
+        existing = list(root.glob("*.pptd"))
+        if len(existing) > 1:
+            raise ValueError("Multiple .pptd entries in the destination. Choose a separate directory.")
+        if existing and existing[0].name != entry.name:
+            # A forced conversion can change the entry name. Never leave two
+            # ambiguous entries or silently export the alphabetically first one.
+            previous = existing[0]
+            if previous.is_symlink() or not previous.is_file():
+                raise ValueError(f"Expected regular file: {previous}")
+            os.replace(previous, backup / previous.name)
+            changes.append((previous, backup / previous.name))
+        files = []
+        for src in stage.rglob("*"):
+            dest = root / src.relative_to(stage)
+            if src.is_dir():
+                if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
+                    raise ValueError(f"Expected local directory: {dest}")
+                if not dest.exists():
+                    dest.mkdir()
+                    created.append(dest)
+            elif src not in (entry, stage / DECK_STATE_FILE):
+                files.append(src)
+        for src in [*files, entry, stage / DECK_STATE_FILE]:
+            rel = src.relative_to(stage)
+            dest, old = root / rel, backup / rel
+            old.parent.mkdir(parents=True, exist_ok=True)
+            if dest.is_dir() or dest.is_symlink():
+                raise ValueError(f"Expected regular file: {dest}")
+            if dest.exists():
+                # Keep the live name readable until its replacement is ready.
+                try:
+                    os.link(dest, old)
+                except OSError:  # Filesystems without hard links.
+                    shutil.copy2(dest, old)
+            os.replace(src, dest)
+            changes.append((dest, old))
+    except BaseException:
+        # If recovery itself fails, keep the previous files available for recovery.
+        for dest, old in reversed(changes):
+            if old.exists():
+                os.replace(old, dest)
+            else:
+                dest.unlink(missing_ok=True)
+        for folder in reversed(created):
+            folder.rmdir()
+        shutil.rmtree(backup, ignore_errors=True)
+        raise
+    shutil.rmtree(backup, ignore_errors=True)
+
+
 def collect_deck_media_refs(deck_root: Path) -> list[str]:
     """Collect sorted unique deck-local relative media paths referenced by deck.pptd and all its .page files."""
     entry = find_pptd_entry(deck_root)
@@ -1008,8 +1077,12 @@ def collect_deck_media_refs(deck_root: Path) -> list[str]:
         if isinstance(bg, dict) and bg.get("src"):
             _add_src(bg.get("src"))
         for el in pd.get("elements") or []:
-            if isinstance(el, dict) and el.get("src"):
-                _add_src(el.get("src"))
+            if not isinstance(el, dict):
+                continue
+            _add_src(el.get("src"))
+            fill = el.get("fill")
+            if isinstance(fill, dict) and fill.get("type") == "image":
+                _add_src(fill.get("src"))
     return sorted(refs)
 
 
@@ -1063,6 +1136,9 @@ def snapshot_deck_dir(deck_root: Path) -> int:
     next_rev = (existing[-1] + 1) if existing else 1
     dst = snap_root / f"rev_{next_rev}"
     dst.mkdir(parents=True, exist_ok=True)
+    origin = read_deck_state(deck_root) or {}
+    keys = ("source", "compiled_fingerprint", "blueprint", "blueprint_sha256")
+    atomic_write_text(dst / DECK_STATE_FILE, json.dumps({k: origin[k] for k in keys if k in origin}))
     for f in deck_root.glob("*.pptd"):
         shutil.copy2(f, dst / f.name)
     if (deck_root / "pages").exists():
@@ -1106,63 +1182,36 @@ def restore_deck_snapshot(deck_root: Path, rev: int) -> dict[str, Any]:
         raise FileNotFoundError(f"Snapshot rev_{rev} not found")
     cas_root = snap_root / MEDIA_CAS_DIR
 
-    # Stage pages restoration safely so an interruption never leaves deck without pages/
-    if (snap / "pages").exists():
-        stage_pages = deck_root / f".pages_restore_{os.getpid()}_{time.time_ns()}"
-        old_pages = deck_root / f".pages_old_{os.getpid()}_{time.time_ns()}"
-        try:
-            shutil.copytree(snap / "pages", stage_pages)
-            if (deck_root / "pages").exists():
-                os.replace(deck_root / "pages", old_pages)
-            os.replace(stage_pages, deck_root / "pages")
-        except Exception:
-            if not (deck_root / "pages").exists() and old_pages.exists():
-                os.replace(old_pages, deck_root / "pages")
-            raise
-        finally:
-            if stage_pages.exists():
-                shutil.rmtree(stage_pages, ignore_errors=True)
-            if old_pages.exists():
-                shutil.rmtree(old_pages, ignore_errors=True)
+    # Restore the origin from this revision, but keep the live version counter
+    # and last export. Legacy snapshots cannot attest to a blueprint version.
+    origin_path = snap / DECK_STATE_FILE
+    origin = json.loads(origin_path.read_text("utf-8")) if origin_path.exists() else {}
+    if not isinstance(origin, dict):
+        raise ValueError("Invalid snapshot origin")
+    manifest = json.loads((snap / "media_manifest.json").read_text("utf-8"))
+    with tempfile.TemporaryDirectory(dir=deck_root, prefix=".rollback-") as tmp:
+        stage = Path(tmp)
+        entry, = snap.glob("*.pptd")
+        shutil.copy2(entry, stage / entry.name)
+        shutil.copytree(snap / "pages", stage / "pages")
+        for rel, info in manifest.items():
+            target = stage / rel
+            cas_file = cas_root / info["cas"]
+            if (not target.resolve().is_relative_to(stage.resolve())
+                    or cas_file.resolve().parent != cas_root.resolve()):
+                raise ValueError("Invalid snapshot media path")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(cas_file, target)
+            if _sha256_file(target) != info["sha256"]:
+                raise ValueError(f"Snapshot image checksum mismatch: {rel}")
+        if (deck_root / DECK_STATE_FILE).is_file():
+            shutil.copyfile(deck_root / DECK_STATE_FILE, stage / DECK_STATE_FILE)
+        state = write_deck_state(stage, source="patch", patched=True, action=f"rollback_rev_{rev}",
+                                 restored_origin=origin)
+        publish_staged_deck(stage, deck_root)
 
-    for f in snap.glob("*.pptd"):
-        atomic_write_text(deck_root / f.name, f.read_text(encoding="utf-8"))
-
-    restored_media: list[str] = []
-    missing_media: list[str] = []
-    mf_path = snap / "media_manifest.json"
-    if mf_path.is_file():
-        try:
-            manifest = json.loads(mf_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            manifest = {}
-        for m_rel, info in sorted(manifest.items()):
-            cas_file = cas_root / str(info.get("cas") or "")
-            expected_sha = str(info.get("sha256") or "")
-            target_m = deck_root / m_rel
-            if not cas_file.is_file():
-                missing_media.append(m_rel)
-                continue
-            target_m.parent.mkdir(parents=True, exist_ok=True)
-            # Only overwrite target if missing or digest differs
-            if not target_m.is_file() or _sha256_file(target_m) != expected_sha:
-                tmp_m = target_m.parent / f".{target_m.name}.{os.getpid()}.tmp"
-                try:
-                    shutil.copy2(cas_file, tmp_m)
-                    os.replace(tmp_m, target_m)
-                finally:
-                    if tmp_m.exists():
-                        tmp_m.unlink(missing_ok=True)
-            if target_m.is_file() and (not expected_sha or _sha256_file(target_m) == expected_sha):
-                restored_media.append(m_rel)
-            else:
-                missing_media.append(m_rel)
-
-    return {
-        "restored_rev": rev,
-        "restored_media": restored_media,
-        "missing_media": missing_media,
-    }
+    return {"restored_rev": rev, "restored_media": sorted(manifest), "missing_media": [],
+            "version": state["version"]}
 
 
 def read_deck_state(deck_root: Path) -> dict[str, Any] | None:
@@ -1183,9 +1232,12 @@ def write_deck_state(
     patched: bool,
     action: str,
     blueprint: str | None = None,
+    blueprint_sha256: str | None = None,
     expected_version: int | None = None,
+    restored_origin: dict | None = None,
 ) -> dict[str, Any]:
     prev = read_deck_state(deck_root) or {}
+    origin = prev if restored_origin is None else restored_origin
     prev_ver = int(prev.get("version") or 0)
     if expected_version is not None and prev_ver != int(expected_version):
         raise DeckWriteLockError(
@@ -1202,20 +1254,47 @@ def write_deck_state(
     state: dict[str, Any] = {
         "version": new_ver,
         "parent_version": prev_ver if prev_ver > 0 else None,
-        "source": source if not patched else str(prev.get("source") or source),
-        "compiled_fingerprint": fp if (source == "compile" and not patched) else str(prev.get("compiled_fingerprint") or ""),
+        "source": source if not patched else str(origin.get("source") or source),
+        "compiled_fingerprint": (str(origin.get("compiled_fingerprint") or "") if patched
+                                 else fp if source == "compile" else ""),
         "current_fingerprint": fp,
         "patched": bool(patched),
         "patch_count": (int(prev.get("patch_count") or 0) + 1) if patched else 0,
         "last_action": action,
     }
-    bp_val = blueprint if blueprint is not None else prev.get("blueprint")
-    if bp_val:
-        state["blueprint"] = str(bp_val)
+    if blueprint is not None:
+        state["blueprint"] = blueprint
+        if blueprint_sha256:
+            state["blueprint_sha256"] = blueprint_sha256
+    elif patched:
+        for key in ("blueprint", "blueprint_sha256"):
+            if key in origin:
+                state[key] = origin[key]
     if prev.get("last_export"):
         state["last_export"] = prev["last_export"]
     atomic_write_text(deck_root / DECK_STATE_FILE, json.dumps(state, ensure_ascii=False, indent=2))
     return state
+
+
+class StaleBlueprint(ValueError):
+    """The editable source changed since this deck was compiled."""
+
+
+def check_blueprint_version(root: Path) -> str:
+    state = read_deck_state(root) or {}
+    digest = state.get("blueprint_sha256")
+    if not digest or not state.get("blueprint"):
+        return "untracked"  # Converted, hand-written or legacy deck.
+    path = root / state["blueprint"]
+    try:
+        actual = _sha256_file(path)
+    except FileNotFoundError:
+        return "detached"  # A self-contained deck may travel without its source.
+    if actual != digest:
+        hint = ("图纸还有局部修改，请保留当前目录，将新版蓝图编译到独立目录后合并必要修改。"
+                if state.get("patched") else "请先重新 compile 最新蓝图，再导出。")
+        raise StaleBlueprint("蓝图已在编译后变更，未导出旧稿。" + hint)
+    return "current"
 
 
 def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None = None) -> str | None:
@@ -1239,15 +1318,14 @@ def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None =
         return None
 
 
-def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int | None:
-    """Block `compile` from silently overwriting locally patched or unverified existing decks unless force=True."""
+def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False, operation: str = "compile") -> int | None:
+    """Only a clean recompile may overwrite an existing deck without a backup."""
     entry = find_pptd_entry(out_dir) if out_dir.exists() else None
     if not entry:
         return None
     root = entry.parent
     state = read_deck_state(root)
     snaps = list_deck_snapshots(root)
-    cur_fp = compute_deck_fingerprint(root)
 
     reason: str | None = None
     if state is None:
@@ -1258,7 +1336,9 @@ def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int 
         reason = f"deck_origin_{state.get('source') or 'unknown'}"
     elif snaps:
         reason = "deck_has_patch_snapshots"
-    elif state.get("compiled_fingerprint") and cur_fp != state.get("compiled_fingerprint"):
+    elif operation == "convert":
+        reason = "existing_deck"
+    elif not state.get("compiled_fingerprint") or compute_deck_fingerprint(root) != state["compiled_fingerprint"]:
         reason = "deck_modified_after_compile"
 
     if reason is None:
@@ -1274,12 +1354,12 @@ def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False) -> int 
         "snapshots": snaps,
         "suggestions": [
             "继续使用 patch 对当前图纸进行局部微调",
-            "编译到新的独立输出目录（-o <new_deck_dir>）",
-            "确认需覆盖重编时显式传入 --force（将先自动生成可回滚快照）",
+            "使用新的独立输出目录（-o <new_deck_dir>）",
+            "确认需覆盖时显式传入 --force（将先自动生成可回滚快照）",
         ],
     }
     raise DeckOverwriteConflictError(
         f"Refusing to overwrite modified/existing deck at '{root}' ({reason}). "
-        "Use `patch` for local edits, compile to a new output dir, or pass `--force` (auto-backs up a rollback snapshot first).",
+        "Use `patch` for local edits, use a new output dir, or pass `--force` (auto-backs up a rollback snapshot first).",
         details,
     )

@@ -418,8 +418,8 @@ slides:
 def test_p1_visual_upgrade_features() -> None:
     """Verify P1 features: 24 transparent cutouts, 5 native vector infographic macros, arch/cutout/badge & auto_palette."""
     manifest = json.loads((ROOT / "assets" / "curated_media" / "manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest.get("cutouts_png", [])) == 48, "Expected 48 transparent PNG cutouts"
-    assert manifest.get("total") == 154, f"Expected total=154, got {manifest.get('total')}"
+    assert len(manifest.get("cutouts_png", [])) == 50, "Expected 50 transparent PNG cutouts"
+    assert manifest.get("total") == 156, f"Expected total=156, got {manifest.get('total')}"
     assert (ROOT / "assets" / "curated_media" / "cutouts_sheet.jpg").exists()
 
     d = WORK / "p1_showcase_deck"
@@ -2147,7 +2147,8 @@ elements:
         f"Traversal outside allowed roots must fail check: {bad_chk['lines']}"
     )
     bad_exp = json.loads(run_cli("export", str(direct_dir), "-o", str(tdir / "bad_trav.pptx")).stdout)
-    assert "../../SKILL.md" in bad_exp["skipped_images"]
+    assert not bad_exp["ok"] and not bad_exp["exported"]
+    assert "SrcNotFound" in bad_exp["error"] and "../../SKILL.md" in bad_exp["error"]
 
     print("  [V3 Template Reference: Theme Priority + Scheme Inheritance + Full OOXML Round-Trip + Polygon Contrast + Direct Curated Media]: PASS")
 

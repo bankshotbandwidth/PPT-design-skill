@@ -1,6 +1,6 @@
 {
-  "version": "1.5-total-154",
-  "total": 154,
+  "version": "1.6-total-156",
+  "total": 156,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -1201,6 +1201,24 @@
       "transparent": true,
       "width": 860,
       "height": 568
+    },
+    {
+      "id": "cut_49_headset",
+      "file": "cutouts_png/cut_49_headset.png",
+      "scenario": "01-management-report",
+      "tag": "客服热线银蓝双耳耳麦与麦克风3D主体",
+      "transparent": true,
+      "width": 1304,
+      "height": 1206
+    },
+    {
+      "id": "cut_50_gateway",
+      "file": "cutouts_png/cut_50_gateway.png",
+      "scenario": "02-tech-engineering",
+      "tag": "四端口工业网络网关3D主体",
+      "transparent": true,
+      "width": 1536,
+      "height": 1024
     }
   ]
 }

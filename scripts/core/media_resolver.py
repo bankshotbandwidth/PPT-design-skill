@@ -4,11 +4,9 @@
 from __future__ import annotations
 
 import hashlib
-import shutil
 from pathlib import Path
 from typing import Any
 
-from .schema import resolve_deck_media_path
 from .theme_engine import SKILL_ROOT
 
 
@@ -22,7 +20,9 @@ class DeckMediaLocalizer:
         self.copied_media: list[str] = []
         self.missing_media: list[str] = []
         self.missing_media_details: list[dict[str, Any]] = []
-        self._claimed_media: dict[str, str] = {}
+        # Theme assets may already occupy a name. Keep filenames distinct on Windows too.
+        self._claimed_media = {f.name.casefold(): (f.name, hashlib.sha256(f.read_bytes()).hexdigest())
+                               for f in self.media_dir.glob("*") if f.is_file()}
 
     def _record_missing(self, ref: str, searched: list[str]) -> None:
         if ref not in self.missing_media:
@@ -33,11 +33,12 @@ class DeckMediaLocalizer:
         s = str(ref_str or "").strip()
         if not s:
             return s
-        if s.startswith(("http://", "https://", "media/")):
-            if resolve_deck_media_path(self.out_dir, s) is None:
-                self._record_missing(s, [str((self.out_dir / s).resolve())])
+        if s.startswith(("http://", "https://")):
+            self._record_missing(s, [])
             return s
-        src_img = Path(s)
+        # In a blueprint media/ is source-relative, just like images/. Only
+        # compiled .page references are resolved against the output deck.
+        src_img = Path(s.replace("\\", "/"))
         searched: list[str] = []
         if src_img.is_absolute():
             searched.append(str(src_img))
@@ -50,21 +51,19 @@ class DeckMediaLocalizer:
             src_bytes = src_img.read_bytes()
             src_hash = hashlib.sha256(src_bytes).hexdigest()
             dst_name = src_img.name
-            if dst_name in self._claimed_media and self._claimed_media[dst_name] != src_hash:
-                dst_name = f"{src_img.stem}_{src_hash[:8]}{src_img.suffix}"
-            self.media_dir.mkdir(parents=True, exist_ok=True)
-            dst_img = self.media_dir / dst_name
-            need_copy = True
-            if dst_img.exists():
-                try:
-                    if hashlib.sha256(dst_img.read_bytes()).hexdigest() == src_hash:
-                        need_copy = False
-                except OSError:
-                    need_copy = True
-            if need_copy:
-                shutil.copy2(src_img, dst_img)
-            self._claimed_media[dst_name] = src_hash
-            rel_media = f"media/{dst_img.name}"
+            suffix = 0
+            while (claim := self._claimed_media.get(dst_name.casefold())) is not None:
+                if claim[1] == src_hash:
+                    dst_name = claim[0]
+                    break
+                suffix += 1
+                tag = src_hash[:8] + (f"_{suffix}" if suffix > 1 else "")
+                dst_name = f"{src_img.stem}_{tag}{src_img.suffix}"
+            else:
+                self.media_dir.mkdir(parents=True, exist_ok=True)
+                (self.media_dir / dst_name).write_bytes(src_bytes)
+                self._claimed_media[dst_name.casefold()] = (dst_name, src_hash)
+            rel_media = f"media/{dst_name}"
             if rel_media not in self.copied_media:
                 self.copied_media.append(rel_media)
             return rel_media

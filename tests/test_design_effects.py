@@ -165,7 +165,11 @@ class Composition(unittest.TestCase):
         self.assertEqual(pages, expected)
 
     def test_no_hidden_content_loss(self):
-        _, info = self.build([dict(PHOTO, image="not-present-76f.jpg", effects=[COLOR], typo="notice")])
+        info = {}
+        path = self.root / "missing.yaml"
+        path.write_text(yaml.safe_dump({"slides": [dict(PHOTO, image="not-present-76f.jpg", effects=[COLOR], typo="notice")]}))
+        with self.assertRaisesRegex(ValueError, "not-present-76f.jpg"):
+            compile_blueprint_to_pptd(path, self.root / "deck", report=info)
         self.assertTrue(info["missing_media"])
         self.assertTrue(any("typo" in text for text in info["style_warnings"]))
         with self.assertRaisesRegex(ValueError, "discard"):

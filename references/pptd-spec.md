@@ -6,13 +6,15 @@
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
 - **目录自包含与路径解析基准**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，严禁外网 HTTP URL。
   - 在 `blueprint.yaml` 中填写图片路径按以下顺序解析：① **本地绝对路径**；② **相对于 `blueprint.yaml` 所在目录的相对路径**（如蓝图在 `workspace/s1/blueprint.yaml`，图在 `workspace/s1/images/a.png`，则写 `images/a.png`）；③ **`assets/curated_media/` 短路径**（如 `covers_16x9/cov_01_mgmt_01.jpg`、`cutouts_png/cut_02_battery.png`）。`compile` 自动拷贝至 `deck/media/`；**若存在缺失图片，`compile` 会直接返回 `ok: false`（退出码 `1`）并在 `missing_media_details` 列出实际检索过的路径**。
+  - 蓝图里的 `media/a.png` 同样从蓝图目录取图，源图缺失时不会用旧输出目录的同名文件代替。编译先暂存图纸与图片，缺图或页面错误时保留上一版。直接调用 Python 的编译函数遇到缺图会抛出 `MissingMedia`，可从传入的 report 读取缺图详情。
+  - 导出回执 `blueprint_status` 表示蓝图文件内容与编译时一致（current）、源文件已不在原处（detached），或旧图纸、转换稿等没有蓝图指纹（untracked）。后两种仍可导出自包含图纸。蓝图变化会返回 `StaleBlueprint` 并保留已有成品。局改与蓝图同时修改时，先保留局改稿，在独立目录编译新蓝图再合并。只替换了外部图片时也应重新编译。
   - 在 `.page` 文件中，图片路径写 `media/xxx.jpg` 或 `media` CLI 返回的内置短路径（`check / screenshot / export` 自动回退解析内置图库）。
 - **主题引用**：`theme_id` 支持主题名或速览墙编号 `1~16`（如 `"13"` 或 `vibrant_cobalt_coral`）；颜色支持 `#RRGGBB`、`#RRGGBBAA` 或 `$primary / $accent / $bg / $surface / $text / $muted / $line / $darkBg / $darkText / $darkMuted / $darkAccent / $success / $danger`；`fill` 支持 `alpha: 0.0~1.0`。
 
 ## 二、 7 大原子元素（`.page` 中 `elements[]`）
 每个元素必填 `elementId`（页内唯一）、`elementType`、`bounds: [x, y, w, h]`，可选 `opacity`、`rotation`、`morphId`（导出为 PowerPoint `!!<morphId>` 平滑切换锚点）：
 1. `text`：`content: {text, style: "$body", fontSize, color, bold, lineHeight, align: [left|center|right, top|middle|bottom], wrap}`；`text` 支持 `<p> / <br/> / <span> / <strong> / <em> / <u> / <ul> / <ol> / <li> / <a>` 富文本子集。
-2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。**注意：shape 不内嵌文字，文字用独立 `text` 元素叠加。**
+2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。图片填充可写 `fill: {type: image, src: media/photo.png, fit: {mode: cover, position: right}}`，支持 cover、contain、fill 和裁切锚点。导出保留可编辑形状，按当前窗口处理填充图。形状上的文字用独立 `text` 元素叠加。
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
 4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill, position: center|top|bottom|left|right|"50% 80%"}`（`position` 同时控制浏览器 `object-position` 与 PPTX 导出 Pillow 裁切锚点，兼容 `anchor` / `focalPoint` 别名）、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
 5. `icon`：`iconName: "fas:microchip"`（内置 66 款离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
@@ -238,6 +240,9 @@ stages:
 
 - 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。行内 `{...}` YAML 中含英文逗号（如 `1,248`）的文本必须加引号或改用块级写法，`compile` 会拦截空值异常键，并在 `style_warnings` 中提示宏或变体未消费的字段。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
 - `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
+- 已有图纸的目录会拒绝重复 `convert`，返回 `PatchedDeckConflict`。优先复用原图纸或换目录。确认替换时可用 `convert 原稿.pptx -o source --force`，回执 `summary.overwrite_backup_rev` 给出备份号。外部文件中的平铺或额外裁切会在转换损失中注明。
+- `patch rollback source --rev 2` 恢复该版本的入口、页面、图片及蓝图来源，保留递增的图纸版本号。旧快照缺少来源时按 untracked 处理。回滚不改写蓝图文件，若它已变化，导出会提示 StaleBlueprint。
+- 普通 `export` 和 `export --verify` 都检查页面完整性、引用图片和保存后的实际页数。缺页、零页、图片引用失效时保留既有成品。不能用 `patch delete` 删除最后一页。
 - `check --json` 保留静态错误。浏览器检查状态为 `complete / partial / unavailable / disabled`，`dom.checked / skipped / contrast_unknown` 均为页码。单页浏览器异常不阻断后续页面，未检查部分不视作通过。CLI 的 `elapsed_ms` 记录命令执行时间，不含 Python 启动、模型、排队或上传。
 - `patch list deck -p 1,3,5` 只读查询最多四页，按传入顺序去重，结果在 pages。可加 --id 只取相同对象。写入操作仍只接受单页。整套重编优先换目录，确认覆盖才用 compile --force 备份后重编。
 - 编译与导出回执中的 deck_fingerprint 来自图纸、页文件及引用的本地媒体。相同指纹便于判断是否重复制作，不能证明旧文件仍在、导出选项相同或视觉核验通过。没有状态文件的图纸可能无指纹。

@@ -117,7 +117,8 @@ class VisualFeatures(unittest.TestCase):
             self.build(dict(self.points, detail=self.zoom["detail"]))
 
     def test_missing_photo_and_opaque_fallback(self):
-        self.build(dict(self.windows, image="absent.jpg"))
+        with self.assertRaisesRegex(ValueError, "Missing referenced media"):
+            self.build(dict(self.windows, image="absent.jpg"))
         self.assertEqual(self.report["missing_media"], ["absent.jpg"])
         page, = self.build(dict(self.type_slide, image=self.windows["image"]))
         self.assertTrue(any("opaque" in w for w in self.report["style_warnings"]))

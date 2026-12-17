@@ -27,7 +27,7 @@ TOOLS = [
     tool("write_file", "在会话中写蓝图 YAML、JSON 或 brief.md。append=true 可以分段追加。改一处可传唯一原文 old_text 和替换片段 content，省去整篇重写。",
          ["path", "content"], path="string", content="string", append="boolean", old_text="string"),
     tool("ppt", '运行本地 ppt 命令。args 只传子命令和各参数，如 ["compile","brief.yaml","-o","deck"]。'
-         '所有路径相对会话目录。compile/convert/screenshot/export 须给 -o，check 使用 --json。compile 返回标题与结论，加 --source 原件可同屏核对原文片段。export --verify shots 同时检查并生成预览，可加 --source 原文件核数。example 可批取多个示例，example --spec 查字段。patch list deck -p 1,3 只读查多页对象，写操作限单页。'
+         '所有路径相对会话目录。compile/convert/screenshot/export 须给 -o，check 使用 --json。compile 返回标题与结论，加 --source 原件可同屏核对原文片段。export --verify shots 同时检查并生成预览，可加 --source 原文件核数。example 版式名列表 --theme 编号 --query 主体 --text 原文要点 --spec 字段列表 可合并，按需选参数。patch list deck -p 1,3 只读查多页对象，写操作限单页。'
          '可用 example,media,probe-media,style-dna,compile,convert,check,screenshot,patch,export,audit。',
          ["args"], args="array"),
     tool("read_image", "按需看构图墙、截图或 media 返回的 file 短路径。question 可说明想比较的构图，最多两次；不可用时离线兜底。", ["path"], path="string", question="string"),
@@ -271,6 +271,11 @@ class LocalTools:
             elif not ({"-p", "--page"} & set(rest)):
                 self.checked_pages[deck] = set(result["dom"]["checked"])
             self._sync(deck)
+        if (cmd == "compile" and proc.returncode == 0 and result.get("ok")
+                and result.get("same_deck_as_last_export") and not result.get("truncated_details")
+                and out in self.decks and any(self.export_sources.get(p) == out and p.is_file()
+                                              for p in self.exports)):
+            return result  # Existing live export still corresponds to this exact deck.
         if cmd == "compile" and result.get("pptd"):
             self._invalidate(out)
             self.decks.pop(out, None)

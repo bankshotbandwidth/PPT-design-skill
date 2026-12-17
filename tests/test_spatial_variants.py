@@ -104,7 +104,8 @@ class SpatialVariants(unittest.TestCase):
                              (dict(self.stack,layers=[dict(name="数据层",modules=["模块"]*6)]),"modules")]:
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "P1.*"+field):
                 self.build(slide)
-        self.build(dict(self.arm, image="missing.png"))
+        with self.assertRaisesRegex(ValueError, "Missing referenced media"):
+            self.build(dict(self.arm, image="missing.png"))
         self.assertEqual(self.report["missing_media"],["missing.png"])
 
     def test_stack_geometry_and_order(self):

@@ -56,9 +56,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="byd_ppt.py", description="BYD Enterprise PPTD v2 Pure-Python CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_example = sub.add_parser("example", help="Look up packaged examples by macro, variant or effect")
-    mode = p_example.add_mutually_exclusive_group()
-    mode.add_argument("--query", help="Include short local backdrop and cutout paths for a topic")
-    mode.add_argument("--spec", action="store_true", help="Find fields in the local PPTD specification")
+    p_example.add_argument("--query", help="Find covers, chapter backgrounds, insets and transparent subjects")
+    p_example.add_argument("--spec", nargs="*", metavar="FIELD", help="Look up fields alongside examples (put example names first)")
+    p_example.add_argument("--text", action="append", help="With --query, preview a verbatim business point in body fragments. Repeat for multiple points")
+    p_example.add_argument("--theme", help="Include one numbered theme or theme ID and its palette")
+    p_example.add_argument("--tone", choices=("light", "dark"), help="Filter tagged images with --query")
+    p_example.add_argument("-o", "--output", type=Path, help="With --query, create a new candidate sheet (.jpg)")
     p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes")
 
     # compile
@@ -98,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     p_conv = sub.add_parser("convert", help="Convert existing .pptx into editable .pptd v2 directory")
     p_conv.add_argument("pptx", type=Path)
     p_conv.add_argument("-o", "--output", type=Path, default=None)
+    p_conv.add_argument("--force", action="store_true", help="Back up the existing deck before replacing it")
     p_conv.add_argument("--content-only", action="store_true", help="Extract slide content/images/tables only, skipping master/layout decorative shapes")
 
     p_audit = sub.add_parser("audit", help="Inspect PPTX geometry, text/number outline, or compare output with original and reference")
@@ -165,55 +169,87 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(args, emit)
     except Exception as exc:
+        if type(exc).__name__ == "DeckOverwriteConflictError":
+            emit({"ok": False, "error": str(exc), "error_type": "PatchedDeckConflict", **exc.details})
+            return 1
         if type(exc).__name__ == "DeckWriteLockError":
             emit({"ok": False, "error": str(exc), "error_type": "DeckConcurrentWriteConflict", **getattr(exc, "details", {})})
             return 1
-        emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__})
+        emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__,
+              **({"exported": False} if args.cmd == "export" else {})})
         return 1
 
 
 def _run(args, emit) -> int:
     if args.cmd == "example":
         from scripts.core.design_examples import example_result, lookup_fields
-        result = lookup_fields(ROOT, args.names) if args.spec else example_result(ROOT, args.names)
-        if args.query and args.query.strip():
-            from scripts.core.design_examples import visual_options
-            result["visual_options"] = visual_options(args.query)
+        query = (args.query or "").strip()
+        if args.text and len(args.text) > 5:
+            raise ValueError("Body examples support up to 5 points per page. Split points across pages.")
+        if args.text and not query:
+            raise ValueError("Use --text with --query")
+        names = args.names
+        if args.spec == [] and names:  # Legacy --spec --theme N FIELD ...
+            args.spec, names = names, []
+        if args.spec is not None and not names:
+            result = lookup_fields(ROOT, args.spec)
+        elif (args.theme or (query and args.output)) and not names:
+            result = {"ok": True, "gallery": "assets/themes/design_gallery.jpg"}
+        else:
+            result = example_result(ROOT, names)
+            if args.spec is not None:
+                fields = lookup_fields(ROOT, args.spec)
+                result["spec"] = fields
+                if not fields["ok"]:
+                    result["ok"] = False
+                    result.setdefault("error_type", fields["error_type"])
+        if args.theme:
+            from scripts.core.design_examples import theme_summary
+            result["theme"] = theme_summary(args.theme)
+            for sample in result.get("examples", {}).values():
+                sample["blueprint"]["theme_id"] = result["theme"]["theme_id"]
+        if not query and (args.output or args.tone):
+            result["gallery"] = "assets/themes/design_gallery.jpg"
+            result["sheet_warning"] = 'No file written. For topic images use example --query "主体 场景" -o choices.jpg'
+        if query:
+            from scripts.core.design_examples import candidate_sheet, composition_options, visual_options
+            options = visual_options(query, args.tone, textures=True)
+            result["visual_options"] = options
+            result["slide_fragments"] = composition_options(options, args.text)
+            if args.output:
+                try:
+                    candidate_sheet(ROOT, options, args.output)
+                    result["candidate_sheet"] = args.output.as_posix()
+                except (ImportError, OSError, ValueError) as exc:
+                    result["sheet_warning"] = f"{type(exc).__name__}: use visual_options or the static gallery"
         emit(result)
         return 0 if result["ok"] else 1
 
     if args.cmd == "compile":
         if args.source and args.source.resolve().is_relative_to(args.output.resolve()):
             raise ValueError("Keep source files outside the compiled deck")
-        from scripts.core.schema import DeckOverwriteConflictError, read_deck_state
+        from scripts.core.deck_writer import MissingMedia
+        from scripts.core.schema import read_deck_state
         from scripts.core.skeleton_expander import compile_blueprint_to_pptd
+        from scripts.core.patch_deck import revision_changes, revision_snapshot
+        previous = revision_snapshot(args.output)
         report: dict[str, object] = {}
         try:
             entry = compile_blueprint_to_pptd(args.blueprint, args.output, report=report, force=bool(args.force))
-        except DeckOverwriteConflictError as exc:
-            emit({
-                "ok": False,
-                "error": str(exc),
-                "error_type": "PatchedDeckConflict",
-                **exc.details,
-            })
-            return 1
-        missing_media = report.get("missing_media") or []
-        if missing_media:
-            emit({
-                "ok": False,
-                "error": (
-                    f"Missing {len(missing_media)} referenced media file(s): {', '.join(str(x) for x in missing_media)}. "
-                    "Use absolute paths, paths relative to the blueprint directory, or assets/curated_media/ short paths."
-                ),
-                "error_type": "MissingMedia",
-                "pptd": str(entry),
-                **report,
-            })
+        except MissingMedia as exc:
+            emit({"ok": False, "error_type": "MissingMedia", "error": str(exc) +
+                  ". Check paths relative to the blueprint or assets/curated_media/.", **report})
             return 1
         from scripts.core.patch_deck import review_compiled_pages
         state = read_deck_state(entry.parent) or {}
         report["deck_fingerprint"] = state.get("current_fingerprint")
+        if previous is not None:
+            current = revision_snapshot(entry)
+            if current is not None:
+                report["changes"] = revision_changes(previous, current)
+        last = state.get("last_export")
+        if isinstance(last, dict) and last.get("fingerprint"):
+            report["same_deck_as_last_export"] = report["deck_fingerprint"] == last["fingerprint"]
         page_text = {} if args.source else None
         report["review"] = review_compiled_pages(entry, page_text=page_text)
         if args.source:
@@ -256,10 +292,9 @@ def _run(args, emit) -> int:
         return 0
 
     if args.cmd == "export":
-        from scripts.core.exporter_pptx import export_pptd_to_pptx
+        from scripts.core.exporter_pptx import export_locked
         report: dict[str, object] = {}
-        from contextlib import nullcontext
-        from scripts.core.schema import deck_write_lock, find_pptd_entry
+        from scripts.core.schema import check_blueprint_version, deck_write_lock, find_pptd_entry
         entry = find_pptd_entry(args.deck)
         if not entry:
             raise ValueError("Expected a .pptd file or deck directory")
@@ -269,9 +304,9 @@ def _run(args, emit) -> int:
             if args.output.resolve() == args.source.resolve() or (args.output.exists() and args.source.exists()
                     and args.output.samefile(args.source)):
                 raise ValueError("Keep the original source separate from the exported PPTX")
-        lock = deck_write_lock(entry.parent, action="verified_export") if args.verify else nullcontext()
-        with lock:
+        with deck_write_lock(entry.parent, action="verified_export" if args.verify else "export"):
             if args.verify:
+                check_blueprint_version(entry.parent)
                 from scripts.core.checker import check_deck_full
                 checked = check_deck_full(args.deck)
                 if not checked["ok"]:
@@ -289,8 +324,8 @@ def _run(args, emit) -> int:
                         report["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
                 else:
                     report["preview_error"] = "Browser unavailable"
-            out = export_pptd_to_pptx(
-                args.deck, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
+            out = export_locked(
+                entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
             )
             if args.source:
                 # Optional evidence is separate from layout verification. A reader
@@ -307,13 +342,22 @@ def _run(args, emit) -> int:
                     report["source_review"] = review
                 except Exception as exc:
                     report["source_review"] = {"status": "unavailable", "error": type(exc).__name__}
+        if args.verify:
+            preview = report.get("preview", {})
+            pages = set(range(1, report["pages"] + 1))
+            checked_pages = report["dom"].get("checked", [])
+            images = preview.get("rendered_pages", []) + preview.get("reused_pages", [])
+            report["layout_verified"] = bool(
+                pages and report["dom"]["status"] == "complete" and set(checked_pages) == pages
+                and set(images) == pages and not preview.get("external_urls_blocked")
+                and not report.get("skipped_images") and not report["error_count"])
         emit({"ok": True, "pptx": str(out), **report})
         return 0
 
     if args.cmd == "convert":
         from scripts.core.converter_pptx import convert_pptx_to_pptd
         summary = {}
-        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary, content_only=args.content_only)
+        entry = convert_pptx_to_pptd(args.pptx, out_dir=args.output, report=summary, content_only=args.content_only, force=args.force)
         emit({"ok": True, "pptd": str(entry), "summary": summary})
         return 0
 

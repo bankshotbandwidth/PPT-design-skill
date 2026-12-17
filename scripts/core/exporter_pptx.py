@@ -8,12 +8,13 @@ or distorted images.
 """
 from __future__ import annotations
 
-import hashlib
 import io
 import os
+import posixpath
 import re
 import sys
 import time
+from tempfile import TemporaryDirectory
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -28,11 +29,15 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
-from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args
+from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args, make_intranet_route_blocker
 from ..shared.icons import get_icon_vector_path
 from .chart_builder import export_chart_to_slide
 from .schema import (
+    check_blueprint_version,
+    deck_write_lock,
     extract_fit_position,
+    format_css_object_position,
+    image_fill_fit,
     find_pptd_entry,
     parse_fit_position,
     parse_hex_rgba,
@@ -365,9 +370,12 @@ def _prepare_image_bytes(
     th = max(8, int(round(target_h_pt * scale)))
 
     if image_file.suffix.lower() == ".svg":
-        # Rasterize SVG cleanly via pooled headless Edge/Chromium
-        buf = svg_pool.rasterize_file(image_file, tw, th) if svg_pool else _rasterize_svg_file(image_file, tw, th)
-        return buf
+        pool = svg_pool or _SvgRasterizerPool()
+        try:
+            return pool.rasterize_file(image_file, tw, th, fit_mode, fit_position)
+        finally:
+            if svg_pool is None:
+                pool.close()
 
     with Image.open(image_file) as im:
         keep_png = im.format == "PNG" and fit_mode == "contain"
@@ -466,21 +474,23 @@ class _SvgRasterizerPool:
             self._browser = self._pw.chromium.launch(**get_browser_launch_args())
             ctx = self._browser.new_context(viewport={"width": 256, "height": 256})
             self._page = ctx.new_page()
+            self._page.route("**/*", make_intranet_route_blocker([]))
         return self._page
 
-    def rasterize_str(self, svg_str: str, w: int, h: int) -> io.BytesIO:
-        ww, hh = max(8, int(w)), max(8, int(h))
-        key = (hashlib.sha1(svg_str.encode("utf-8", errors="ignore")).hexdigest(), ww, hh)
+    def rasterize_file(self, path: Path, w: int, h: int, mode: str, position: Any) -> io.BytesIO:
+        # Load a local image just as in the preview. Do not inline SVG markup.
+        size = mode if mode in ("cover", "contain") else "100% 100%"
+        css = f"url('{path.resolve().as_uri()}') {format_css_object_position(position)} / {size} no-repeat"
+        key = (css, w, h)
         if key not in self._cache:
             page = self._ensure_page()
-            page.set_viewport_size({"width": ww, "height": hh})
-            html_s = (
-                f'<!DOCTYPE html><html><body style="margin:0;padding:0;width:{ww}px;height:{hh}px;'
-                f'background:transparent;display:flex;align-items:center;justify-content:center;">'
-                f'<div style="width:{ww}px;height:{hh}px;display:flex;align-items:center;justify-content:center;">{svg_str}</div>'
-                f'</body></html>'
-            )
-            page.set_content(html_s)
+            page.set_viewport_size({"width": w, "height": h})
+            with TemporaryDirectory() as tmp:
+                doc = Path(tmp) / "image.html"
+                doc.write_text(f'<!doctype html><body style="margin:0;height:100vh;background:{css}">')
+                page.goto(doc.as_uri(), wait_until="load")
+                page.evaluate("async src => { const img = new Image(); img.src = src; await img.decode() }",
+                              path.resolve().as_uri())
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             try:
                 self._cache[key] = page.screenshot(omit_background=True)
@@ -488,13 +498,6 @@ class _SvgRasterizerPool:
                 page.wait_for_timeout(120)
                 self._cache[key] = page.screenshot(omit_background=True)
         return io.BytesIO(self._cache[key])
-
-    def rasterize_file(self, svg_path: Path, w: int, h: int) -> io.BytesIO:
-        raw = svg_path.read_text(encoding="utf-8", errors="ignore")
-        raw = re.sub(r'preserveAspectRatio\s*=\s*["\']none["\']', 'preserveAspectRatio="xMidYMid meet"', raw, flags=re.I)
-        raw = re.sub(r'(<svg\b[^>]*?)\s+style\s*=\s*["\'][^"\']*["\']', r'\1', raw, count=1, flags=re.I)
-        raw = re.sub(r"<svg\b", f'<svg style="max-width:{w}px;max-height:{h}px;width:100%;height:100%;object-fit:contain;"', raw, count=1)
-        return self.rasterize_str(raw, w, h)
 
     def close(self) -> None:
         try:
@@ -508,23 +511,6 @@ class _SvgRasterizerPool:
                 self._pw = None
 
 
-def _rasterize_svg_str(svg_str: str, w: int, h: int) -> io.BytesIO:
-    """Rasterize a single SVG string to crisp transparent PNG."""
-    pool = _SvgRasterizerPool()
-    try:
-        return pool.rasterize_str(svg_str, w, h)
-    finally:
-        pool.close()
-
-
-def _rasterize_svg_file(svg_path: Path, w: int, h: int) -> io.BytesIO:
-    raw = svg_path.read_text(encoding="utf-8", errors="ignore")
-    raw = re.sub(r'preserveAspectRatio\s*=\s*["\']none["\']', 'preserveAspectRatio="xMidYMid meet"', raw, flags=re.I)
-    raw = re.sub(r'(<svg\b[^>]*?)\s+style\s*=\s*["\'][^"\']*["\']', r'\1', raw, count=1, flags=re.I)
-    raw = re.sub(r"<svg\b", f'<svg style="max-width:{w}px;max-height:{h}px;width:100%;height:100%;object-fit:contain;"', raw, count=1)
-    return _rasterize_svg_str(raw, w, h)
-
-
 def export_pptd_to_pptx(
     deck_dir: Path,
     out_pptx: Path,
@@ -532,14 +518,29 @@ def export_pptd_to_pptx(
     report: dict[str, Any] | None = None,
 ) -> Path:
     """Compile a validated .pptd v2 directory into a 100% native editable .pptx file."""
-    pptd, loaded_pages, issues = validate_deck_static(deck_dir)
-    if pptd is None:
-        raise RuntimeError(f"Failed to load .pptd from {deck_dir}")
-    for issue in issues:
-        if issue.issue_type in {"TableGridError", "TargetAxisError"}:
-            raise ValueError(issue.format_line())
     entry = find_pptd_entry(deck_dir)
-    deck_root = entry.parent if entry else deck_dir
+    if not entry:
+        raise ValueError("Expected a .pptd file or deck directory")
+    with deck_write_lock(entry.parent, action="export"):
+        return export_locked(entry, out_pptx, safe_office_fonts, report)
+
+
+def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: dict | None) -> Path:
+    """Caller owns the deck lock for the entire verification/export sequence."""
+    deck_root = entry.parent
+    source_status = check_blueprint_version(deck_root)
+    if report is not None:
+        report["blueprint_status"] = source_status
+    pptd, loaded_pages, issues = validate_deck_static(entry)
+    # Plain export skips the browser, never the structural integrity checks.
+    for issue in issues:
+        if issue.severity == "Error" and issue.issue_type in {
+            "FileReadError", "PageNotFound", "YamlParseError", "MissingField", "InvalidType",
+            "TableGridError", "TargetAxisError", "SrcNotFound", "ExternalUrlBlocked",
+        }:
+            raise ValueError(issue.format_line())
+    if not pptd or not loaded_pages or len(loaded_pages) != len(pptd["pages"]):
+        raise ValueError("No complete slide list to export")
 
     w_pt, h_pt = [float(x) for x in (pptd.get("size") or [960, 540])]
     theme = pptd.get("theme") or {}
@@ -580,10 +581,8 @@ def export_pptd_to_pptx(
         elif bg_type == "image" and bg.get("src"):
             img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
             if img_p is not None:
-                bg_fit_cfg = bg.get("fit") or {}
-                bg_fit = bg_fit_cfg.get("mode", "cover")
-                bg_pos = extract_fit_position(bg_fit_cfg)
-                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, fit_position=bg_pos, scale=2)
+                bg_fit, bg_pos = image_fill_fit(bg)
+                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, fit_position=bg_pos, scale=2, svg_pool=svg_pool)
                 slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
                 media_count += 1
             else:
@@ -643,7 +642,19 @@ def export_pptd_to_pptx(
                     set_custom_svg_geometry(spPr, el.get("viewBox") or [bw, bh], str(el["path"]))
                 else:
                     set_preset_geometry(spPr, sname, el.get("adjustments"))
-                apply_fill_ooxml(spPr, el.get("fill"), tc)
+                fill = el.get("fill")
+                image_rid = None
+                if isinstance(fill, dict) and fill.get("type") == "image":
+                    src = str(fill.get("src") or "")
+                    path = _resolve_safe_image_path(deck_root, src)
+                    if path is None:
+                        raise ValueError(f"Missing shape fill image: {src}")
+                    mode, position = image_fill_fit(fill)
+                    stream = _prepare_image_bytes(path, bw, bh, fit_mode=mode, fit_position=position,
+                                                  svg_pool=svg_pool)
+                    _, image_rid = slide.part.get_or_add_image_part(stream)
+                    media_count += 1
+                apply_fill_ooxml(spPr, fill, tc, image_rid=image_rid, opacity=float(el.get("opacity", 1)))
                 apply_border_ooxml(spPr, el.get("border"), tc)
                 apply_shadow_ooxml(spPr, el.get("shadow"), tc)
                 if el.get("rotation"):
@@ -857,20 +868,39 @@ def export_pptd_to_pptx(
     finally:
         svg_pool.close()
 
+    if skipped_images:
+        raise ValueError("Images unavailable during export: " + ", ".join(skipped_images))
     out_pptx.parent.mkdir(parents=True, exist_ok=True)
     tmp_pptx = out_pptx.parent / f".{out_pptx.name}.{os.getpid()}.{time.time_ns()}.tmp.pptx"
     try:
         prs.save(str(tmp_pptx))
-        if report is not None:
-            # Inspect the saved package, including chart types rendered as shapes.
-            with zipfile.ZipFile(tmp_pptx) as package:
-                parts = package.namelist()
-                slides = [n for n in parts if re.fullmatch(r"ppt/slides/slide[0-9]+[.]xml", n)]
-                counts = {"native_charts": 0, "native_tables": 0}
-                for slide_part in slides:
-                    xml = etree.fromstring(package.read(slide_part))
-                    counts["native_charts"] += sum(1 for _ in xml.iter(qn("c:chart")))
-                    counts["native_tables"] += sum(1 for _ in xml.iter(qn("a:tbl")))
+        with zipfile.ZipFile(tmp_pptx) as package:
+            parts = package.namelist()
+            slides = [n for n in parts if re.fullmatch(r"ppt/slides/slide[0-9]+[.]xml", n)]
+            ids = etree.fromstring(package.read("ppt/presentation.xml")).find(qn("p:sldIdLst"))
+            if ids is None or len(ids) != len(loaded_pages) or len(slides) != len(loaded_pages):
+                raise ValueError("Saved PPTX slide count does not match the deck")
+            # Count references, not distinct files. Multiple shapes can share one picture.
+            counts = {"native_charts": 0, "native_tables": 0}
+            embedded = 0
+            for slide_part in slides:
+                xml = etree.fromstring(package.read(slide_part))
+                counts["native_charts"] += sum(1 for _ in xml.iter(qn("c:chart")))
+                counts["native_tables"] += sum(1 for _ in xml.iter(qn("a:tbl")))
+                refs = [blip.get(qn("r:embed")) for blip in xml.iter(qn("a:blip"))]
+                if refs:
+                    folder, filename = posixpath.split(slide_part)
+                    rels = etree.fromstring(package.read(f"{folder}/_rels/{filename}.rels"))
+                    targets = {rel.get("Id"): rel.get("Target") for rel in rels
+                               if rel.get("Type", "").endswith("/image") and rel.get("TargetMode") != "External"}
+                    for rid in refs:
+                        target = posixpath.normpath(posixpath.join(folder, targets.get(rid) or ""))
+                        if target not in package.NameToInfo or not package.getinfo(target).file_size:
+                            raise ValueError(f"Missing embedded image in {slide_part}: {rid}")
+                    embedded += len(refs)
+            if embedded != media_count:
+                raise ValueError("Saved PPTX image count does not match the deck")
+            if report is not None:
                 # Read actual plot groups and axis positions. Two line groups may use distinct axes.
                 chart_parts = [n for n in parts if re.fullmatch(r"ppt/charts/chart[0-9]+[.]xml", n)]
                 if chart_parts:
@@ -890,6 +920,7 @@ def export_pptd_to_pptx(
                         report["chart_parts"].append({"part": Path(part).name, "groups": groups})
                 counts["embedded_workbooks"] = sum(
                     n.startswith("ppt/embeddings/") and n.endswith(".xlsx") for n in parts)
+        check_blueprint_version(deck_root)  # The blueprint can change during rendering.
         os.replace(tmp_pptx, out_pptx)
     finally:
         if tmp_pptx.exists():

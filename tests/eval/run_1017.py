@@ -156,7 +156,7 @@ class Client:
             payload["enable_thinking"] = self.thinking == "enabled" and not (probe or visual)
         else:
             payload["thinking"] = {"type": self.thinking}
-        if not probe and not visual:
+        if not probe and not visual and tools != []:
             payload.update(tools=TOOLS if tools is None else tools, tool_choice="auto")
         now = time.monotonic()
         packet = self.request("/chat/completions", payload)
@@ -167,6 +167,11 @@ class Client:
         self.calls.append(dict(probe=probe, visual=visual, model=self.model, seconds=round(time.monotonic()-now, 3),
                                finish=choice.get("finish_reason"), prompt_tokens=usage.get("prompt_tokens"),
                                completion_tokens=usage.get("completion_tokens")))
+        if tools == []:
+            self.calls[-1]["summary"] = True
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        if isinstance(cached, int):
+            self.calls[-1]["cached_tokens"] = cached
         if not probe and not visual and choice.get("finish_reason") == "length":
             raise Stop("OUTPUT_TOKEN_LIMIT")
         if not probe and choice.get("finish_reason") not in ("stop", "tool_calls"):
@@ -294,6 +299,30 @@ def invoke_tool(name, arguments, client, local, options, report, turn, request_r
         if isinstance(value, dict):
             if isinstance(value.get("visual_options"), dict):
                 event["visual_options"] = {field: len(items) for field, items in value["visual_options"].items()}
+                event["matches"] = {field: [item.get("match") for item in items]
+                                    for field, items in value["visual_options"].items()}
+                event["candidate_ids"] = [hashlib.sha256(item["file"].encode()).hexdigest()[:12]
+                                          for items in value["visual_options"].values() for item in items
+                                          if item.get("file")]
+                if value.get("candidate_sheet"):
+                    event["sheet_id"] = hashlib.sha256(value["candidate_sheet"].encode()).hexdigest()[:12]
+            if event.get("command") == "example":
+                # Record only resolved keys, never prompts, field values or source text.
+                if value.get("theme"):
+                    event["theme_number"] = value["theme"]["number"]
+                for kind, keys in (("example_ids", value.get("examples")), ("field_ids", value.get("spec", value).get("matched_fields"))):
+                    if keys:
+                        event[kind] = [hashlib.sha256(k.lower().encode()).hexdigest()[:12] for k in keys]
+                if "--query" in args:
+                    i = args.index("--query") + 1
+                    if i < len(args):
+                        event["query_id"] = hashlib.sha256(" ".join(args[i].lower().split()).encode()).hexdigest()[:12]
+            if "changes" in value and isinstance(value["changes"], dict):
+                event["changed_pages"] = value["changes"].get("pages", [])
+            if "source_excerpts" in value:
+                event["source_status"] = value["source_excerpts"].get("status")
+            if "layout_verified" in value:
+                event["layout_verified"] = value["layout_verified"]
             if "same_deck_as_last_export" in value:
                 event["same_deck_as_last_export"] = value["same_deck_as_last_export"]
             if name == "read_file" and "content" in value:
@@ -470,6 +499,7 @@ def parse_args(argv=None):
     p.add_argument("--thinking", choices=["enabled", "disabled"], default="enabled")
     p.add_argument("--seconds", type=int, default=480, help="Overall time budget")
     p.add_argument("--max-rounds", type=int, default=65, help="Session requests including vision, excluding the model probe")
+    p.add_argument("--summary-tokens", type=int, default=0, help="DeerFlow only. Trigger native summary at this estimated token count (0 disables)")
     p.add_argument("--hide-budget", action="store_true", help="Control run without request budget feedback")
     p.add_argument("--skill-root", type=Path, default=ROOT, help="Trusted runtime root for version comparisons")
     args = p.parse_args(argv)
@@ -477,6 +507,8 @@ def parse_args(argv=None):
         p.error("--then-e6 requires --case E1 or E3")
     if args.input and not args.prompt:
         p.error("--input requires --prompt")
+    if args.summary_tokens < 0:
+        p.error("summary-tokens cannot be negative")
     if min(args.seconds, args.max_rounds) <= 0:
         p.error("Time and round limits must be positive")
     return args
@@ -484,6 +516,8 @@ def parse_args(argv=None):
 
 def main(argv=None, *, driver=run_agent, local_factory=None):
     opts = parse_args(argv)
+    if opts.summary_tokens and driver is run_agent:
+        raise Stop("SUMMARY_REQUIRES_DEERFLOW")
     home = ROOT/"workspace"/"ds1017"
     home.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=home))

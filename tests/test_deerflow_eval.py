@@ -29,6 +29,18 @@ class DeerFlowTests(unittest.TestCase):
                     self.assertEqual(files, ["inputs/01_arch_overview.png"])
                 self.assertTrue(all(turns))
 
+    def test_core_followups_and_item_repeats(self):
+        self.assertEqual(set(suite.CORE), set(suite.CASES) - {"J", "L", "W", "X", "Y"})
+        self.assertEqual(suite.followups("E5", True), suite.followups("W"))
+        self.assertEqual(len(suite.followups("E1", True)), 1)
+        metrics = suite.usage_metrics({"tools": [
+            dict(command="example", theme_number=2, field_ids=["abc", "def"]),
+            dict(command="example", theme_number=2, field_ids=["abc"]),
+            dict(command="patch", theme_number=2)],
+            "calls":[dict(summary=True, seconds=1.25, prompt_tokens=500, completion_tokens=25)]})
+        self.assertEqual((metrics["theme_repeats"], metrics["field_repeats"]), (1, 1))
+        self.assertEqual((metrics["summaries"], metrics["summary_prompt_tokens"]), (1, 500))
+
     def test_paths_stay_within_local_tools_policy(self):
         path = df.relative_arg
         self.assertEqual(path("/mnt/user-data/uploads/图.png"), "inputs/图.png")
@@ -56,7 +68,8 @@ class DeerFlowTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("deerflow"), "optional DeerFlow environment")
     def test_real_lead_graph_offline(self):
         # Keep process-wide config, skill storage and model reflection isolated.
-        subprocess.run([sys.executable, __file__, "--fixture"], cwd=ROOT, check=True, timeout=90)
+        for flag in ("--fixture", "--summary-fixture"):
+            subprocess.run([sys.executable, __file__, flag], cwd=ROOT, check=True, timeout=90)
 
 
 def offline_graph():
@@ -105,8 +118,37 @@ def offline_graph():
                 assert b"fixture-private" not in file.read_bytes()
 
 
+def offline_summary():
+    client = base.Client(base.PUBLIC, "fixture-only", time.monotonic()+80, "enabled")
+    client.model = base.TARGET
+    client.calls.append({"probe": True})
+    normal = 0
+    def fake_chat(messages, *, tools):
+        nonlocal normal
+        client.calls.append({})
+        if not tools:
+            return dict(content="offline summary marker")
+        normal += 1
+        if normal == 7:
+            assert "offline summary marker" in str(messages)
+            return dict(content="完成")
+        return dict(content="", tool_calls=[dict(id=f"step{normal}", type="function",
+                    function=dict(name="ppt", arguments=json.dumps({"args":["example", "--theme", str(normal)]})))])
+    client.chat = fake_chat
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)/"work"
+        work.mkdir()
+        report = {"tools": []}
+        options = base.parse_args(["--case", "E5", "--summary-tokens", "500"])
+        df.run_agent(client, base.LocalTools(ROOT, work), ["test"], [], options, report)
+        n = sum(bool(c.get("summary")) for c in client.calls)
+        assert n > 0 and normal == 7 and report["attempts"] == n + normal
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--fixture"]:
+    if sys.argv[1:] == ["--summary-fixture"]:
+        offline_summary()
+    elif sys.argv[1:] == ["--fixture"]:
         offline_graph()
     else:
         unittest.main()

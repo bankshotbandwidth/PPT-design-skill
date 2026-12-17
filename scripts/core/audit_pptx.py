@@ -534,6 +534,8 @@ def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
             for fill in xml.xpath("./p:spPr/a:solidFill/* | ./p:spPr/a:ln/a:solidFill/*"):
                 if fill.get("val"):
                     colors[fill.get("val")] += 1
+            for picture in xml.xpath("./p:spPr/a:blipFill"):
+                image_record(shp, picture, where, page_slide_img_hashes)
             if kind == "pic":
                 kind = "image"
                 image_record(shp, xml, where, page_slide_img_hashes)
@@ -715,13 +717,22 @@ def source_excerpts(path: Path, review: dict, page_text: dict) -> dict:
         return {_normalize_decimal_str(m.group(2)) for token in _extract_key_numbers(text)
                 if (m := _NUM_TOKEN_RE.match(token))}
 
-    queries = []
+    queries, claims, original_numbers = [], [], set()
     for page in review["pages"]:
+        # Keep each utterance separate. A number elsewhere on the slide can
+        # otherwise redirect a headline to an unrelated source paragraph.
+        for field in ("takeaway", "status", "title", "subtitle", "actions", "insights"):
+            values = page.get(field, [])
+            for eid, claim in (values if field in ("actions", "insights") else [values] if values else []):
+                claim = re.sub(r"</?[a-zA-Z][^>]*>", "", claim)
+                tokens = {_norm_number(t): t for t in _extract_key_numbers(claim)}
+                claims.append((page["page"], eid, terms(claim), tokens))
         text = re.sub(r"</?[a-zA-Z][^>]*>", "", page_text.get(page["page"], page.get("title", ["", ""])[1]))
         queries.append((page["page"], terms(text), magnitudes(text)))
     hits = defaultdict(list)
     for index, (loc, quote) in enumerate(rows, 1):
         words, nums = terms(quote), magnitudes(quote)
+        original_numbers.update(_norm_number(t) for t in _extract_key_numbers(quote))
         for page, labels, numbers in queries:
             shared = len(numbers & nums)
             overlap = len(labels & words)
@@ -741,8 +752,25 @@ def source_excerpts(path: Path, review: dict, page_text: dict) -> dict:
                 continue
             quotes[index] = [loc, quote]
             refs[page].append(index)
-    return {"status": "retrieved", "scope": "仅按字面重合检索，非事实判定。R 为原文行或 CSV 记录，P 为原稿页。每页最多 4 处，共 24 处。",
-            "by_page": refs, "quotes": quotes}
+    checks = []
+    for page, eid, labels, tokens in claims:
+        if not (tokens or labels):
+            continue
+        ranked = []
+        for idx in refs[page]:
+            quote = quotes[idx][1]
+            words = len(labels & terms(quote))
+            same = tokens.keys() & {_norm_number(t) for t in _extract_key_numbers(quote)}
+            if words or same:
+                ranked.append((words, len(same), -idx))
+        row = {"page": page, "id": eid, "refs": [-r[2] for r in sorted(ranked, reverse=True)[:2]]}
+        absent = [raw for norm, raw in tokens.items() if norm not in original_numbers]
+        if absent:
+            row["not_literal"] = absent[:6]
+        checks.append(row)
+    checks.sort(key=lambda row: ("not_literal" not in row, bool(row["refs"])))
+    return {"status": "retrieved", "scope": "R 原文行或 CSV 记录，P 原稿页。refs 指向本页摘录，空表示未匹配。not_literal 为原件未检出同符号、单位的数字，可能是推算或写法差异。字面重合不证明结论。",
+            "by_page": refs, "quotes": quotes, "claims": checks[:24], "remaining_claims": max(0, len(checks)-24)}
 
 
 def _source_number_review(path: Path, pages, limit):

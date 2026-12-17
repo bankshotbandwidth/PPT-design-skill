@@ -4,7 +4,7 @@
 Lightweight read-only media sensing & semantic recommendation tools for byd-ppt-maker (Better Harness):
   1. probe_local_media: Measure objective resolution, aspect ratio, orientation & brightness
      of user-provided images so the agent can make informed layout decisions.
-  2. query_curated_media: Search the offline 154-image curated library with business synonym
+  2. query_curated_media: Search the offline curated library with business synonym
      expansion & zero-empty fallback (no need to load 32KB manifest.json into model context).
   3. recommend_deck_media: One-shot visual kit recommender returning matched covers, chapters,
      3D transparent cutouts, insets & vector icons for a scenario/topic/tone.
@@ -42,15 +42,23 @@ CATEGORY_ALIASES = {
 # Business & engineering synonym clusters so queries like "储能/大模型/降本/出海" reliably hit 3D cutouts & covers
 SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
     ("电池", "电芯", "刀片", "储能", "动力", "续航", "ctb", "battery", "pack", "超充", "充电", "charger"),
-    ("芯片", "算力", "半导体", "晶圆", "大模型", "ai", "智能体", "agent", "神经网络", "llm", "gpu", "npu", "chip", "neural", "机器人", "robot"),
-    ("智驾", "自动驾驶", "激光雷达", "座舱", "车机", "网联", "adas", "lidar", "cockpit", "car", "汽车", "新能源", "suv", "越野", "车型", "ev"),
+    ("芯片", "算力", "半导体", "晶圆", "大模型", "ai", "智能体", "agent", "神经网络", "llm", "gpu", "npu", "chip", "neural", "智算", "人工智能"),
+    ("智驾", "自动驾驶", "激光雷达", "座舱", "车机", "网联", "adas", "lidar", "cockpit", "car", "汽车", "新能源车", "suv", "越野", "车型", "ev"),
     ("电机", "电驱", "底盘", "总成", "动力总成", "motor"),
-    ("数据", "中台", "数据库", "湖仓", "看板", "报表", "bi", "云", "服务器", "集群", "架构", "算力", "cloud", "server", "database", "dashboard", "prism", "棱镜"),
-    ("工厂", "产线", "制造", "智造", "机械臂", "品质", "质量", "8d", "预警", "合规", "安全", "风控", "盾牌", "齿轮", "精密", "quality", "shield", "gear", "beacon"),
+    ("数据", "中台", "数据库", "湖仓", "看板", "报表", "云端", "服务器", "集群", "架构", "机架", "智算", "算力", "cloud", "server", "database", "dashboard", "prism", "棱镜"),
+    ("工厂", "产线", "制造", "智造", "机械臂", "齿轮", "factory", "robot", "gear"),
+    ("品质", "质量", "8d", "预警", "检测", "quality", "beacon"),
+    ("合规", "安全", "风控", "盾牌", "shield"),
+    ("bi", "看板", "报表", "dashboard", "数据", "柱状图"),
+    ("客服", "热线", "呼叫中心", "话务", "耳麦", "headset"),
+    ("网关", "路由器", "网络设备", "gateway", "router"),
+    ("文化", "古典", "文学", "阅读", "书页", "书堆", "新中式", "宣纸"),
     ("经营", "增长", "营收", "利润", "kpi", "okr", "目标", "战略", "降本", "增效", "成本", "财务", "投决", "里程碑", "奖杯", "荣誉", "target", "growth", "cost", "trophy", "calendar", "milestone"),
     ("供应链", "出海", "全球", "海外", "货轮", "物流", "仓储", "港口", "合作", "生态", "握手", "招商", "客户", "展厅", "globe", "ship", "logistics", "handshake", "showroom"),
     ("零碳", "碳中和", "绿电", "光伏", "风电", "esg", "环保", "园区", "城市", "智慧城市", "green", "leaf", "city"),
-    ("培训", "课程", "赋能", "学习", "团队", "协作", "沟通", "办公", "多端", "流程", "工作流", "自动化", "书", "咖啡", "study", "books", "workflow", "multi_device", "speech"),
+    ("training", "培训", "课程", "赋能", "学习", "书堆", "讲堂", "study", "books"),
+    ("团队", "协作", "沟通", "办公", "多端", "device", "speech"),
+    ("流程", "工作流", "自动化", "workflow"),
     ("发布", "路演", "演讲", "火箭", "启航", "创新", "突破", "洞察", "放大镜", "rocket", "bulb", "microphone", "lens", "plane"),
 )
 
@@ -69,7 +77,7 @@ PRECISION_INDUSTRIAL_CUTOUTS = {
     "cut_19_cargo_ship", "cut_20_analytics_lens", "cut_25_smart_cockpit", "cut_26_lidar_sensor",
     "cut_27_adas_highway", "cut_28_e_motor", "cut_29_offroad_suv", "cut_32_neural_net",
     "cut_33_dashboard", "cut_34_database", "cut_35_multi_device", "cut_36_workflow",
-    "cut_41_quality_beacon", "cut_42_logistics", "cut_45_esg_leaf",
+    "cut_41_quality_beacon", "cut_42_logistics", "cut_45_esg_leaf", "cut_49_headset", "cut_50_gateway",
 }
 FRIENDLY_CLAY_CUTOUTS = {
     "cut_04_rocket", "cut_10_target", "cut_23_paper_plane", "cut_24_puzzle",
@@ -111,22 +119,28 @@ def _normalize_scenario(scenario: str | None) -> str:
     if not s:
         return ""
     for pref, full in SCENARIO_PREFIX_MAP.items():
-        if s.startswith(pref) or s in full:
+        if s.startswith(pref) or s in full.split("-"):
             return full
     return s
 
 
-def _expand_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
-    """Return (direct_tokens, synonym_tokens) for semantic matching."""
-    direct = list(dict.fromkeys(tokens))
-    syns: list[str] = []
-    for tk in direct:
-        for grp in SYNONYM_GROUPS:
-            if any(tk == term or (len(tk) >= 2 and (tk in term or term in tk)) for term in grp):
-                for term in grp:
-                    if term not in direct and term not in syns:
-                        syns.append(term)
-    return direct, syns
+# Separate Latin words even at Chinese boundaries. Filenames, paths and scenario
+# codes are not descriptions. Only descriptive words from the ID are searchable.
+_WORD = re.compile(r"[a-z0-9]+|[一-鿿]+")
+_TERMS = {term for group in SYNONYM_GROUPS for term in group if term[0] >= "一" and len(term) >= 2}
+
+
+def _expand_tokens(query: str) -> tuple[list[str], list[str]]:
+    words = _WORD.findall(query.lower())
+    # Recover known subjects in unsegmented Chinese without reverse substring matching.
+    direct = list(dict.fromkeys(words + sorted(term for term in _TERMS if term in query)))
+    related = dict.fromkeys(term for group in SYNONYM_GROUPS if set(group).intersection(direct)
+                            for term in group if term not in direct)
+    return direct, list(related)
+
+
+def _matches(tokens: list[str], tag: str, words: set[str]) -> list[str]:
+    return [t for t in tokens if (t in tag if t[0] >= "一" else t in words)]
 
 
 def _probe_one_image(img_file: Path) -> dict[str, Any] | None:
@@ -196,6 +210,7 @@ def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[
         compact["accent"] = it["accent"]
     if fallback:
         compact["fallback"] = True
+        compact["match"] = "fallback"
     return compact
 
 
@@ -217,12 +232,11 @@ def query_curated_media(
     else:
         cats = all_cats
 
-    raw_tokens = [t.lower() for t in re.split(r"[\s,，、/|]+", (query or "").strip()) if t]
-    direct_tokens, syn_tokens = _expand_tokens(raw_tokens)
+    direct_tokens, syn_tokens = _expand_tokens(query or "")
     scen_q = _normalize_scenario(scenario)
     tone_q = (tone or "").strip().lower()
 
-    scored: list[tuple[float, int, dict[str, Any]]] = []
+    scored: list[tuple[bool, float, int, dict[str, Any]]] = []
     fallback_pool: list[tuple[float, int, dict[str, Any]]] = []
     order_idx = 0
 
@@ -238,13 +252,12 @@ def query_curated_media(
                 continue
             item_scen = str(it.get("scenario") or "").lower()
             scen_match = (not scen_q) or (scen_q in item_scen) or (scen_q[:2] == item_scen[:2])
-            if scen_q and not scen_match and not raw_tokens:
+            if scen_q and not scen_match and not direct_tokens and cat in ("covers_16x9", "cutouts_png"):
                 continue
 
             tag_l = str(it.get("tag") or "").lower()
-            haystack = " ".join(
-                str(it.get(k) or "") for k in ("id", "file", "scenario", "tag", "tone", "name", "desc")
-            ).lower()
+            words = set(_WORD.findall(tag_l + " " + str(it.get("id", "")).lower().partition("_")[2]))
+            words = {w for w in words if not w.isdigit()}
 
             cool_bonus = 0.6 if (cat == "covers_16x9" and tone_q != "dark" and it.get("id") in COOL_LIGHT_COVERS) else 0.0
             scen_bonus = 1.2 if (scen_q and scen_match) else 0.0
@@ -258,27 +271,21 @@ def query_curated_media(
                     style_adj = 1.8 if tier == "precision" else (0.5 if tier == "editorial" else -3.2)
             fallback_pool.append((-(scen_bonus + cool_bonus + style_adj), order_idx, _compact_item(cat, it, fallback=True)))
 
-            score = 0.0
-            for tk in direct_tokens:
-                if tk in tag_l:
-                    score += 4.0
-                elif tk in haystack:
-                    score += 2.0
-            for stk in syn_tokens:
-                if stk in tag_l:
-                    score += 1.6
-                elif stk in haystack:
-                    score += 0.9
-
-            if raw_tokens and score <= 0.0:
+            direct = _matches(direct_tokens, tag_l, words)
+            related = _matches(syn_tokens, tag_l, words)
+            if direct_tokens and not (direct or related):
                 continue
-            total_score = score + scen_bonus + cool_bonus + style_adj
-            scored.append((-total_score, order_idx, _compact_item(cat, it)))
+            item = _compact_item(cat, it)
+            item["match"] = "direct" if direct else "related" if related else "browse"
+            item["terms"] = (direct or related)[:3]
+            # Subject evidence outranks any combination of style and scenario bonuses.
+            score = len(direct) + 0.25 * min(3, len(related)) + scen_bonus + cool_bonus + style_adj
+            scored.append((not direct, -score, order_idx, item))
 
     limit = max(1, min(20, int(top)))
     if scored:
-        scored.sort(key=lambda x: (x[0], x[1]))
-        return [row[2] for row in scored[:limit]]
+        scored.sort()
+        return [row[3] for row in scored[:limit]]
 
     # Zero-empty fallback: always return best scenario/tone candidates so the agent never gives up on visuals
     fallback_pool.sort(key=lambda x: (x[0], x[1]))
@@ -303,12 +310,11 @@ def recommend_deck_media(
 
     # Pick 8 relevant offline vector icons
     icons = list(SCENARIO_DEFAULT_ICONS.get(scen_norm, SCENARIO_DEFAULT_ICONS["01-management-report"]))
-    raw_tokens = [t.lower() for t in re.split(r"[\s,，、/|]+", (query or "").strip()) if t]
-    _, syn_tokens = _expand_tokens(raw_tokens)
+    raw_tokens, syn_tokens = _expand_tokens(query or "")
     extra_icons: list[str] = []
     for tk in raw_tokens + syn_tokens:
         for ik in ICON_PATHS:
-            if len(tk) >= 2 and (tk == ik or tk in ik):
+            if len(tk) >= 2 and tk in ik.split("-"):
                 f_ik = f"fas:{ik}"
                 if f_ik not in extra_icons:
                     extra_icons.append(f_ik)

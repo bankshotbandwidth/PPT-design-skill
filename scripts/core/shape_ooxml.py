@@ -61,13 +61,22 @@ def make_srgb_clr(
     return el
 
 
-def apply_fill_ooxml(spPr: etree._Element, fill: Any, theme_colors: dict[str, str]) -> None:
+def apply_fill_ooxml(spPr: etree._Element, fill: Any, theme_colors: dict[str, str], *,
+                     image_rid: str | None = None, opacity: float = 1.0) -> None:
     _clear_children(spPr, ("a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill"))
     if not isinstance(fill, dict):
         etree.SubElement(spPr, qn("a:noFill"))
         return
     ftype = fill.get("type", "solid")
-    if ftype == "solid":
+    if ftype == "image":
+        if not image_rid:
+            raise ValueError("Image fill requires an embedded picture")
+        picture = etree.SubElement(spPr, qn("a:blipFill"), rotWithShape="1")
+        blip = etree.SubElement(picture, qn("a:blip"), {qn("r:embed"): image_rid})
+        if opacity < 1:
+            etree.SubElement(blip, qn("a:alphaModFix"), amt=str(round(max(0, opacity) * 100000)))
+        etree.SubElement(etree.SubElement(picture, qn("a:stretch")), qn("a:fillRect"))
+    elif ftype == "solid":
         sf = etree.SubElement(spPr, qn("a:solidFill"))
         sf.append(make_srgb_clr(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF", alpha_override=fill.get("alpha")))
     elif ftype == "gradient":

@@ -56,7 +56,7 @@ class Session:
             self.client.remaining()
             self.requests += 1
             self.report["attempts"] = self.requests
-            if not kwargs.get("visual"):
+            if not kwargs.get("visual") and kwargs.get("tools") != []:
                 self.request_round = self.requests
                 # Native middleware may append reminders after the latest receipt.
                 if not self.options.hide_budget:
@@ -131,7 +131,8 @@ def assemble(session, files):
                 if "reasoning_content" in message.additional_kwargs:
                     item["reasoning_content"] = message.additional_kwargs["reasoning_content"]
                 payload.append(item)
-            if not kwargs.get("tools"):
+            summary = "middleware:summarize" in (getattr(run_manager, "tags", None) or [])
+            if not kwargs.get("tools") and not (summary and options.summary_tokens and session.requests):
                 raise base.Stop("UNBOUND_MODEL")
             if not session.requests:
                 prompt = str(payload[0]["content"])
@@ -139,7 +140,11 @@ def assemble(session, files):
                 if not session.report["skill_listed"]:
                     raise base.Stop("SKILL_NOT_LISTED")
             try:
-                msg = session.chat(payload, tools=kwargs["tools"])
+                msg = session.chat(payload, tools=[] if summary else kwargs["tools"])
+                if summary:
+                    session.calls[-1]["summary"] = True
+                    if not msg.get("content") or msg.get("tool_calls"):
+                        raise base.Stop("INVALID_SUMMARY")
             except base.Stop as exc:
                 session.failure = exc
                 raise
@@ -175,6 +180,10 @@ def assemble(session, files):
                                              skills=dict(allow=["byd-ppt-maker"])))))),
         **{k: dict(enabled=False) for k in ("memory", "summarization", "title", "tool_search",
                                             "task_continuity", "read_before_write", "tool_output")})
+    if options.summary_tokens:
+        config["summarization"] = dict(enabled=True, trigger=dict(type="tokens", value=options.summary_tokens),
+                                       keep=dict(type="messages", value=8), trim_tokens_to_summarize=None)
+    session.report["summarization"] = config["summarization"]
     config_path = root / "config.yaml"
     config_path.write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf8")
     os.environ["DEER_FLOW_CONFIG_PATH"] = str(config_path)

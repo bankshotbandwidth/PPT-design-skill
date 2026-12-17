@@ -3,11 +3,17 @@
 """Slide composition orchestration and atomic deck file/state writer separated from macro definitions."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+import hashlib
+import os
 from pathlib import Path
+import shutil
+import tempfile
 from typing import Any, Callable
 
 from .media_resolver import DeckMediaLocalizer
-from .schema import atomic_write_text, dump_yaml_clean, write_deck_state
+from .schema import (DECK_STATE_FILE, atomic_write_text, check_compile_overwrite_guard,
+                     deck_write_lock, dump_yaml_clean, publish_staged_deck, write_deck_state)
 
 
 def compose_slide_page(
@@ -132,6 +138,8 @@ def compose_slide_page(
         page_obj["notes"] = str(spec_copy["notes"])
 
     slug = str(spec_copy.get("slug") or page_obj.get("pageType") or "slide")
+    if "/" in slug or "\\" in slug:
+        raise ValueError(f"P{idx}: slug must be a file name, not a path")
     fname = f"{idx:02d}_{slug}.page"
     return fname, page_obj
 
@@ -140,22 +148,49 @@ def write_compiled_deck(
     out_dir: Path,
     pptd_obj: dict[str, Any],
     rendered_pages: list[tuple[str, dict[str, Any]]],
-    *,
-    blueprint_path: Path,
-    force: bool = False,
 ) -> Path:
-    """Atomically write all composed .page files, deck.pptd, and .deck_state.json after full slide composition succeeds."""
+    """Serialize a complete set of composed pages into the staging directory."""
     pages_dir = out_dir / "pages"
     pages_dir.mkdir(parents=True, exist_ok=True)
     for fname, page_obj in rendered_pages:
         atomic_write_text(pages_dir / fname, dump_yaml_clean(page_obj))
     entry_path = out_dir / "deck.pptd"
     atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
-    write_deck_state(
-        out_dir,
-        source="compile",
-        patched=False,
-        action="compile_force" if force else "compile",
-        blueprint=str(blueprint_path),
-    )
     return entry_path
+
+
+class MissingMedia(ValueError):
+    """A source reference could not be localized. No staged output was published."""
+
+
+@contextmanager
+def staged_deck(root: Path, report: dict, *, force: bool,
+                blueprint: Path | None = None, digest: str | None = None):
+    """Compile and convert share a single lock, staging area and overwrite policy."""
+    operation = "compile" if blueprint is not None else "convert"
+    action = operation + ("_force" if force else "")
+    with deck_write_lock(root, action=action):
+        if not force:
+            check_compile_overwrite_guard(root, operation=operation)
+        with tempfile.TemporaryDirectory(dir=root, prefix=f".{operation}-") as tmp:
+            stage = Path(tmp)
+            yield stage
+            if report.get("missing_media"):
+                raise MissingMedia("Missing referenced media: " + ", ".join(report["missing_media"]))
+            if (root / DECK_STATE_FILE).is_file():
+                shutil.copyfile(root / DECK_STATE_FILE, stage / DECK_STATE_FILE)
+            source = None
+            if blueprint is not None:
+                try:
+                    source = Path(os.path.relpath(blueprint.resolve(), root.resolve())).as_posix()
+                except ValueError:  # Different Windows drives.
+                    source = str(blueprint.resolve())
+            write_deck_state(stage, source=operation, patched=False, action=action,
+                             blueprint=source, blueprint_sha256=digest)
+            if blueprint is not None and hashlib.sha256(blueprint.read_bytes()).hexdigest() != digest:
+                raise ValueError("蓝图在编译过程中已变更，保留原图纸。请重新 compile。")
+            if force:
+                rev = check_compile_overwrite_guard(root, force=True, operation=operation)
+                if rev is not None:
+                    report["overwrite_backup_rev"] = rev
+            publish_staged_deck(stage, root)

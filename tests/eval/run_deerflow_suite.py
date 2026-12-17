@@ -17,6 +17,8 @@ import run_1017 as base
 import run_deerflow
 
 CASES = ("J", "E3", "E2", "E5", "L", "E4", "E7", "E10", "E8", "E9", "E1", "T", "W", "X", "Y")
+# E6 continues E3. T is a separate control with an actual picture to edit.
+CORE = ("E10", "E2", "E3", "E1", "E4", "E7", "E9", "E8", "T", "E5")
 PROMPTS = json.loads(Path(__file__).with_name("deerflow_prompts.json").read_text(encoding="utf-8"))
 
 
@@ -30,10 +32,12 @@ def arguments(label):
     return ["--case", "E5" if label == "W" else label] + (["--then-e6"] if label == "E3" else [])
 
 
-def followups(label):
+def followups(label, core=False):
+    if core and label == "E1":
+        return ["选 2 号主题，按已有材料制作。"]
     if label == "T":
         return ["只把第 3 页主标题改为“按需查询缩小上下文占用”，其他页不要动。", *base.fixture("E6")[0][1:]]
-    if label == "W":
+    if label == "W" or (core and label == "E5"):
         return ["选 4 号主题，未提供的明细可以留空，按已给事实直接制作。"]
     return []
 
@@ -53,16 +57,34 @@ class SnapshotTools(base.LocalTools):
         return value
 
 
-def worker(label):
+def usage_metrics(report):
+    """Count repeated resolved items within a session, independent of CLI batching."""
+    summaries = [c for c in report.get("calls", []) if c.get("summary")]
+    examples = [t for t in report["tools"] if t.get("command") == "example"]
+    metrics = dict(summaries=len(summaries),
+                   summary_seconds=round(sum(c["seconds"] for c in summaries), 3),
+                   example_calls=len(examples), example_chars=sum(t.get("response_chars", 0) for t in examples))
+    for key in ("prompt_tokens", "completion_tokens"):
+        metrics[key] = report.get(key)
+        metrics["summary_" + key] = sum(c[key] for c in summaries) if all(c.get(key) is not None for c in summaries) else None
+    for key, field in (("theme", "theme_number"), ("field", "field_ids"), ("sample", "example_ids")):
+        items = [item for t in examples if field in t for item in
+                 (t[field] if isinstance(t[field], list) else [t[field]])]
+        metrics[key + "_items"] = len(items)
+        metrics[key + "_repeats"] = len(items) - len(set(items))
+    return metrics
+
+
+def worker(label, summary_tokens=0, core=False):
     logging.disable(logging.CRITICAL)
 
     def driver(client, local, turns, files, options, report):
         report["scenario"] = label
         if label == "T":
             options.then_e6 = report["then_e6"] = True
-        return run_deerflow.run_agent(client, local, turns + followups(label), files, options, report)
+        return run_deerflow.run_agent(client, local, turns + followups(label, core), files, options, report)
 
-    return base.main(arguments(label) + ["--max-rounds", "65", "--seconds", "480"],
+    return base.main(arguments(label) + ["--max-rounds", "65", "--seconds", "480", "--summary-tokens", str(summary_tokens)],
                      driver=driver, local_factory=SnapshotTools)
 
 
@@ -70,18 +92,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--list", action="store_true", help="List scenarios offline")
-    mode.add_argument("--run", nargs="+", choices=(*CASES, "all"), help="Live requests to configured model")
+    mode.add_argument("--run", nargs="+", choices=(*CASES, "all", "core"), help="Live requests to configured model")
     mode.add_argument("--worker", choices=CASES, help=argparse.SUPPRESS)
+    parser.add_argument("--core-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--jobs", type=int, default=1, choices=range(1, 6))
+    parser.add_argument("--summary-tokens", type=int, default=0, help="Native DeerFlow trigger, 0 disables")
     args = parser.parse_args()
+    if args.summary_tokens < 0:
+        parser.error("summary-tokens cannot be negative")
     if args.list:
         print(" ".join(CASES))
         return 0
     if args.worker:
-        return worker(args.worker)
-    labels = CASES if args.run == ["all"] else args.run
-    if "all" in labels or len(labels) != len(set(labels)):
-        parser.error("Use --run all or a list of distinct scenario IDs")
+        return worker(args.worker, args.summary_tokens, args.core_worker)
+    core = args.run == ["core"]
+    labels = CORE if core else CASES if args.run == ["all"] else args.run
+    if {"all", "core"}.intersection(labels) or len(labels) != len(set(labels)):
+        parser.error("Use --run core, --run all or a list of distinct scenario IDs")
     url = base.default_base()
     key_name = base.endpoint(url)
     key = os.getenv(key_name)
@@ -97,7 +124,8 @@ def main():
     def run(label):
         log = batch / (label + ".log")
         with log.open("wb") as out:
-            result = subprocess.run([sys.executable, "-X", "utf8", __file__, "--worker", label],
+            result = subprocess.run([sys.executable, "-X", "utf8", __file__, "--worker", label,
+                                     "--summary-tokens", str(args.summary_tokens), *(["--core-worker"] if core else [])],
                                     env={**os.environ, key_name: key, "DS1017_BASE_URL": url},
                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         run_path = next((Path(line[5:]) for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -105,6 +133,7 @@ def main():
         entry = {"scenario": label, "exit": result.returncode, "status": "NO_REPORT"}
         if run_path and run_path.parent == home and (run_path/"report.json").is_file():
             report = json.loads((run_path/"report.json").read_text(encoding="utf-8"))
+            entry.update(usage_metrics(report))
             entry.update(run=run_path.name, status=report["status"], requests=report.get("attempts"),
                          first_checked_export_s=report.get("first_checked_export_s"))
         print(label, entry["status"], flush=True)

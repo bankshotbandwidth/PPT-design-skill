@@ -37,6 +37,63 @@ class StrictTests(unittest.TestCase):
         self.work.mkdir()
         self.local = LocalTools(ROOT, self.work)
 
+    def test_noop_compile_preserves_live_export_only(self):
+        def invoke(*args):
+            return self.local.ppt(list(args), 20)
+        bp = self.work/"brief.yaml"
+        bp.write_text("slides: [{macro: cover_editorial, title: First}]")
+        compile_args = ("compile", "brief.yaml", "-o", "deck")
+        invoke(*compile_args)
+        invoke("export", "deck", "-o", "out.pptx")
+        self.assertTrue(invoke(*compile_args)["same_deck_as_last_export"])
+        self.assertIn(self.work/"out.pptx", self.local.exports)
+        bp.write_text("slides: [{macro: cover_editorial, title: Second}]")
+        self.assertFalse(invoke(*compile_args)["same_deck_as_last_export"])
+        self.assertFalse(self.local.exports)
+
+    def test_summary_omits_tools_and_records_usage(self):
+        self.client.model = agent.TARGET
+        response = packet()
+        response["usage"] = dict(prompt_tokens=123, completion_tokens=45, prompt_tokens_details={"cached_tokens": 10})
+        with patch.object(self.client, "request", return_value=response) as call:
+            self.client.chat([{"role":"user","content":"test"}], tools=[])
+        self.assertNotIn("tools", call.call_args.args[1])
+        self.assertNotIn("tool_choice", call.call_args.args[1])
+        self.assertTrue(self.client.calls[-1]["summary"])
+        self.assertEqual(self.client.calls[-1]["cached_tokens"], 10)
+
+    def test_candidate_sheet_is_local_and_logged_without_query(self):
+        self.client.bailian = True
+        query = "园区 光伏 private-label"
+        path = "lookup.jpg"
+        args = ["example", "--query", query, "-o", path]
+        steps = [LIST, packet(), packet(calls=[("ppt", {"args": args})]),
+                 packet(calls=[("read_image", {"path": path})]), packet(), packet()]
+        report = {"tools": []}
+        with patch.object(self.client, "request", side_effect=steps):
+            self.client.verify()
+            with self.assertRaisesRegex(agent.Stop, "NO_EXPORT"):
+                agent.run_agent(self.client, self.local, ["draft"], [], agent.parse_args([]), report)
+        first, second = report["tools"]
+        self.assertTrue(first["ok"] and second["ok"])
+        self.assertEqual(len(first["query_id"]), 12)
+        self.assertEqual(first["sheet_id"], second["file_id"])
+        self.assertEqual(len(first["candidate_ids"]), sum(first["visual_options"].values()))
+        self.assertNotIn("cov_illus_", json.dumps(report))
+        self.assertIn("direct", first["matches"]["cover_split_image.image"])
+        self.assertEqual(self.client.visual_calls, 1)
+        self.assertNotIn("private-label", json.dumps(report))
+        self.assertLess((self.work/path).stat().st_size, 512*1024)
+        for target in ("../outside.jpg", "inputs/old.jpg", "assets/themes/new.jpg"):
+            with self.assertRaises(ValueError):
+                self.local.ppt(args[:-1]+[target], 10)
+        (self.work/path).write_bytes(b"unchanged")
+        result = self.local.ppt(args, 10)
+        self.assertIn("sheet_warning", result)
+        self.assertNotIn("candidate_sheet", result)
+        self.assertTrue(result["visual_options"])
+        self.assertEqual((self.work/path).read_bytes(), b"unchanged")
+
     def test_stop_before_materials(self):
         with patch.object(self.client, "request", return_value={"data": [
                 {"id": "deepseek-flash"}, {"id": "deepseek-v4.1-flash-1214"}]}) as call:

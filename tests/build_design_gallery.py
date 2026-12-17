@@ -17,14 +17,15 @@ from scripts.core.skeleton_expander import compile_blueprint_to_pptd
 NAMES = ("split_overlay", "top_bottom_editorial", "cover_editorial",
          "center_poster", "canvas", "type_overlay",
          "panorama", "contour", "callouts",
-         "isometric", "number_backdrop", "before_after")
+         "isometric", "number_backdrop", "before_after",
+         "classic_line", "image_left", "banner_echo")
 OUTPUT = ROOT / "assets/themes/design_gallery.jpg"
 
 
 def build():
     w, h, pad, label = 432, 243, 16, 41
     font = ImageFont.truetype(str(ROOT / "assets/fonts/13-Noto-Sans-SC.ttf"), 21)
-    sheet = Image.new("RGB", (3*(w+pad)+pad, 4*(h+label+pad)+pad), "#E8EDF2")
+    sheet = Image.new("RGB", (3*(w+pad)+pad, ((len(NAMES)+2)//3)*(h+label+pad)+pad), "#E8EDF2")
     draw = ImageDraw.Draw(sheet)
     examples = lookup_examples(ROOT, list(NAMES))
     (ROOT / "workspace").mkdir(exist_ok=True)

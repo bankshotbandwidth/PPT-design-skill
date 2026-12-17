@@ -107,6 +107,56 @@ def _read_page(entry: Path, page_num: int, pages=None):
     return path, page
 
 
+def revision_snapshot(deck: Path):
+    """In-memory comparison only. Never store another copy of the original text."""
+    entry = find_pptd_entry(deck)
+    if not entry:
+        return None
+    try:
+        refs = _page_refs(entry)
+        return [_read_page(entry, n, refs)[1] for n in range(1, len(refs) + 1)]
+    except (ValueError, IndexError, OSError, TypeError):
+        return None  # Previous draft may be incomplete.
+
+
+def _text_change(old, new):
+    # Focus a long sentence on the first difference, including a leading sign change.
+    a, b = str(old), str(new)
+    offset = next((i for i, pair in enumerate(zip(a, b)) if pair[0] != pair[1]), min(len(a), len(b)))
+    start = max(0, offset - 28)
+
+    def excerpt(t):
+        return ("…" if start else "") + t[start:start+80] + ("…" if len(t) > start+80 else "")
+    return {"before": excerpt(a), "after": excerpt(b)}
+
+
+def revision_changes(previous, current):
+    """Compare .page objects by page number. The export fingerprint also covers media and metadata."""
+    from itertools import zip_longest
+    pages, samples = [], []
+    for n, (a, b) in enumerate(zip_longest(previous, current), 1):
+        if a == b:
+            continue
+        pages.append(n)
+        if len(samples) >= 6:
+            continue
+        if a is None or b is None:
+            samples.append(dict(page=n, change="added" if a is None else "removed"))
+            continue
+        old, new = ([(e.get("elementId"), (e.get("content") or {}).get("text", ""))
+                     for e in page.get("elements") or [] if isinstance(e, dict)
+                     and e.get("elementType") == "text" and isinstance(e.get("content"), dict)]
+                    for page in (a, b))
+        if old == new:
+            samples.append(dict(page=n, change="page_changed_same_text_elements"))
+        else:
+            for left, right in zip_longest(old, new, fillvalue=(None, "")):
+                if left != right:
+                    samples.append(dict(page=n, ids=[left[0], right[0]], **_text_change(left[1], right[1])))
+                    break
+    return dict(pages=pages[:24], count=len(pages), samples=samples)
+
+
 def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict:
     """Short readback of final titles, takeaways and image windows before rendering."""
     refs = _page_refs(entry)
@@ -195,6 +245,7 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
             if el.get("elementId") == element_id and el.get("elementType") == "text":
                 if (el.get("content") or {}).get("text") == new_text:
                     return _unchanged(page_num, element_id)
+                delta = _text_change((el.get("content") or {}).get("text", ""), new_text)
                 el.setdefault("content", {})["text"] = new_text
                 updated = True
                 break
@@ -212,7 +263,7 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
         atomic_write_text(pfile, dump_yaml_clean(pdata))
         st = write_deck_state(root, source="patch", patched=True, action="patch_text")
         return {"rev_backup": rev, "version": st["version"], "page": page_num,
-                "elementId": element_id, "status": "patched", **details}
+                "elementId": element_id, "status": "patched", **delta, **details}
 
 
 def patch_slide_element(
@@ -294,6 +345,9 @@ def patch_slide_element(
             raise ValueError("Specify --bounds, --font-size, --fit, --fit-pos or --fill")
         if target_el == original:
             return _unchanged(page_num, element_id)
+        def values(el):
+            return {key: (el.get("content") or {}).get(key) if key in ("color", "fontSize")
+                    else el.get(key) for key in changed}
         rev = _snapshot_deck(root)
         atomic_write_text(pfile, dump_yaml_clean(pdata))
         st = write_deck_state(root, source="patch", patched=True, action="patch_el")
@@ -302,7 +356,7 @@ def patch_slide_element(
             "version": st["version"],
             "page": page_num,
             "elementId": element_id,
-            "changed": changed,
+            "changed": changed, "before": values(original), "after": values(target_el),
             **({"fit": target_el["fit"]} if "fit" in changed else {}),
             "status": "patched",
         }
@@ -449,11 +503,13 @@ def delete_slide(deck_dir: Path, page_num: int) -> dict[str, Any]:
         raise FileNotFoundError(f"No .pptd in {deck_dir}")
     root = entry.parent
     with deck_write_lock(root, action="delete_slide"):
-        rev = _snapshot_deck(root)
         pptd, _ = load_yaml_safe(entry)
         pages = list(pptd.get("pages") or [])
         if page_num < 1 or page_num > len(pages):
             raise IndexError(f"Page {page_num} out of range")
+        if len(pages) == 1:
+            raise ValueError("Cannot delete the last slide")
+        rev = _snapshot_deck(root)
         removed = pages.pop(page_num - 1)
         pptd["pages"] = pages
         atomic_write_text(entry, dump_yaml_clean(pptd))
@@ -465,6 +521,4 @@ def rollback_deck(deck_dir: Path, rev: int) -> dict[str, Any]:
     entry = find_pptd_entry(deck_dir)
     root = entry.parent if entry else deck_dir
     with deck_write_lock(root, action=f"rollback_rev_{rev}"):
-        info = restore_deck_snapshot(root, rev)
-        st = write_deck_state(root, source="patch", patched=True, action=f"rollback_rev_{rev}")
-        return {**info, "version": st["version"]}
+        return restore_deck_snapshot(root, rev)

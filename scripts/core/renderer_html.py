@@ -42,6 +42,7 @@ from .schema import (
     extract_fit_position,
     find_pptd_entry,
     format_css_object_position,
+    image_fill_fit,
     parse_hex_rgba,
     resolve_color,
     resolve_deck_media_path,
@@ -107,9 +108,8 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
         src = str(fill.get("src") or "")
         p = resolve_deck_media_path(deck_root, src)
         if p is not None:
-            fit_cfg = fill.get("fit") or {}
-            fit = fit_cfg.get("mode", "cover")
-            pos_css = format_css_object_position(extract_fit_position(fit_cfg))
+            fit, position = image_fill_fit(fill)
+            pos_css = format_css_object_position(position)
             sz = "100% 100%" if fit == "fill" else fit
             return f"url('{p.as_uri()}') {pos_css} / {sz} no-repeat"
     return "transparent"
@@ -348,6 +348,16 @@ def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     op = float(el.get("opacity", 1.0))
     tf = f"transform:rotate({rot}deg);" if rot else ""
 
+    def picture_layer(outline: str) -> str:
+        # Clip the same CSS background as a rectangle to the SVG outline.
+        if not fill_css.startswith("url("):
+            return ""
+        key = "clip_" + hashlib.sha256(str((el_id, outline)).encode()).hexdigest()[:16]
+        return (f'<defs><clipPath id="{key}">{outline}</clipPath></defs>'
+                f'<foreignObject width="{bw}" height="{bh}" clip-path="url(#{key})">'
+                f'<div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;'
+                f'background:{fill_css}"></div></foreignObject>')
+
     if sname == "custom" and el.get("path"):
         vw, vh = el.get("viewBox") or [bw, bh]
         f_col = "none"
@@ -358,11 +368,15 @@ def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
         if isinstance(el.get("border"), dict):
             b_col = _hex_to_css(el["border"].get("color", "#000000"), tc)
             b_w = float(el["border"].get("width", 1))
+        path = html_lib.escape(str(el["path"]))
+        # Keep picture fitting in slide coordinates even with a different path viewBox.
+        outline = f'<path d="{path}" transform="scale({bw / float(vw)} {bh / float(vh)})"/>'
         return (
             f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
             f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;opacity:{op};{tf}">'
+            f'<svg width="100%" height="100%">{picture_layer(outline)}'
             f'<svg width="100%" height="100%" viewBox="0 0 {vw} {vh}" preserveAspectRatio="none">'
-            f'<path d="{html_lib.escape(str(el["path"]))}" fill="{f_col}" stroke="{b_col}" stroke-width="{b_w}"/>'
+            f'<path d="{path}" fill="{f_col}" stroke="{b_col}" stroke-width="{b_w}"/></svg>'
             f'</svg></div>'
         )
 
@@ -382,7 +396,7 @@ def _render_shape_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
         return (
             f'<div class="ppt-el ppt-shape" data-id="{el_id}" data-type="shape" '
             f'style="left:{bx}px;top:{by}px;width:{bw}px;height:{bh}px;opacity:{op};{tf}">'
-            f'<svg width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" style="overflow:visible">{preset_svg}</svg></div>'
+            f'<svg width="{bw}" height="{bh}" viewBox="0 0 {bw} {bh}" style="overflow:visible">{picture_layer(preset_svg)}{preset_svg}</svg></div>'
         )
 
     radius_css = ""

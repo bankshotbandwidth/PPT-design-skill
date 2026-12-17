@@ -25,7 +25,8 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import qn
 
-from .schema import atomic_write_text, contrast_ratio, deck_write_lock, dump_yaml_clean, write_deck_state
+from .deck_writer import staged_deck
+from .schema import atomic_write_text, contrast_ratio, dump_yaml_clean
 
 EMU_PER_PT = 12700.0
 
@@ -501,17 +502,29 @@ def convert_pptx_to_pptd(
     *,
     report: dict | None = None,
     content_only: bool = False,
+    force: bool = False,
 ) -> Path:
     """Convert an existing .pptx file into a self-contained .pptd v2 directory."""
     if not pptx_path.exists():
         raise FileNotFoundError(f"PPTX not found: {pptx_path}")
     target_dir = out_dir or (pptx_path.parent / pptx_path.stem)
+    summary = report if report is not None else {}
+    with staged_deck(target_dir, summary, force=force) as stage:
+        entry = _convert_to_stage(pptx_path, stage, summary, content_only)
+    if summary.get("media_contact_sheet"):
+        summary["media_contact_sheet"] = str(target_dir / "media_contact_sheet.png")
+    return target_dir / entry.name
+
+
+def _convert_to_stage(pptx_path: Path, target_dir: Path, report: dict, content_only: bool) -> Path:
     pages_dir = target_dir / "pages"
     media_dir = target_dir / "media"
     pages_dir.mkdir(parents=True, exist_ok=True)
     media_dir.mkdir(parents=True, exist_ok=True)
 
     prs = Presentation(str(pptx_path))
+    if not len(prs.slides):
+        raise ValueError("Cannot convert a PPTX with no slides")
     w_pt = _emu_to_pt(prs.slide_width)
     h_pt = _emu_to_pt(prs.slide_height)
 
@@ -790,13 +803,22 @@ def convert_pptx_to_pptd(
             else:
                 # AutoShape / TextBox: decouple visual shape + text per pptd.md spec
                 has_no_fill = sp is not None and sp.find(qn("a:noFill")) is not None
-                has_non_solid = sp is not None and (
-                    sp.find(qn("a:gradFill")) is not None or sp.find(qn("a:blipFill")) is not None
-                )
-                if has_non_solid:
-                    losses.append([s_idx, el_counter, "non-solid fill"])
+                picture = sp.find(qn("a:blipFill")) if sp is not None else None
                 fill_d = None
-                if not has_no_fill and not has_non_solid:
+                fill_opacity = 1.0
+                if picture is not None:
+                    fname = local_picture(shp, picture, layer, shp.shape_id, bounds)
+                    if fname:
+                        fill_d = {"type": "image", "src": f"media/{fname}", "fit": {"mode": "fill"}}
+                        alpha = picture.find(".//" + qn("a:alphaModFix"))
+                        if alpha is not None:
+                            fill_opacity = int(alpha.get("amt", "100000")) / 100000
+                        if (picture.find(qn("a:tile")) is not None or picture.find(qn("a:srcRect")) is not None
+                                or any(n.attrib for n in picture.iter(qn("a:fillRect")))):
+                            losses.append([s_idx, el_counter, "picture fill crop/tile"])
+                elif sp is not None and sp.find(qn("a:gradFill")) is not None:
+                    losses.append([s_idx, el_counter, "non-solid fill"])
+                elif not has_no_fill:
                     fill_d = _solid(sp, scheme)
                     if fill_d is None and style_el is not None:
                         fill_d = _solid(style_el.find(qn("a:fillRef")), scheme)
@@ -813,12 +835,13 @@ def convert_pptx_to_pptd(
                     if geometry is not None:
                         if (flip_h or flip_v) and geometry.get("shapeName") not in SYMMETRIC_SHAPES:
                             losses.append([s_idx, el_counter, "flip"])
-                        if fill_d:
+                        if fill_d and fill_d.get("color"):
                             fills[fill_d["color"]] += 1
                         elements.append({
                             "elementId": f"shape_{el_counter}", "elementType": "shape",
                             "bounds": bounds, **geometry, **border,
                             **({"fill": fill_d} if fill_d else {}),
+                            **({"opacity": fill_opacity} if fill_opacity != 1 else {}),
                         })
                 if shp.has_text_frame and shp.text_frame.text.strip():
                     font_ref = _solid(style_el.find(qn("a:fontRef")), scheme) if style_el is not None else None
@@ -879,7 +902,5 @@ def convert_pptx_to_pptd(
         "pages": page_refs,
     }
     entry_path = target_dir / f"{pptx_path.stem}.pptd"
-    with deck_write_lock(target_dir, action="convert"):
-        atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
-        write_deck_state(target_dir, source="convert", patched=False, action="convert")
+    atomic_write_text(entry_path, dump_yaml_clean(pptd_obj))
     return entry_path

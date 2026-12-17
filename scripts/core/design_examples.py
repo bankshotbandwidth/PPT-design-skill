@@ -24,16 +24,98 @@ def _choices(root: Path) -> dict:
     return choices
 
 
-def visual_options(query: str) -> dict:
-    """Optional, bounded local suggestions. Never change the example or pick a layout."""
+# Keys suggest one valid slot, not an exhaustive list of supported compositions.
+SLOTS = {
+    "cover_split_image.image": ("cover", "C", "底图 · split_overlay / banner_echo"),
+    "chapter_divider.image": ("chapter", "D", "章节纹理 · classic_line / bottom_band"),
+    "image_left_points.image": ("inset", "I", "图文要点 · image_left / image_right"),
+    "cover_editorial.cutout": ("cutout", "T", "透明主体 · contour / asymmetric_3_7"),
+}
+
+
+def visual_options(query: str, tone: str | None = None, *, textures=False) -> dict:
+    """Keep unrelated subjects out of suggestions. Neutral chapter textures are optional."""
     from ..shared.media_tools import query_curated_media
 
-    def matches(category):
-        items = query_curated_media(category=category, query=query, top=2)
-        return [{"file": item["file"], "tag": item["tag"]} for item in items if not item.get("fallback")]
+    result = {}
+    for slot, (category, prefix, _) in SLOTS.items():
+        items = query_curated_media(category=category, query=query, tone=tone, top=2)
+        if category == "chapter" and textures and not tone and items and items[0].get("fallback"):
+            items = items[:1] + query_curated_media(category=category, query=query, tone="dark", top=1)
+        result[slot] = [
+            {"ref": f"{prefix}{i}", "file": item["file"], "tag": item["tag"], "match": item["match"]}
+            for i, item in enumerate(items, 1)
+            if item["match"] in ("direct", "related") or (textures and category == "chapter")
+        ]
+    if not any(x["match"] != "fallback" for items in result.values() for x in items):
+        result["chapter_divider.image"] = []
+    return result
 
-    return {"cover_split_image.image": matches("cover"),
-            "cover_editorial.cutout": matches("cutout")}
+
+def composition_options(options: dict, text: list[str] | None = None) -> list[dict]:
+    """Small, interchangeable slide fragments. No example facts or automatic binding."""
+    by_role = {SLOTS[slot][1]: group[0]["file"] for slot, group in options.items() if group}
+    parts = []
+    # Preserve the author's scope and units. Don't infer headings, claims or values.
+    points = [{"body": line} for line in text or []]
+    if "I" in by_role:
+        parts.append(dict(macro="image_left_points", variant="image_right", image=by_role["I"],
+                          points=points or [dict(heading="要点", body="原文依据")]))
+    if "T" in by_role:
+        parts.append(dict(macro="asymmetric_3_7", cutout=by_role["T"],
+                          left_heading="主张", points=points or [dict(heading="论据", body="原文依据")]))
+        if not points or 2 <= len(points) <= 5:
+            parts.append(dict(macro="image_left_points", variant="contour", image=by_role["T"],
+                              points=points or [dict(heading="部位", body="说明"), dict(heading="部位", body="说明")]))
+    if points and "C" in by_role and len(points) == 1:
+        parts.append(dict(macro="feature_image", image=by_role["C"], title=points[0]["body"]))
+    if "D" in by_role:
+        chapter = dict(macro="chapter_divider", variant="classic_line", image=by_role["D"])
+        if "T" in by_role:
+            chapter["cutout"] = by_role["T"]
+        parts.append(chapter)
+    return parts
+
+
+def theme_summary(ref: str) -> dict:
+    """Resolve picker numbers the same way as compile, including derived colors."""
+    from .theme_engine import build_pptd_theme_block, load_themes, resolve_theme_id
+    key = resolve_theme_id(ref, strict=True)
+    themes = load_themes()
+    return {"theme_id": key, "number": list(themes).index(key) + 1, "name": themes[key]["name"],
+            "colors": build_pptd_theme_block(key)["colors"]}
+
+
+def candidate_sheet(root: Path, options: dict, output: Path) -> None:
+    """Pair the pre-rendered examples with task-specific uncropped local thumbnails."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    if output.suffix.lower() not in (".jpg", ".jpeg"):
+        raise ValueError("Use a new .jpg file")
+    font = ImageFont.truetype(str(root / "assets/fonts/13-Noto-Sans-SC.ttf"), 21)
+    with Image.open(root / "assets/themes/design_gallery.jpg") as gallery:
+        gallery.thumbnail((990, 1120), Image.Resampling.LANCZOS)
+        left, height = gallery.size
+        sheet = Image.new("RGB", (left + 612, height), "#F6F8FB")
+        sheet.paste(gallery, (0, 0))
+    draw = ImageDraw.Draw(sheet)
+    for row, (slot, items) in enumerate(options.items()):
+        top = row * height // 4
+        title = SLOTS[slot][2]
+        draw.text((left + 14, top + 4), title, font=font, fill="#172C47")
+        if not items:
+            draw.text((left + 14, top + 90), "无匹配", font=font, fill="#526880")
+        for col, item in enumerate(items):
+            x, y = left + 14 + col * 300, top + 42
+            with Image.open(root / "assets/curated_media" / item["file"]) as asset:
+                asset.thumbnail((284, 180), Image.Resampling.LANCZOS)
+                rgba = asset.convert("RGBA")
+                sheet.paste(rgba, (x + (284-rgba.width)//2, y + (180-rgba.height)//2), rgba)
+            caption = item["ref"] + "   " + item["match"]
+            draw.text((x, y + 182), caption, font=font, fill="#175A78")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("xb") as stream:
+        sheet.save(stream, format="JPEG", quality=86)
 
 
 def example_result(root: Path, names: list[str]) -> dict:
@@ -45,7 +127,7 @@ def example_result(root: Path, names: list[str]) -> dict:
         brands = {key: spec["name"] for key, spec in load_brand_registry().get("brands", {}).items()}
         return {"ok": True, "available": sorted(choices), "variants": ALLOWED_VARIANTS,
                 "gallery": "assets/themes/design_gallery.jpg",
-                "media": "media --recommend-deck --query 关键词 → covers[].file 用作 image，cutouts[].file 用作 cutout",
+                "media": "example --query 关键词 -o choices.jpg → read_image 看构图与素材，返回 image / cutout 内页组合。可加 --theme 编号取色板，版式名放前面，--spec 批查字段，--text 放入原文要点",
                 "brands": brands, "themes": [
             {"number": i, "id": key, "name": data["name"]}
             for i, (key, data) in enumerate(load_themes().items(), 1)
@@ -63,7 +145,7 @@ def example_result(root: Path, names: list[str]) -> dict:
         result["variants"] = variants
     if unknown:
         result.update(unknown=unknown, available=sorted(choices), error_type="UnknownExample",
-                      error=f"No example for {unknown}. Available examples: {', '.join(sorted(choices))}")
+                      error=f"No example for {unknown}. Available examples listed separately. Use --spec for fields.")
     return result
 
 
@@ -93,4 +175,5 @@ def lookup_fields(root: Path, names: list[str]) -> dict:
         for i in matches:
             hits[i] = lines[i - 1].strip()
     return {"ok": not missing, "source": source, "lines": dict(sorted(hits.items())),
+            "matched_fields": [n for n in dict.fromkeys(names) if n not in missing],
             "unknown": missing, **({"error_type": "UnknownField"} if missing else {})}

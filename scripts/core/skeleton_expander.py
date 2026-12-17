@@ -18,7 +18,9 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .deck_writer import compose_slide_page, write_compiled_deck
+import yaml
+
+from .deck_writer import compose_slide_page, staged_deck, write_compiled_deck
 from .layout_solver import (
     _est_text_w as _estimate_text_width_pt,
     estimate_block_height,
@@ -40,17 +42,12 @@ from .layout_variants import (
 from .media_resolver import DeckMediaLocalizer
 from .schema import (
     HEX_RE,
-    atomic_write_text,
     cap_items_with_feedback,
-    check_compile_overwrite_guard,
     contrast_ratio,
-    deck_write_lock,
     dump_yaml_clean,
-    load_yaml_safe,
     make_image_fit,
     parse_hex_rgba,
     resolve_deck_media_path,
-    write_deck_state,
 )
 from .theme_engine import (
     LEGACY_THEME_ALIASES,
@@ -3194,16 +3191,24 @@ def compile_blueprint_to_pptd(
     Compile a high-level deck blueprint YAML (using macros or raw elements)
     into a standard, self-contained .pptd v2 directory (deck.pptd + pages/*.page + media/).
     """
-    bp, err = load_yaml_safe(blueprint_path)
-    if err or not isinstance(bp, dict):
-        raise ValueError(f"Invalid blueprint YAML: {err}")
+    try:
+        raw = blueprint_path.read_bytes()
+        bp = yaml.safe_load(raw.decode("utf-8-sig"))
+    except (OSError, UnicodeError, yaml.YAMLError) as exc:
+        raise ValueError(f"Invalid blueprint YAML: {exc}") from exc
+    if not isinstance(bp, dict):
+        raise ValueError("Invalid blueprint YAML: expected a mapping")
 
     validate_blueprint_null_keys(bp)
-    slides_in = list(bp.get("slides") or bp.get("pages") or [])
+    slides_in = bp.get("slides", bp.get("pages"))
+    if not isinstance(slides_in, list) or not slides_in:
+        raise ValueError("Expected a non-empty slides or pages list")
     validate_layout_inputs(slides_in, valid_macros=frozenset(MACRO_REGISTRY.keys()))
 
-    with deck_write_lock(out_dir, action="compile_force" if force else "compile"):
-        return _compile_blueprint_locked(blueprint_path, out_dir, bp, slides_in, report=report, force=force)
+    report = report if report is not None else {}
+    with staged_deck(out_dir, report, force=force, blueprint=blueprint_path, digest=hashlib.sha256(raw).hexdigest()) as stage:
+        _compile_blueprint_locked(blueprint_path, stage, bp, slides_in, report)
+    return out_dir / "deck.pptd"
 
 
 def _compile_blueprint_locked(
@@ -3211,13 +3216,8 @@ def _compile_blueprint_locked(
     out_dir: Path,
     bp: dict[str, Any],
     slides_in: list[Any],
-    report: dict[str, Any] | None = None,
-    *,
-    force: bool = False,
-) -> Path:
-    overwrite_backup_rev = check_compile_overwrite_guard(out_dir, force=force)
-
-    out_dir.mkdir(parents=True, exist_ok=True)
+    report: dict[str, Any],
+) -> None:
     media_dir = out_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
 
@@ -3260,29 +3260,19 @@ def _compile_blueprint_locked(
     if brand_id:
         pptd_obj["brandId"] = brand_id
 
-    entry_path = write_compiled_deck(
-        out_dir,
-        pptd_obj,
-        rendered_pages,
-        blueprint_path=blueprint_path,
-        force=force,
-    )
-    if report is not None:
-        report.update({
-            "pages": len(page_refs),
-            "theme_id": theme_id,
-            "layout_profile": layout_profile,
-            "resolved_variants": list(deck_meta.get("resolved_variants") or []),
-            "style_warnings": style_warnings,
-            "copied_media": len(media_localizer.copied_media),
-            "missing_media": media_localizer.missing_media,
-            "missing_media_details": media_localizer.missing_media_details,
-            "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
-            "truncated_details": list(deck_meta.get("truncated_details") or []),
-            "connector_warnings": list(deck_meta.get("connector_warnings") or []),
-        })
-        if deck_meta.get("resolved_effects"):
-            report["resolved_effects"] = deck_meta["resolved_effects"]
-        if overwrite_backup_rev is not None:
-            report["overwrite_backup_rev"] = overwrite_backup_rev
-    return entry_path
+    write_compiled_deck(out_dir, pptd_obj, rendered_pages)
+    report.update({
+        "pages": len(page_refs),
+        "theme_id": theme_id,
+        "layout_profile": layout_profile,
+        "resolved_variants": list(deck_meta.get("resolved_variants") or []),
+        "style_warnings": style_warnings,
+        "copied_media": len(media_localizer.copied_media),
+        "missing_media": media_localizer.missing_media,
+        "missing_media_details": media_localizer.missing_media_details,
+        "truncated_warnings": list(deck_meta.get("truncated_warnings") or []),
+        "truncated_details": list(deck_meta.get("truncated_details") or []),
+        "connector_warnings": list(deck_meta.get("connector_warnings") or []),
+    })
+    if deck_meta.get("resolved_effects"):
+        report["resolved_effects"] = deck_meta["resolved_effects"]

@@ -4,9 +4,17 @@
 
 ## 制稿前快速看图
 
-[构图墙](../assets/themes/design_gallery.jpg) 用本地渲染器把 12 份 `ppt example` 的真实结果排在一张图上。图下名称可直接查询。比较同一张海岸照片的 `top_bottom_editorial`、`canvas` 和 `panorama`，看标题空间与裁切如何变化。透明主体可看 `cover_editorial`、`type_overlay`、`contour` 和 `callouts`。图中的示例数据与图片都要按任务替换。图片无法读取时仍可直接按名称查样例。
+自主设计可一次用 `ppt example --theme 2 --query "园区 光伏" -o choices.jpg`，返回当前主题实际色板、本题图片和可替换的内页片段。主题不限素材明暗。按图取舍，候选顺序不决定稿件样式。将 `slide_fragments` 中合适的一项补成单页，填入标题、要点和原文依据，换图只改对应的 image 或 cutout。需要完整样例时可在参数前加版式名。用 `ppt example --spec image_fit yAxisIndex` 只读相关字段。
 
-`ppt example split_overlay cover_editorial --query "设备 研发"` 同时返回两份蓝图与 `visual_options`。按标签和题意取舍，候选每类最多两张，空列表表示未命中，不会自动替换示例图片。支持只查索引时加 `--query`。
+[构图墙](../assets/themes/design_gallery.jpg) 用本地渲染器把 15 份 `ppt example` 的真实结果排在一张图上。图下名称可直接查询。比较同一张海岸照片的 `top_bottom_editorial`、`canvas` 和 `panorama`，看标题空间与裁切如何变化。透明主体可看 `cover_editorial`、`type_overlay`、`contour` 和 `callouts`。图中的示例数据与图片都要按任务替换。图片无法读取时仍可直接按名称查样例。
+
+`ppt example split_overlay cover_editorial --query "设备 研发"` 同时返回两份蓝图与 `visual_options`。按标签和题意取舍，候选每类最多两张，空列表表示未命中，不会自动替换示例图片。用 `ppt example --query "园区 光伏" -o choices.jpg` 将构图和本题原图并排显示，省去完整索引。可选 `--tone dark` 筛选有色调标注的素材。用 `read_image` 比较主体方向和留白，按 C、D、I、T 编号取对应 file。direct 来自标签或英文标识词，related 来自相关词，fallback 仅供参考纹理。完全未命中时可以直接用纯排版。只写入新 JPG，失败时仍返回文字候选。
+
+## 用本页材料看组合
+
+例如 `ppt example image_right --theme 2 --query "园区 光伏" --text "屋顶光伏装机 4.8 MW" --text "储能尚在评审" --spec image_fit cutout -o choices.jpg`。版式名在前，字段名跟在 --spec 后，可分别省略。示例蓝图使用所选主题，仍含示例文案。`slide_fragments` 的正文要点原样取自 --text，每次一页，最多五条。选择现场图可在 points 补短标题、用 image_caption 标“示意”。选择透明主体时，左侧 left_heading 写本页判断，右侧保留限制条件和数值。若需原生趋势图，直接保留图表，不拿装饰图替代。单句可借 feature_image 做视觉引入。
+
+同目录重编的 changes 按页码对照前一版图纸，最多列 24 页、6 个样本，每页展示首处文本差异或其他改动。换序也会产生差异。表格、图表和样式需查看相应页面。same_deck_as_last_export 比较当前整稿和最近导出的图纸指纹，含本地媒体，不代表交付文件仍在或事实已核实。
 
 ## 同一份材料，读者不同，排法不同
 
@@ -35,13 +43,16 @@
 
 ## 把素材和版式连起来
 
-`ppt media --recommend-deck --query "主体 场景"` 返回内置底图、章节图、透明主体、插图和图标。用返回的 `file` 短路径。标记 fallback 的图片只有风格或场景参考价值，核对主体是否合适。可以单查 `ppt media --category cutout --query "主体"`。配图不代表项目实物。
+`ppt example --query "主体 场景" -o choices.jpg` 返回四类图及用法。用返回的 `file` 短路径。标记 fallback 的图片只有风格或场景参考价值，核对主体是否合适。可以单查 `ppt media --category cutout --query "主体"`。配图不代表项目实物。
 
 | 想突出什么 | 可编译示例 | 用法 |
 | --- | --- | --- |
 | 现场或环境 | `ppt example split_overlay top_bottom_editorial center_poster` | `cover_split_image` 的 `image` 接底图。全幅叠字、上下分区、居中海报各适合不同留白。需要 status_line 时用 split_overlay |
 | 一个物件 | `ppt example cover_editorial contour` | 封面用 cutout 接透明 PNG，内页用 image 接同一主体。无图的 cover_editorial 固定右侧三分之一主题色块 |
+| 章节、内页、结束页 | `ppt example classic_line image_left banner_echo` | 章节用 image 铺纹理、cutout 放主体。正文图配要点，图片说明区分示意与实拍。结束页可用 image 呼应主题 |
 | 同一主视觉贯穿 | `ppt example chapter_divider banner_echo` | 用 image 承接封面，章节也可用 classic_line 搭配 cutout。保留下一步行动时用 action_list |
+
+同一张透明 PNG 可接 `asymmetric_3_7` 的 cutout，也可接 `image_left_points` 的 image 并用 `contour`。自由画布用 `{elementId: subject, elementType: image, src: cutouts_png/cut_07_green_energy.png, bounds: [520, 100, 380, 330], fit: {mode: contain}}`，在剩余区域排原生文字或图表。需要换图时只改路径和占位。示例见 `enterprise-compositions.yaml` 和 `product-showcase-example.yaml`。
 
 主题、宏、变体和素材分别选择。可在同一套 slides 中穿插原生图表、画布和图解。单页要跨多个宏重新构图时，直接用原子元素或 layout，自行决定锚点。变体清单是可用参数，示例索引只列有现成样例的名称。
 
