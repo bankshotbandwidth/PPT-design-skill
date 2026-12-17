@@ -32,6 +32,9 @@ from .layout_variants import (
     expand_cover_variant,
     expand_timeline_variant,
     expand_toc_variant,
+    image_points_layout,
+    expand_metric_evidence,
+    reserve_title_space,
     resolve_macro_variant,
 )
 from .media_resolver import DeckMediaLocalizer
@@ -1146,6 +1149,26 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 128 if spec.get("subtitle") else 114
     metrics = _cap_items(list(spec.get("metrics") or []), 4, deck_meta, page_num, "kpi_editorial_row", "metrics")
+    hero = spec.get("hero")
+    variant = (resolve_macro_variant("kpi_editorial_row", spec, deck_meta)
+               if hero is not None or spec.get("variant") else "row")
+    if hero is not None:
+        if not isinstance(hero, dict) or any(
+            not isinstance(hero.get(k), (str, int, float)) or isinstance(hero[k], bool)
+            or not str(hero[k]).strip() for k in ("value", "label")
+        ):
+            raise ValueError(f"P{page_num} KPI hero requires value (including its unit) and label")
+        extra = set(hero) - {"value", "label", "note"}
+        if extra:
+            raise ValueError(f"P{page_num} unknown hero fields {sorted(extra)}. Include units in value.")
+        for i, item in enumerate(metrics):
+            if not isinstance(item, dict) or not any(
+                item.get(k) is not None and str(item[k]).strip() for k in ("value", "label", "note")
+            ):
+                raise ValueError(f"P{page_num} metrics[{i}] requires a value, label or note")
+        top_y = reserve_title_space(els, deck_meta, top_y)
+        if spec.get("pill_deltas"):
+            deck_meta["style_warnings"].append(f"P{page_num} hero displays deltas as plain text")
     n = max(1, len(metrics))
     gap = 14.0
     col_w = (864.0 - gap * (n - 1)) / n
@@ -1156,7 +1179,12 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
         tk_h = min(92, max(64, needed + 16))
         card_h = min(282, 492 - top_y - 18 - tk_h)
 
-    for i, m in enumerate(metrics):
+    if hero is not None:
+        card_h = 492 - top_y - (18 + tk_h if takeaway_txt else 0)
+        els.extend(expand_metric_evidence(variant, hero, metrics, top_y, top_y + card_h,
+                                          deck_meta, _format_metric_unit_html))
+
+    for i, m in enumerate(metrics if variant == "row" else ()):
         x = 48.0 + i * (col_w + gap)
         inner_x = x + 18.0
         inner_w = col_w - 36.0
@@ -1592,6 +1620,11 @@ def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: i
 
 def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Sharp-corner technical architecture diagram: stacked system layers + modules + directional connectors."""
+    if spec.get("variant") and resolve_macro_variant("architecture_layers", spec, deck_meta) == "isometric":
+        from .spatial_variants import try_spatial
+        page = try_spatial(spec, page_num, total_pages, deck_meta, "flat")
+        if page is not None:
+            return page
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = 122 if spec.get("subtitle") else 108
     synth_els = _make_synthesis_strip(spec, deck_meta)
@@ -1645,6 +1678,10 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
             mx = 212 + mi * (mod_w + mod_gap)
             m_title = mod.get("name", "") if isinstance(mod, dict) else str(mod)
             m_sub = mod.get("detail", "") if isinstance(mod, dict) else ""
+            # Preserve the frozen implicit V4 layout. Explicit variants, including an
+            # isometric fallback, also accept the previously documented desc alias.
+            if isinstance(mod, dict) and spec.get("variant") and "detail" not in mod:
+                m_sub = mod.get("desc", "")
             els.append({
                 "elementId": f"arch_mod_bg_{li+1}_{mi+1}",
                 "elementType": "shape",
@@ -1691,8 +1728,15 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
 
 
 def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
+    variant = resolve_macro_variant("image_left_points", spec, deck_meta) if spec.get("variant") else "image_left"
+    if variant == "contour":
+        from .spatial_variants import try_spatial
+        page = try_spatial(spec, page_num, total_pages, deck_meta, "image_left")
+        if page is not None:
+            return page
+        variant = "image_left"
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 124 if spec.get("subtitle") else 110
+    image_x, points_x, top_y = image_points_layout(spec, els, deck_meta, variant)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 488
     img_h = (bot_y - top_y - (26 if spec.get("image_caption") else 4))
@@ -1711,7 +1755,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "win_frame_outer",
                 "elementType": "shape",
-                "bounds": [48, top_y, 396, img_h],
+                "bounds": [image_x, top_y, 396, img_h],
                 "shapeName": "roundRect",
                 "adjustments": [3500],
                 "fill": {"type": "solid", "color": "#FFFFFF"},
@@ -1720,7 +1764,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "win_frame_topbar",
                 "elementType": "shape",
-                "bounds": [48, top_y, 396, bar_h],
+                "bounds": [image_x, top_y, 396, bar_h],
                 "shapeName": "rect",
                 "fill": {"type": "solid", "color": "$surface"},
                 "border": {"style": "solid", "width": 0.5, "color": "$line"},
@@ -1729,7 +1773,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
                 els.append({
                     "elementId": f"win_dot_{di+1}",
                     "elementType": "shape",
-                    "bounds": [60 + di * 12, top_y + 9, 6, 6],
+                    "bounds": [image_x + 12 + di * 12, top_y + 9, 6, 6],
                     "shapeName": "ellipse",
                     "fill": {"type": "solid", "color": dcol},
                 })
@@ -1737,7 +1781,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
                 els.append({
                     "elementId": "win_frame_title",
                     "elementType": "text",
-                    "bounds": [104, top_y + 3, 284, 18],
+                    "bounds": [image_x + 56, top_y + 3, 284, 18],
                     "content": {
                         "style": "$caption",
                         "fontSize": 9.5,
@@ -1753,7 +1797,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "left_img",
                 "elementType": "image",
-                "bounds": [52, top_y + bar_h + 4, 388, max(80, img_h - bar_h - 8)],
+                "bounds": [image_x + 4, top_y + bar_h + 4, 388, max(80, img_h - bar_h - 8)],
                 "src": img_src,
                 "fit": make_image_fit(img_fit, spec.get("image_position")),
             })
@@ -1762,7 +1806,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "left_cutout_backdrop",
                 "elementType": "shape",
-                "bounds": [48, top_y + 20, 372, max(160, img_h - 24)],
+                "bounds": [image_x, top_y + 20, 372, max(160, img_h - 24)],
                 "shapeName": "roundRect",
                 "adjustments": [6000],
                 "fill": {"type": "solid", "color": "$primary", "alpha": 0.08},
@@ -1770,7 +1814,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "left_img",
                 "elementType": "image",
-                "bounds": [62, top_y - 4, 376, max(180, img_h - 4)],
+                "bounds": [image_x + 14, top_y - 4, 376, max(180, img_h - 4)],
                 "src": img_src,
                 "fit": {"mode": "contain"},
             })
@@ -1781,7 +1825,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             img_el: dict[str, Any] = {
                 "elementId": "left_img",
                 "elementType": "image",
-                "bounds": [48, top_y, 396, img_h],
+                "bounds": [image_x, top_y, 396, img_h],
                 "src": img_src,
                 "fit": make_image_fit(img_fit, spec.get("image_position")),
             }
@@ -1794,7 +1838,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
     if isinstance(fbadge, dict) and (fbadge.get("value") or fbadge.get("label")):
         fb_w = 152.0
         fb_h = 64.0
-        fb_x = 48.0 + 396.0 - fb_w - 10.0
+        fb_x = image_x + 396.0 - fb_w - 10.0
         fb_y = top_y + float(img_h) - fb_h - 10.0
         fb_col = str(fbadge.get("color") or "$primary")
         els.append({
@@ -1837,7 +1881,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": "left_img_cap",
             "elementType": "text",
-            "bounds": [48, top_y + img_h + 6, 396, 20],
+            "bounds": [image_x, top_y + img_h + 6, 396, 20],
             "content": {"style": "$caption", "fontSize": 10, "text": str(spec["image_caption"]), "align": ["left", "top"]},
         })
 
@@ -1853,27 +1897,27 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": f"ip_num_{i+1}",
             "elementType": "text",
-            "bounds": [472, y + 4, 34, 24],
+            "bounds": [points_x, y + 4, 34, 24],
             "content": {"style": "$heading", "fontSize": h_fs, "color": "$accent", "text": f"{i+1:02d}", "align": ["left", "top"], "wrap": False},
         })
         els.append({
             "elementId": f"ip_h_{i+1}",
             "elementType": "text",
-            "bounds": [512, y + 4, 400, 22 if is_compact else 24],
+            "bounds": [points_x + 40, y + 4, 400, 22 if is_compact else 24],
             "content": {"style": "$heading", "fontSize": h_fs, "text": ph, "align": ["left", "top"]},
         })
         if pb:
             els.append({
                 "elementId": f"ip_b_{i+1}",
                 "elementType": "text",
-                "bounds": [512, y + b_off, 400, max(20, row_h - b_off - 6)],
+                "bounds": [points_x + 40, y + b_off, 400, max(20, row_h - b_off - 6)],
                 "content": {"style": "$body", "fontSize": b_fs, "color": "$muted", "text": pb, "align": ["left", "top"]},
             })
         if i < n - 1:
             els.append({
                 "elementId": f"ip_r_{i+1}",
                 "elementType": "line",
-                "bounds": [472, y + row_h - 6, 440, 1],
+                "bounds": [points_x, y + row_h - 6, 440, 1],
                 "viewBox": [440, 1],
                 "points": "0,0 440,0",
                 "border": {"style": "solid", "width": 0.75, "color": "$line"},
@@ -2986,7 +3030,39 @@ def _expand_matrix_2x2(spec: dict[str, Any], page_num: int, total_pages: int, de
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
 
+def _expand_editorial(spec, page_num, total_pages, deck_meta):
+    from .editorial import expand_editorial
+
+    header = _header_and_footer(spec, page_num, total_pages, deck_meta, dark=bool(spec.get("dark")))
+    strip = _make_synthesis_strip(spec, deck_meta)
+    return expand_editorial(spec, page_num, header, strip, deck_meta)
+
+
+def _expand_visual(spec, page_num, total_pages, deck_meta):
+    from .visual_layout import expand_visual
+
+    header = (_header_and_footer(spec, page_num, total_pages, deck_meta, dark=bool(spec.get("dark")))
+              if spec["macro"] == "image_detail" else [])
+    return expand_visual(spec, page_num, header, deck_meta)
+
+
+def _expand_relations(spec, page_num, total_pages, deck_meta):
+    from .relations import expand_relations
+
+    header = _header_and_footer(spec, page_num, total_pages, deck_meta, dark=bool(spec.get("dark")))
+    return expand_relations(spec, page_num, header, deck_meta)
+
+
 MACRO_REGISTRY = {
+    "improvement_chain": _expand_relations,
+    "rank_change": _expand_relations,
+    "hub_spoke": _expand_relations,
+    "swimlane": _expand_relations,
+    "nested_architecture": _expand_relations,
+    "feature_image": _expand_visual,
+    "image_detail": _expand_visual,
+    "before_after": _expand_editorial,
+    "image_series": _expand_editorial,
     "cover_editorial": lambda s, p, t, m: _expand_cover_editorial(s, m),
     "cover_split_image": lambda s, p, t, m: _expand_cover_split_image(s, m),
     "chapter_divider": _expand_chapter_divider,
@@ -3010,7 +3086,7 @@ MACRO_REGISTRY = {
 }
 
 _COMMON_SLIDE_META_FIELDS: frozenset[str] = frozenset({
-    "macro", "slug", "pageType", "notes", "transition", "watermark", "dark",
+    "macro", "slug", "pageType", "notes", "transition", "watermark", "dark", "effects",
 })
 _HEADER_CHROME_FIELDS: frozenset[str] = frozenset({
     "section", "kicker", "title", "subtitle", "source", "tags", "badge",
@@ -3018,18 +3094,27 @@ _HEADER_CHROME_FIELDS: frozenset[str] = frozenset({
 _SO_WHAT_FIELDS: frozenset[str] = frozenset({"so_what", "so_what_label", "synthesis"})
 
 MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
+    "improvement_chain": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"problem", "cause", "action", "result", "outcome"},
+    "rank_change": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"before_label", "after_label", "items", "focus"},
+    "hub_spoke": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"center_title", "center_sub", "items"},
+    "swimlane": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"lanes", "stages"},
+    "nested_architecture": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"platform", "channels", "groups", "foundation", "governance"},
+    "feature_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "title", "subtitle", "source", "display", "image", "image_position"},
+    "image_detail": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"image", "callouts", "detail"},
+    "before_after": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"unit", "before_label", "after_label", "items"},
+    "image_series": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "items"},
     "cover_editorial": _COMMON_SLIDE_META_FIELDS | {"kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "image_position", "cutout", "org", "author", "date"},
     "cover_split_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "image_position", "org", "author", "date"},
     "chapter_divider": _COMMON_SLIDE_META_FIELDS | {"variant", "number", "title", "subtitle", "image", "image_position", "cutout", "items"},
     "toc_editorial": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "toc_heading", "toc_desc", "items"},
     "asymmetric_3_7": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left_metric", "left_heading", "left_body", "cutout", "points"},
-    "kpi_editorial_row": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"metrics", "pill_deltas", "takeaway", "takeaway_label"},
+    "kpi_editorial_row": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "hero", "metrics", "pill_deltas", "takeaway", "takeaway_label"},
     "chart_left_insights": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"chart", "callout_number", "callout_label", "insights"},
     "two_col_compare": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left", "right"},
     "timeline_horizontal": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "stages"},
     "table_three_line": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"headers", "rows", "columnWidths", "note"},
-    "architecture_layers": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"layers"},
-    "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"image", "image_fit", "image_position", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
+    "architecture_layers": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "layers"},
+    "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "image", "image_fit", "image_position", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
     "quote_manifesto": _COMMON_SLIDE_META_FIELDS | {"quote", "title", "attribution", "font_size"},
     "closing_loop": _COMMON_SLIDE_META_FIELDS | {"variant", "title", "title_size", "subtitle", "next_steps", "image", "image_position", "org", "contact", "date"},
     "bento_asymmetric": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"hero", "top_right", "bottom_left", "bottom_right", "tiles", "cutout"},
@@ -3140,6 +3225,7 @@ def _compile_blueprint_locked(
         bp, blueprint_path, media_dir
     )
     media_localizer = DeckMediaLocalizer(blueprint_path.parent, out_dir, media_dir)
+    deck_meta["_media_dir"] = media_dir
 
     total = len(slides_in)
     rendered_pages: list[tuple[str, dict[str, Any]]] = []
@@ -3195,6 +3281,8 @@ def _compile_blueprint_locked(
             "truncated_details": list(deck_meta.get("truncated_details") or []),
             "connector_warnings": list(deck_meta.get("connector_warnings") or []),
         })
+        if deck_meta.get("resolved_effects"):
+            report["resolved_effects"] = deck_meta["resolved_effects"]
         if overwrite_backup_rev is not None:
             report["overwrite_backup_rev"] = overwrite_backup_rev
     return entry_path

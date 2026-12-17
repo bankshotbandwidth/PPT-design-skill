@@ -1,0 +1,55 @@
+theme_id: "1"
+title: 主视觉设计与局部讲解
+slides:
+  - macro: feature_image
+    slug: coast
+    variant: panorama
+    image: insets_4x3/ins_07.jpg
+    kicker: 能源布局
+    display: "03"
+    title: 海岸风光
+    subtitle: 沿海风电与光伏的协同布局
+    source: 新能源基地规划研究
+  - macro: feature_image
+    slug: river
+    image: insets_4x3/ins_23.jpg
+    kicker: 社区规划
+    title: 沿河而建
+    subtitle: 让绿地连起社区
+    source: 滨水社区慢行系统规划
+    effects: [{type: image_fade, target: main_image}]
+  - macro: feature_image
+    slug: roam
+    variant: type_overlay
+    display: ROAM
+    image: cutouts_png/cut_29_offroad_suv.png
+    dark: true
+    title: 周末，向山野出发
+    source: 越野概念车 / 外观设计
+  - macro: feature_image
+    slug: welding
+    image: insets_4x3/ins_02.jpg
+    kicker: 制造工艺
+    title: "走进车身\n焊装线"
+    subtitle: 定位、夹紧、焊接
+    dark: true
+    effects: [{type: diagonal, target: main_image, color: "#FF643F"}]
+  - macro: image_detail
+    slug: exterior
+    kicker: 外观设计
+    title: 从四处细节看整车外观设计
+    image: cutouts_png/cut_01_ev_suv.png
+    callouts:
+      - {at: [0.435, 0.236], heading: 前风挡, body: 玻璃与车顶平顺衔接}
+      - {at: [0.305, 0.517], heading: 前灯组, body: 细长灯带向翼子板延伸}
+      - {at: [0.701, 0.067], heading: 车顶线条, body: 向后延伸至尾翼}
+      - {at: [0.864, 0.348], heading: 隐藏式门把手, body: 与车门齐平}
+  - macro: image_detail
+    slug: lamp
+    kicker: 灯组设计
+    title: 前灯在外侧上扬，勾出车头轮廓
+    image: insets_4x3/ins_15.jpg
+    detail:
+      region: [0.55078125, 0.26302083333, 0.1953125, 0.1979166667]
+      heading: 灯带转角
+      body: 灯带沿下缘向外延伸，在外侧转角处向上折起。

@@ -1,4 +1,6 @@
-# BYD Enterprise PPT Maker Skill（V3）· 内部部署与桌面智能体集成指南
+# BYD Enterprise PPT Maker Skill（V4.1）· 内部部署与桌面智能体集成指南
+
+研发测试与离线制稿分开部署。要运行 1017，请拉取完整仓库，参阅 [新电脑启动说明](../README.md) 和 [模型配置](DeepSeek-1017-Eval.md)。仅安装以下部署包无法运行研发测试。
 
 ## 一、 环境依赖清单（纯内网离线可部署）
 1. **操作系统**：Windows 10/11（默认自动复用系统自带 `Microsoft Edge`）或 macOS / Linux（自动复用 `Edge / Chrome`），**无需下载 200MB Chromium**。

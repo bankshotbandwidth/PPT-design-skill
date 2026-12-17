@@ -1,0 +1,93 @@
+# T03 · Same source material as tests/fixtures/v4/pilots.yaml.
+title: 电驱总成展示对照
+theme_id: "1"
+slides:
+  - &motor
+    macro: image_left_points
+    slug: original
+    kicker: 产品设计
+    title: 电机与减速器如何集成在一起
+    image: cutouts_png/cut_28_e_motor.png
+    image_fit: contain
+    image_caption: 一体化电驱总成示意图
+    points:
+      - {heading: 电机, body: 左侧剖面展示绕组与转轴的位置。}
+      - {heading: 减速器, body: 右侧壳体内的齿轮降低转速、提高扭矩。}
+      - {heading: 输出端, body: 右侧伸出的轴将动力传给后续传动部件。}
+  - <<: *motor
+    slug: right
+    variant: image_right
+  - <<: *motor
+    slug: color
+    variant: image_right
+    effects:
+      - {type: breakout, target: main_image, backdrop: rectangle, color: "$accent"}
+  - <<: *motor
+    slug: circle
+    variant: image_left
+    effects:
+      - {type: breakout, target: main_image, backdrop: circle, color: "#AEDDD5"}
+  - <<: *motor
+    slug: clean
+    variant: image_right
+    effects:
+      - {type: breakout, target: main_image, backdrop: none}
+  - slug: free_canvas
+    pageType: content
+    chrome: false
+    dark: true
+    background: {type: solid, color: "$darkBg"}
+    elements:
+      - elementId: category
+        elementType: text
+        bounds: [44, 25, 320, 23]
+        content: {text: 产品设计, style: "$body", fontSize: 13, color: "$darkAccent", bold: true}
+      - elementId: action_title
+        elementType: text
+        bounds: [42, 54, 875, 55]
+        content: {text: 电机与减速器如何集成在一起, style: "$body", fontSize: 29, color: "$darkText", bold: true}
+      - elementId: motor
+        elementType: image
+        src: cutouts_png/cut_28_e_motor.png
+        bounds: [33, 121, 498, 343]
+        fit: {mode: contain}
+      - elementId: caption
+        elementType: text
+        bounds: [45, 478, 478, 27]
+        content: {text: 一体化电驱总成示意图, style: "$body", fontSize: 12, color: "$darkMuted", align: [center, middle]}
+      - elementId: number_0
+        elementType: text
+        bounds: [564, 145, 38, 32]
+        content: {text: "01", style: "$body", fontSize: 17, color: "$darkAccent", bold: true}
+      - elementId: heading_0
+        elementType: text
+        bounds: [613, 145, 270, 32]
+        content: {text: 电机, style: "$body", fontSize: 18, color: "$darkText", bold: true}
+      - elementId: copy_0
+        elementType: text
+        bounds: [613, 182, 308, 53]
+        content: {text: 左侧剖面展示绕组与转轴的位置。, style: "$body", fontSize: 14, color: "$darkMuted"}
+      - elementId: number_1
+        elementType: text
+        bounds: [564, 260, 38, 32]
+        content: {text: "02", style: "$body", fontSize: 17, color: "$darkAccent", bold: true}
+      - elementId: heading_1
+        elementType: text
+        bounds: [613, 260, 270, 32]
+        content: {text: 减速器, style: "$body", fontSize: 18, color: "$darkText", bold: true}
+      - elementId: copy_1
+        elementType: text
+        bounds: [613, 297, 308, 53]
+        content: {text: 右侧壳体内的齿轮降低转速、提高扭矩。, style: "$body", fontSize: 14, color: "$darkMuted"}
+      - elementId: number_2
+        elementType: text
+        bounds: [564, 375, 38, 32]
+        content: {text: "03", style: "$body", fontSize: 17, color: "$darkAccent", bold: true}
+      - elementId: heading_2
+        elementType: text
+        bounds: [613, 375, 270, 32]
+        content: {text: 输出端, style: "$body", fontSize: 18, color: "$darkText", bold: true}
+      - elementId: copy_2
+        elementType: text
+        bounds: [613, 412, 308, 53]
+        content: {text: 右侧伸出的轴将动力传给后续传动部件。, style: "$body", fontSize: 14, color: "$darkMuted"}

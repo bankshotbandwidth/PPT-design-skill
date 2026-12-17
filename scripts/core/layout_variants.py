@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Lightweight, Transparent Layout Variants for the 5 Portal Macros in byd-ppt-maker.
+Lightweight, transparent layout variants for editorial and content macros.
 - Keeps skeleton_expander.py lean while giving Cover, TOC, Chapter, Timeline, and Closing
   distinct architectural compositions with zero hidden magic.
 - Every resolved variant is recorded transparently into deck_meta["resolved_variants"].
@@ -12,7 +12,33 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from .layout_solver import estimate_block_height
 from .schema import cap_items_with_feedback, make_image_fit
+
+
+def image_points_layout(spec, header, deck_meta, variant):
+    """Resolve column origins and reserve additional wrapped title lines before body layout."""
+    image_x, points_x = (516, 48) if variant == "image_right" else (48, 472)
+    top = 124 if spec.get("subtitle") else 110
+    return image_x, points_x, reserve_title_space(header, deck_meta, top)
+
+
+def reserve_title_space(header, deck_meta, top):
+    fields = {el["elementId"]: el for el in header}
+    title = fields.get("action_title")
+    if title:
+        style = deck_meta.get("page_title_style", {})
+        size = float(style.get("fontSize", 24))
+        line = float(style.get("lineHeightPx") or size * float(style.get("lineHeight", 1.25)))
+        height = estimate_block_height(title["content"]["text"], title["bounds"][2], size, line)
+        extra = max(0, height + 4 - title["bounds"][3])
+        if extra:
+            title["bounds"][3] += extra
+            for key in ("page_subtitle", "header_rule"):
+                if key in fields:
+                    fields[key]["bounds"][1] += extra
+            top += extra
+    return top
 
 # 5 transparent theme layout profiles (each theme declares its default in themes.json;
 # explicit `variant:` on any slide always takes precedence).
@@ -55,6 +81,11 @@ LAYOUT_PROFILES: dict[str, dict[str, str]] = {
 }
 
 ALLOWED_VARIANTS: dict[str, tuple[str, ...]] = {
+    "feature_image": ("split", "panorama", "type_overlay"),
+    "image_series": ("alternating", "magazine", "storyboard"),
+    "image_left_points": ("image_left", "image_right", "contour"),
+    "architecture_layers": ("flat", "isometric"),
+    "kpi_editorial_row": ("row", "hero_left", "hero_right"),
     "cover_split_image": ("split_overlay", "top_bottom_editorial", "center_poster"),
     "toc_editorial": ("split_list", "grid_cards", "columns", "dark_split"),
     "chapter_divider": ("classic_line", "split_panel", "center_minimal", "bottom_band"),
@@ -73,6 +104,8 @@ def resolve_macro_variant(
     profile = str(deck_meta.get("layout_profile") or "classic").strip().lower()
     prof_map = LAYOUT_PROFILES.get(profile, LAYOUT_PROFILES["classic"])
     default_v = prof_map.get(macro_name, allowed[0] if allowed else "")
+    if macro_name == "kpi_editorial_row" and spec.get("hero") is not None:
+        default_v = "hero_left"
 
     raw_v = str(spec.get("variant") or "").strip().lower()
     explicit = False
@@ -106,6 +139,10 @@ def resolve_macro_variant(
                 chosen = "action_list"
 
     # Resolve capability fallbacks up front so resolved_variants always reports the actual rendered variant.
+    if macro_name == "kpi_editorial_row" and (chosen == "row") != (spec.get("hero") is None):
+        deck_meta["style_warnings"].append(
+            f"P{deck_meta['_cur_page']} KPI: {chosen} conflicts with hero input, using {default_v}")
+        chosen = default_v
     if macro_name == "chapter_divider" and chosen == "bottom_band" and not spec.get("image"):
         chosen = "split_panel"
     elif macro_name == "toc_editorial" and chosen == "columns" and len(spec.get("items") or []) > 5:
@@ -118,6 +155,82 @@ def resolve_macro_variant(
     rv = deck_meta.setdefault("resolved_variants", [])
     rv.append({"page": int(deck_meta.get("_cur_page") or 0), "macro": macro_name, "variant": chosen})
     return chosen
+
+
+def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, format_metric):
+    """The author supplies one conclusion and its evidence. Never infer a result from the row."""
+    from .layout_solver import _est_text_w
+
+    result = []
+    height = bottom - top
+    focus_x, evidence_x = (48, 452) if variant == "hero_left" else (556, 48)
+    focus_w = 356
+    if not metrics:
+        focus_x, focus_w = 48, 864
+
+    def text(key, box, raw, size, style="$body", color="$text", align="left", *, number=False, valign="middle"):
+        if raw is None or not str(raw).strip():
+            return
+        value = str(raw).strip()
+        if number:
+            # Reserve width for the entire signed value including the unit. No reformatting/rounding.
+            size = min(size, int((box[2] - 8) / max(.5, _est_text_w(value, 1) * 1.15)))
+            if size < 14:
+                raise ValueError(f"{key}: value too wide for the metric column. Use a wider layout.")
+            value = format_metric(value, size)
+        result.append({"elementId": key, "elementType": "text", "bounds": list(box),
+                       "content": {"text": value, "style": style, "fontSize": size, "color": color,
+                                   "align": [align, valign], "wrap": not number}})
+
+    def rule(key, x, y, width):
+        result.append({"elementId": key, "elementType": "line", "bounds": [x, y, width, 1],
+                       "viewBox": [width, 1], "points": f"0,0 {width},0",
+                       "border": {"style": "solid", "width": .75, "color": "$line"}})
+
+    note = hero.get("note")
+    label_h = max(32, estimate_block_height(str(hero["label"]), focus_w, 19, 27) + 6)
+    note_h = max(26, estimate_block_height(str(note), focus_w, 13, 20) + 6) if note is not None else 0
+    available = height - label_h - note_h
+    value_h = min(available - 12, available / 2 + 62)
+    if value_h < 72:
+        raise ValueError("KPI hero has too little room. Shorten the heading or split the page.")
+    color = "$darkAccent" if deck_meta.get("is_dark_theme") else "$primary"
+    text("kpi_hero_value", (focus_x, top, focus_w, value_h), hero["value"],
+         min(88, int(value_h * .55)), "$bigNum", color, "center", number=True, valign="bottom")
+    text("kpi_hero_label", (focus_x, top + value_h, focus_w, label_h),
+         hero["label"], 19, "$heading", "$text", "center")
+    text("kpi_hero_note", (focus_x, top + value_h + label_h + 4, focus_w, note_h),
+         note, 13, "$body", "$muted", "center")
+
+    for i, item in enumerate(metrics, 1):
+        row_h = height / len(metrics)
+        y = top + (i - 1) * row_h
+        if i > 1:
+            rule(f"kpi_rule_{i}", evidence_x, y, 460)
+        has_delta = item.get("delta") not in (None, "")
+        value_y = y + row_h / 2 - (30 if has_delta else 22)
+        text(f"kpi_val_{i}", (evidence_x, value_y, 148, 44), item.get("value"),
+             30, "$bigNum", color, number=True)
+        if has_delta:
+            text(f"kpi_delta_{i}", (evidence_x, value_y + 44, 148, 20), item["delta"], 12, "$heading", "$muted")
+        tx, tw = evidence_x + 164, 296
+        if item.get("icon"):
+            result.append({"elementId": f"kpi_icon_{i}", "elementType": "icon",
+                           "bounds": [tx, y + row_h / 2 - 10, 20, 20],
+                           "iconName": str(item["icon"]), "fill": {"type": "solid", "color": color}})
+            tx, tw = tx + 28, tw - 28
+        note = item.get("note")
+        line_h = 12.5 * deck_meta["body_leading"]
+        nh = max(24, estimate_block_height(str(note), tw, 12.5, line_h) + 5) if note is not None else 0
+        lh = max(26, estimate_block_height(str(item.get("label", "")), tw, 15, 21) + 4)
+        if lh + nh + 8 > row_h:
+            deck_meta["style_warnings"].append(
+                f"P{deck_meta['_cur_page']} metrics[{i-1}]: dense evidence, check wrapping or split the page")
+        ny = y + max(3, (row_h - lh - nh) / 2)
+        text(f"kpi_label_{i}", (tx, ny, tw, lh), item.get("label"), 15, "$heading")
+        text(f"kpi_note_{i}", (tx, ny + lh, tw, max(1, min(nh, y + row_h - ny - lh - 3))),
+             note, 12.5, "$body", "$muted")
+    return result
 
 
 def _append_cover_logo(

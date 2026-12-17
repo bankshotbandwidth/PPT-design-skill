@@ -1,0 +1,26 @@
+# Shared, synthetic inputs for the T03 and T04 before/after comparisons.
+theme_id: "1"
+title: 产品与数据展示示例
+slides:
+  - macro: image_left_points
+    slug: motor
+    kicker: 产品设计
+    title: 电机与减速器如何集成在一起
+    image: cutouts_png/cut_28_e_motor.png
+    image_fit: contain
+    image_caption: 一体化电驱总成示意图
+    points:
+      - {heading: 电机, body: 左侧剖面展示绕组与转轴的位置。}
+      - {heading: 减速器, body: 右侧壳体内的齿轮降低转速、提高扭矩。}
+      - {heading: 输出端, body: 右侧伸出的轴将动力传给后续传动部件。}
+  - macro: kpi_editorial_row
+    slug: response
+    kicker: 运营试点
+    title: 服务台平均首次响应时间缩短了 40%
+    metrics:
+      - {value: "15 分钟", label: 首轮平均时长, note: "抽取首轮 1,000 张工单。"}
+      - {value: "9 分钟", label: 第二轮平均时长, note: "同一服务台再抽取 1,000 张工单。"}
+      - {value: "6 分钟", label: 每单平均节省时间, note: 第二轮比首轮缩短 40%。}
+    takeaway_label: 统计口径
+    takeaway: 从提交工单到首次人工回复，只计算工作时间，自动回复不计入。
+    source: 模拟数据

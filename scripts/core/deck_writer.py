@@ -118,6 +118,14 @@ def compose_slide_page(
     else:
         raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
 
+    # Keep the legacy and empty-list paths free of effect imports and metadata.
+    effects = spec_copy.get("effects")
+    if effects is not None and effects != []:
+        from .design_effects import apply_effects
+
+        apply_effects(effects, page_obj, macro, idx, deck_meta, style_warnings,
+                      media_dir=media_localizer.media_dir)
+
     if spec_copy.get("transition"):
         page_obj["transition"] = spec_copy["transition"]
     if spec_copy.get("notes"):

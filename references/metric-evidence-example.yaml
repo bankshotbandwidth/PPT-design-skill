@@ -1,0 +1,28 @@
+# Same synthetic evidence and scope as tests/fixtures/v4/pilots.yaml.
+theme_id: "1"
+title: 首次响应时间对照
+slides:
+  - &original
+    macro: kpi_editorial_row
+    slug: original
+    kicker: 运营试点
+    title: 服务台平均首次响应时间缩短了 40%
+    metrics:
+      - {value: "15 分钟", label: 首轮平均时长, note: "抽取首轮 1,000 张工单。"}
+      - {value: "9 分钟", label: 第二轮平均时长, note: "同一服务台再抽取 1,000 张工单。"}
+      - {value: "6 分钟", label: 每单平均节省时间, note: 第二轮比首轮缩短 40%。}
+    takeaway_label: 统计口径
+    takeaway: 从提交工单到首次人工回复，只计算工作时间，自动回复不计入。
+    source: 模拟数据
+  - &focus
+    <<: *original
+    slug: focus
+    hero: {value: "40%", label: 平均首次响应时间降幅, note: 第二轮与首轮相比}
+  - <<: *focus
+    slug: right
+    variant: hero_right
+  - <<: *focus
+    slug: backdrop
+    variant: hero_left
+    effects:
+      - {type: number_backdrop, target: main_metric, color: "$accent"}

@@ -1,0 +1,42 @@
+theme_id: "1"
+title: 空间版式对照
+slides:
+  - macro: image_left_points
+    slug: arm-plain
+    kicker: 自动化设备
+    title: 机械臂如何取放零件
+    image: cutouts_png/cut_05_robot_arm.png
+    points:
+      - {heading: 转向, body: 底座旋转，朝向取料区。}
+      - {heading: 伸展, body: 关节转动，靠近目标零件。}
+      - {heading: 夹取, body: 夹爪合拢，提起零件。}
+      - {heading: 放置, body: 移到目标工位后松开夹爪。}
+  - macro: image_left_points
+    slug: arm-design
+    variant: contour
+    kicker: 自动化设备
+    title: 机械臂如何取放零件
+    image: cutouts_png/cut_05_robot_arm.png
+    points:
+      - {heading: 转向, body: 底座旋转，朝向取料区。}
+      - {heading: 伸展, body: 关节转动，靠近目标零件。}
+      - {heading: 夹取, body: 夹爪合拢，提起零件。}
+      - {heading: 放置, body: 移到目标工位后松开夹爪。}
+  - macro: architecture_layers
+    slug: factory-plain
+    kicker: 产线监控
+    title: 从设备采集到产线监控
+    layers:
+      - {name: 应用层, highlight: true, modules: [车间看板标出异常设备和对应工位。]}
+      - {name: 数据层, modules: [平台按设备编号对齐各项数据。]}
+      - {name: 设备层, modules: [传感器采集温度、振动和运行状态。]}
+  - macro: architecture_layers
+    slug: factory-design
+    variant: isometric
+    dark: true
+    kicker: 产线监控
+    title: 从设备采集到产线监控
+    layers:
+      - {name: 应用层, highlight: true, modules: [车间看板标出异常设备和对应工位。]}
+      - {name: 数据层, modules: [平台按设备编号对齐各项数据。]}
+      - {name: 设备层, modules: [传感器采集温度、振动和运行状态。]}

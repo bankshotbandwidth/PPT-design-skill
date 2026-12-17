@@ -720,21 +720,52 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         et = str(el.get("elementType") or "")
         type_counts[et] = type_counts.get(et, 0) + 1
 
+    for marker, signature in (("chain_problem_dot", "improvement_chain"), ("rank_move", "rank_change"),
+                              ("hub_core", "hub_spoke"), ("lane_axis", "swimlane"),
+                              ("arch_platform", "nested_architecture"),
+                              ("panorama_1", "panorama"), ("feature_subject", "type_overlay"),
+                              ("feature_photo", "feature_split"), ("detail_zoom", "detail_zoom"),
+                              ("detail_main", "detail_callouts")):
+        if marker in body_ids:
+            return signature
     if "editorial_table" in body_ids:
         return "table_three_line"
+    if "ratio_before_total" in body_ids:
+        return "before_after"
+    if "series_img_1" in body_ids:
+        boxes = [e["bounds"] for e in els if str(e.get("elementId", "")).startswith("series_img_")
+                 and isinstance(e.get("bounds"), list) and len(e["bounds"]) == 4]
+        if len(boxes) >= 2:
+            if boxes[0][2] != boxes[1][2]:
+                return "series_magazine"
+            return "series_alternating" if boxes[0][1] != boxes[1][1] else "series_storyboard"
     if "cmp_bar_0" in body_ids or "cmp_bg_0" in body_ids:
         return "two_col_compare"
     if "left_field_bg" in body_ids or "left_thesis" in body_ids:
         return "asymmetric_3_7"
+    if "kpi_hero_value" in body_ids:
+        hero_x = next(e["bounds"][0] for e in els if e.get("elementId") == "kpi_hero_value")
+        return "kpi_hero_right" if hero_x > 480 else "kpi_hero_left"
     if "kpi_val_1" in body_ids:
         return "kpi_editorial_row"
     if "main_chart" in body_ids:
         return "chart_left_insights"
     if "tl_axis" in body_ids:
         return "timeline_horizontal"
+    if "iso_top_1" in body_ids:
+        return "isometric"
+    if "contour_subject" in body_ids:
+        return "contour"
     if "arch_tag_bg_1" in body_ids:
         return "architecture_layers"
     if "left_img" in body_ids:
+        # Legacy element IDs remain patchable even when the image column moves right.
+        columns = {el["elementId"]: el["bounds"][0] for el in els
+                   if el.get("elementId") in ("left_img", "ip_num_1")
+                   and isinstance(el.get("bounds"), list) and el["bounds"]
+                   and isinstance(el["bounds"][0], (int, float))}
+        if len(columns) == 2 and columns["left_img"] > columns["ip_num_1"]:
+            return "image_right_points"
         return "image_left_points"
     if "fw_arc_1" in body_ids:
         return "flywheel_cycle"

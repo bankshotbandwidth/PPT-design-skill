@@ -688,10 +688,20 @@ def export_pptd_to_pptx(
                     el_fit_cfg = el.get("fit") or {}
                     fit_mode = el_fit_cfg.get("mode", "cover")
                     fit_pos = extract_fit_position(el_fit_cfg)
-                    stream = _prepare_image_bytes(
-                        img_p, bw, bh, fit_mode=fit_mode, fit_position=fit_pos, crop_cfg=el.get("crop"), crop_shape=el.get("cropShape"), scale=2, svg_pool=svg_pool
-                    )
-                    pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                    crop = el.get("crop")
+                    # Exact viewports already have the source aspect ratio. Keep one editable
+                    # original and an Office source rectangle per window instead of baking pixels.
+                    if (fit_mode == "fill" and crop and not el.get("cropShape")
+                            and img_p.suffix.lower() in (".jpg", ".jpeg", ".png")
+                            and el_fit_cfg.get("nativeCrop")):
+                        pic = slide.shapes.add_picture(str(img_p), Pt(bx), Pt(by), Pt(bw), Pt(bh))
+                        for edge in ("left", "top", "right", "bottom"):
+                            setattr(pic, "crop_" + edge, crop[edge])
+                    else:
+                        stream = _prepare_image_bytes(
+                            img_p, bw, bh, fit_mode=fit_mode, fit_position=fit_pos, crop_cfg=crop, crop_shape=el.get("cropShape"), scale=2, svg_pool=svg_pool
+                        )
+                        pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
                     _apply_morph_anchor_name(pic, el)
                     if isinstance(el.get("border"), dict):
                         clear_default_effects_ooxml(pic._element)

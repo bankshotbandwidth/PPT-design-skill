@@ -1,0 +1,60 @@
+# 同一主题依次用默认宏、单独变体、变体叠加效果、自由画布表现。图片使用离线图库。
+title: 海岸风光
+theme_id: "1"
+layout_profile: classic
+theme_override:
+  colors:
+    primary: "#164D4A"
+    accent: "#A54722"
+slides:
+  - &cover
+    slug: direct
+    macro: cover_split_image
+    title: 海岸线上的风与光
+    kicker: 新能源基地规划研究
+    subtitle: 沿海风电与光伏的协同布局
+    image: insets_4x3/ins_07.jpg
+    image_position: "50% 12%"
+  - <<: *cover
+    slug: variant_only
+    variant: top_bottom_editorial
+  - <<: *cover
+    slug: composed
+    variant: top_bottom_editorial
+    effects:
+      - {type: text_color, target: title, color: "$primary"}
+      - {type: text_color, target: kicker, color: "$accent"}
+      - {type: image_mask, target: main_image, shape: pill}
+  - slug: canvas
+    pageType: cover
+    chrome: false
+    background: {type: solid, color: "$bg"}
+    elements:
+      - elementId: category
+        elementType: text
+        bounds: [46, 66, 300, 32]
+        content: {text: 新能源基地规划研究, style: "$body", color: "$accent", fontSize: 15, bold: true}
+      - elementId: headline
+        elementType: text
+        bounds: [42, 179, 319, 60]
+        content: {text: 海岸线上的, style: "$body", color: "$primary", fontSize: 42, bold: true}
+      - elementId: focus
+        elementType: text
+        bounds: [40, 241, 318, 95]
+        content: {text: 风与光, style: "$body", color: "$primary", fontSize: 66, bold: true}
+      - elementId: subtitle
+        elementType: text
+        bounds: [46, 369, 318, 46]
+        content: {text: 沿海风电与光伏的协同布局, style: "$body", fontSize: 17, color: "$text"}
+      - elementId: coastline
+        elementType: image
+        bounds: [366, 99, 240, 402]
+        src: insets_4x3/ins_07.jpg
+        crop: {left: 0, top: 0.15, right: 0.625, bottom: 0.0125}
+        fit: {mode: cover}
+      - elementId: turbines
+        elementType: image
+        bounds: [618, 27, 342, 424]
+        src: insets_4x3/ins_07.jpg
+        crop: {left: 0.39375, top: 0, right: 0.071875, bottom: 0.116667}
+        fit: {mode: cover}

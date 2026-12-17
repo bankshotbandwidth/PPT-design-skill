@@ -28,7 +28,11 @@ KNOWN_NULLABLE_BLUEPRINT_KEYS: frozenset[str] = frozenset({
     "macro", "slug", "pageType", "variant", "dark", "chrome", "notes", "transition",
     "watermark", "kicker", "section", "subtitle", "source", "tags", "badge",
     "so_what", "so_what_label", "synthesis", "background", "layout", "elements",
-    "connectors", "connect",
+    "connectors", "connect", "effects", "target", "shape", "backdrop",
+    "before_label", "after_label", "unit",
+    "display", "callouts", "at", "side", "detail", "region",
+    "problem", "cause", "action", "result", "outcome", "focus", "lanes", "lane", "task",
+    "platform", "channels", "groups", "foundation", "governance",
     # Macro content & visual keys
     "image", "cutout", "tag", "status_line", "title_size", "org", "author", "date",
     "contact", "number", "toc_heading", "toc_desc", "items", "left_metric",

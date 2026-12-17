@@ -76,7 +76,7 @@ def apply_fill_ooxml(spPr: etree._Element, fill: Any, theme_colors: dict[str, st
         for stop in fill.get("stops") or []:
             pos = int(round(max(0.0, min(1.0, float(stop.get("position", 0)))) * 100000))
             gs = etree.SubElement(gsLst, qn("a:gs"), pos=str(pos))
-            gs.append(make_srgb_clr(stop.get("color", "#000000"), theme_colors))
+            gs.append(make_srgb_clr(stop.get("color", "#000000"), theme_colors, alpha_override=stop.get("alpha")))
         if fill.get("gradientType") == "radial":
             path = etree.SubElement(gf, qn("a:path"), path="circle")
             etree.SubElement(path, qn("a:fillToRect"), l="50000", t="50000", r="50000", b="50000")

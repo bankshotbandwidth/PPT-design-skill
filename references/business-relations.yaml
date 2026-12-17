@@ -1,0 +1,79 @@
+theme_id: "1"
+title: 业务关系与流程
+slides:
+  - macro: improvement_chain
+    slug: returns
+    kicker: 流程改善
+    title: 补齐必填项校验后，申请退回率降至 2%
+    problem: {heading: 申请频繁退回, body: 改造前，500 份申请中有 40 份因材料不全被退回。}
+    cause: {heading: 关键字段漏填, body: 核对退回记录发现，30 份申请缺少项目编号。}
+    action: {heading: 提交前校验, body: 将项目编号设为必填，缺失时提示申请人补齐。}
+    result: {heading: 退回减少 30 份, body: 复测 500 份申请，退回数量降至 10 份。}
+    outcome: {value: "8% → 2%", heading: 退回率下降 6 个百分点, body: 两轮申请量相同，退回数由 40 份降至 10 份。}
+    source: 模拟复盘数据，退回率按退回申请数占全部申请数的比例计算
+  - macro: rank_change
+    slug: owner
+    dark: true
+    kicker: 用户调研
+    title: 充电体验跃居车主关注榜首
+    before_label: 第一季度
+    after_label: 第二季度
+    focus: 充电体验
+    items:
+      - {label: 续航里程, before: 1, after: 2}
+      - {label: 乘坐空间, before: 2, after: 3}
+      - {label: 操控表现, before: 3, after: 4}
+      - {label: 充电体验, before: 4, after: 1}
+    source: 模拟调研数据，按车主问卷提及率排名
+  - macro: hub_spoke
+    slug: shared
+    dark: true
+    kicker: 平台能力
+    title: 六类应用共用一套数据服务
+    center_title: 数据服务
+    center_sub: 统一查询与授权
+    items:
+      - {heading: 经营分析, body: 统一指标口径}
+      - {heading: 库存管理, body: 读取可用库存}
+      - {heading: 客户服务, body: 查询工单进度}
+      - {heading: 质量追溯, body: 关联批次与工单}
+      - {heading: 供应协同, body: 同步到货信息}
+      - {heading: 设备运维, body: 汇总设备状态}
+  - macro: swimlane
+    slug: procurement
+    kicker: 采购流程
+    title: 采购申请从提交到下单，三个部门如何交接
+    lanes: [需求部门, 财务部门, 采购部门]
+    stages:
+      - {label: 申请, lane: 需求部门, task: 提交需求}
+      - {label: 审核, lane: 财务部门, task: 核对预算}
+      - {label: 执行, lane: 采购部门, task: 询价比选}
+      - {label: 确认, lane: 需求部门, task: 确认规格}
+      - {label: 下单, lane: 采购部门, task: 发出订单}
+    source: 示例主流程，箭头表示任务交接
+  - macro: nested_architecture
+    slug: platform
+    kicker: 系统架构
+    title: 知识问答平台如何组织检索、生成与权限管理
+    platform: 知识问答平台
+    channels: [网页问答, 桌面助手, 业务系统接口]
+    groups:
+      - {heading: 检索服务, items: [向量检索, 关键词检索, 结果重排]}
+      - {heading: 生成服务, items: [上下文组装, 模型推理, 来源标注]}
+    foundation: {heading: 数据与索引, items: [原始文档, 文档分段, 向量索引, 关键词索引]}
+    governance: {heading: 全平台治理, items: [身份认证, 访问授权, 审计日志, 运行监控]}
+    source: 架构示意，右侧治理能力覆盖应用入口、服务调用与数据访问
+  - macro: rank_change
+    slug: ties
+    kicker: 售后回访
+    title: 维修时效从并列第二升至第一
+    before_label: 改善前
+    after_label: 改善后
+    focus: 维修时效
+    items:
+      - {label: 服务态度, before: 1, after: 2}
+      - {label: 维修时效, before: 2, after: 1}
+      - {label: 配件供应, before: 2, after: 3}
+      - {label: 进度反馈, before: 4, after: 3}
+      - {label: 网点位置, before: 5, after: 5}
+    source: 模拟回访数据，同一名次的项目并列显示

@@ -74,6 +74,17 @@ class DeckMediaLocalizer:
     def localize_slide_spec(self, slide_spec: dict[str, Any], idx: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
         """Return a shallow-copied slide spec with macro-level image/cutout refs localized into media/."""
         spec_copy = dict(slide_spec)
+        if spec_copy.get("macro") == "image_series" and isinstance(spec_copy.get("items"), list):
+            items = []
+            for i, item in enumerate(spec_copy["items"]):
+                ref = item.get("image") if isinstance(item, dict) else None
+                if not isinstance(ref, str) or not ref.strip():
+                    raise ValueError(f"P{idx} items[{i}].image: expected a local image path")
+                src = self.localize_ref(ref)
+                if src in self.missing_media:
+                    deck_meta["style_warnings"].append(f"P{idx} items[{i}].image: missing {ref}")
+                items.append(dict(item, image=src))
+            spec_copy["items"] = items
         if spec_copy.get("image"):
             spec_copy["image"] = self.localize_ref(spec_copy["image"])
             if idx == 1 and not deck_meta.get("cover_image"):

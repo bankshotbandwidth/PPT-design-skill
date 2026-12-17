@@ -277,6 +277,7 @@ def resolve_deck_theme_and_brand(
         "style_warnings": style_warnings,
         "resolved_variants": [],
         "theme_colors": dict(theme_block.get("colors") or {}),
+        "page_title_style": theme_block["textStyles"].get("pageTitle", {}),
         "body_leading": float(theme_block["textStyles"].get("body", {}).get("lineHeight", 1.35)),
     }
 

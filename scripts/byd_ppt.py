@@ -3,6 +3,7 @@
 """
 byd_ppt.py — Unified 100% Pure Python CLI for BYD Enterprise PPT Maker Skill.
 Subcommands:
+  example    Retrieve one runnable reference per requested name
   compile    Expand high-level editorial blueprint YAML -> standard .pptd v2 directory
   check      Layer-1 static schema/chart/anti-card + Layer-2 local Edge real-font DOM check
   screenshot Render 1:1 [960x540] @2x PNGs + numbered contact_sheet.png for VLM review
@@ -26,6 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 _CMD_DEPS: dict[str, tuple[tuple[str, str], ...]] = {
+    "example": (("yaml", "PyYAML"),),
     "compile": (("yaml", "PyYAML"),),
     "check": (("yaml", "PyYAML"), ("PIL", "Pillow")),
     "screenshot": (("yaml", "PyYAML"), ("PIL", "Pillow"), ("playwright", "playwright")),
@@ -53,6 +55,8 @@ def _find_missing_deps(cmd: str, include_playwright: bool = True) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="byd_ppt.py", description="BYD Enterprise PPTD v2 Pure-Python CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    p_example = sub.add_parser("example", help="Look up packaged examples by macro, variant or effect")
+    p_example.add_argument("names", nargs="+")
 
     # compile
     p_comp = sub.add_parser("compile", help="Compile high-level blueprint YAML into standard .pptd v2 directory")
@@ -163,6 +167,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args, emit) -> int:
+    if args.cmd == "example":
+        from scripts.core.design_examples import lookup_examples
+        emit({"ok": True, "examples": lookup_examples(ROOT, args.names)})
+        return 0
+
     if args.cmd == "compile":
         from scripts.core.schema import DeckOverwriteConflictError
         from scripts.core.skeleton_expander import compile_blueprint_to_pptd

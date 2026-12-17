@@ -1,6 +1,6 @@
-# PPTD v2 图纸语法与 20 套编辑级骨架/矢量信息图宏速查
+# PPTD v2 图纸语法与 29 套编辑级骨架/矢量信息图宏速查
 
-> 覆盖全部 20 套宏 + 自由画布且可直接 `compile + check`（0 Error / 0 Warning）的完整范例集见 `references/blueprint-examples.yaml`，写蓝图前直接查阅即可，无需翻脚本源码。
+> 原有 20 套宏与自由画布见 `references/blueprint-examples.yaml`。比例对比与三种多图排版见 `references/comparison-and-series.yaml`。主视觉与局部讲解见 `references/visual-features.yaml`。业务关系与流程见 `references/business-relations.yaml`。轮廓环绕与等距分层对照见 `references/spatial-variants.yaml`。五份都可直接编译。
 
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
@@ -22,7 +22,7 @@
    - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表；
    - **达标阈值线与顶部增长桥**：`target_line: {value: 98, label: "目标线 98%", color: "$danger"}`、`growth_bridge: {from: "Q1", to: "Q4", label: "+75% (1.75×)", color: "$accent"}`（自动预留顶部安全走廊防撞字）。
 
-## 三、 20 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
+## 三、 29 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
 ### 顶层全局开关（`blueprint.yaml`）
 - `theme_id`：主题 ID 或 `1~16` 编号；
 - `layout_profile`（可选）：整套门面版式气质（`classic | editorial | poster | split | showcase`，缺省自动沿用所选主题的默认气质，显式传单页 `variant` 优先，`compile` 回执透明返回 `resolved_variants`）；
@@ -33,9 +33,29 @@
 - `morph: true`：整套开启 OOXML 原生平滑切换（也可单页写 `transition: morph`）；
 - `brand_id` + `use_brand_logo: true`：Opt-In 启用 7 大品牌官方矢量 Logo。
 
+### 宏的可选效果（蓝图字段 `effects`）
+
+逐页选择。直接使用宏时可省略 `variant` 和 `effects`，两者也能单独使用。版式确定后，效果按实际页面上的主体角色匹配，保留元素位置和顺序。自由画布继续直接设置元素属性。同材料四页示例见 `references/design-effects-example.yaml`。
+
+```yaml
+macro: cover_split_image
+title: 海岸线上的风与光
+image: insets_4x3/ins_07.jpg
+variant: top_bottom_editorial
+effects:
+  - {type: text_color, target: title, color: "$primary"}
+  - {type: image_mask, target: main_image, shape: pill}
+```
+
+- `text_color` 可指定 `title`、`subtitle`、`kicker`、`main_metric`，需有唯一对应文本框。用当前主题色（例如 `"$primary"`）可随主题切换，固定色用带引号的 `"#RRGGBB"`。确认背景对比度，富文本内的显式配色优先。
+- `number_backdrop` 仅作用于 `main_metric`。从已排版的主数字复制原值、正负号和单位，作为同一区域的浅色背景。只可选配 `color`，默认 `"$accent"`。缺少主数字、数字过长或额外传入数值时跳过并反馈。局改 `patch text` 请改 `kpi_hero_value`，背景会同步更新或在空间不足时移除。导出的 PPTX 中两者是独立文本框，手改时需同步核对。
+- `image_mask` 作用于 `main_image`，形状选 `arch`、`ellipse`、`pill`、`roundRect`。只用于允许裁边的独立主图（`cover` 填充）。保留原有形状、窗口截图和 `contain` 图，背景图和标志不参与匹配。导出沿用透明图片裁切，原始素材保留在稿件媒体目录。截图、文字和边缘有重要信息时避免蒙版。
+- `breakout` 作用于 `image_left_points` 的 `main_image`。用于带透明背景的独立产品图，外部透明 PNG 请显式指定 `image_shape: cutout`。按产品可见轮廓的包围盒计算独立底板，保留原图、图注和文字。普通照片、窗口截图和无有效透明区域的素材会跳过彩色破框并在回执中说明。未指定效果时沿用原布局，`backdrop: none` 可移除原有浅色底板。
+- 省略、`null` 和 `[]` 沿用旧路径。非空时检查 `compile.resolved_effects`，其中 `page` 从 1 计，`index` 从 0 计，`status` 为 `applied` 或 `skipped`。同类效果同一目标以首个成功项为准。未知选项、找不到唯一目标或在自由页请求效果时，跳过该项并在 `reason` 和 `style_warnings` 说明原因。缺图、内容冲突及无效 YAML 仍按原规则处理。
+
 ### 单页通用增强字段（适用于大多数内容页宏）
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
-- `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，多行时向上扩展，正文空间不足时根据 `check` 结果调整版式或分页）。
+- `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / before_after / image_series / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，多行时向上扩展，正文空间不足时根据 `check` 结果调整版式或分页）。
 
 ### 14 套基础编辑级骨架宏（精确字段、容量上限与变体边界速查）
 > 通用内容页均支持 `section / kicker / title / subtitle / source / notes / tags / badge`（**注**：封面、`chapter_divider`、`quote_manifesto`、`closing_loop` 不使用通用内容页眉，不消费 `section`）；以下列出各宏专属字段与硬上限（完整嵌套结构直接看 `references/blueprint-examples.yaml`）：
@@ -44,13 +64,68 @@
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
 - `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，不消费 image）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
-- `kpi_editorial_row`：3~4 列大数字 KPI 看板（支持右上矢量图标） + 底部结论条；字段：`metrics: [{value, label, delta(可选), note, icon}]`（上限 4 项，`value` 自动分离数字与单位字号）、`pill_deltas, takeaway_label, takeaway`（或 `so_what`）
+- `kpi_editorial_row` 支持 1–4 项 `metrics: [{value, label, delta, note, icon}]`，以及 `takeaway_label, takeaway`（或 `so_what`）和 `source`。并列指标沿用原横排，可用 `pill_deltas`。有一个明确结论时才加 `hero: {value, label, note}`，每条证据放回各自的 `metrics` 项，变化量用普通文字。主数字默认居左，可选 `variant: hero_right` 或 `hero_left`。没有 `hero` 时保留并列排版，不会自动提升第一项。
+
+主数字须提供 `value` 和 `label`，`note` 可省略。将正负号、小数位和单位写入带引号的原值，区分百分比与百分点。核对分母、基期、统计口径和来源，程序不推算主数字。数字背景只用于需要强调的短数值。完整同材料对照见 `references/metric-evidence-example.yaml`。
+
+```yaml
+macro: kpi_editorial_row
+title: 服务台平均首次响应时间缩短了 40%
+hero: {value: "40%", label: 平均首次响应时间降幅, note: 第二轮与首轮相比}
+metrics:
+  - {value: "15 分钟", label: 首轮平均时长, note: "抽取首轮 1,000 张工单。"}
+  - {value: "9 分钟", label: 第二轮平均时长, note: "同一服务台再抽取 1,000 张工单。"}
+takeaway_label: 统计口径
+takeaway: 从提交工单到首次人工回复，只计算工作时间，自动回复不计入。
+source: 模拟数据
+effects:
+  - {type: number_backdrop, target: main_metric}
+```
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories, target_line, growth_bridge}, callout_number, callout_label, insights: [str]`（上限 4 条）
 - `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`（每栏硬上限 5 条，建议 3~4 条最舒展）
+- `before_after` 用共同零点和比例尺展示一项指标的前后变化。声明一个 `unit`，在 `items` 中给出 1–4 个可相加的组成部分，每项写 `label, before, after`。可用 `before_label, after_label` 自定义两行名称。仅接受非负数和同一计量单位。并行工序、不同量纲、不可相加的均值不要堆叠。零基数不算变化率，百分比只比一项并说明相差多少个百分点。原值有变时改蓝图并重新编译，让图形长度、总数和差值同步更新。
+- `image_series` 将 2–4 组 `items` 按输入顺序与图注配对。每项给出 `image, heading`，可选 `tag, body, image_fit, image_position`。图与正文作为一组移动。照片默认 `cover`，截图、竖向产品或不能裁边的素材用 `contain`，局部特写可指定 `image_position`。图文过长时拆页。多张独立图按时间叙事用 `storyboard`，不要把一张全景图重复填入多个画幅。
+
+| variant | 选择依据 |
+| --- | --- |
+| `alternating`（默认） | 同等重要的多组图文，按列交替上下位置 |
+| `magazine` | 第一项是主图，其余补充细节。不要用图像大小推断业务权重 |
+| `storyboard` | 多张图组成连续画幅，按输入次序从左到右。时间标签加引号，深色可选 `dark: true` |
+
+```yaml
+macro: before_after
+title: 审批与归档合计减少 4.8 天
+unit: 天
+items:
+  - {label: 审批, before: 5, after: 1}
+  - {label: 归档, before: 1, after: 0.2}
+```
+
+```yaml
+macro: image_series
+variant: alternating
+title: 装配前后分别需要核对什么
+items:
+  - {image: insets_4x3/ins_09.jpg, heading: 复测尺寸, body: 对照图纸记录偏差。}
+  - {image: insets_4x3/ins_02.jpg, heading: 核对批次, body: 核对装配记录与成品编号。}
+```
 - `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`；字段：`variant, stages: [{time, title, desc, highlight}]`（上限 5 阶段）
 - `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float](和为 1.0), note`
-- `architecture_layers`：3~4 层直角系统架构框图；字段：`layers: [{name, highlight, modules: [str | {name, desc}]}]`（上限 4 层、每层上限 5 模块）
-- `image_left_points`：左图右细线编号要点；字段：`image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）
+- `architecture_layers` 默认使用平面分层，可选 `variant: isometric`。字段为 `layers: [{name, highlight, modules: [str | {name, detail}]}]`。说明统一写 `detail`，只有显式指定变体时才兼容 `desc`（上限 4 层、每层上限 5 模块）
+- `image_left_points` 按 `variant: image_left`（默认）或 `image_right` 选择主图位置，透明主体还可用 `contour`。图片、窗口、图注和角标共同换位，保留图片方向。字段包括 `image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）。底板可选 `rectangle`（默认）、`circle` 或 `none`。前两者可配 `color`，省略时取主题主色。对照样例见 `references/product-showcase-example.yaml`。
+
+```yaml
+macro: image_left_points
+variant: image_right
+title: 一体化电驱总成
+image: cutouts_png/cut_28_e_motor.png
+image_shape: cutout
+points:
+  - {heading: 电机, body: 左侧剖面展示绕组与转轴的位置。}
+  - {heading: 减速器, body: 右侧为减速器壳体。}
+effects:
+  - {type: breakout, target: main_image, backdrop: circle, color: "$accent"}
+```
 - `quote_manifesto`：高张力定调金句页（不消费 `section/kicker`）；字段：`quote, attribution, dark, font_size`
 - `closing_loop`：收尾封底页（不消费 `section/kicker`），支持 3 种构图 `variant: action_list（深底行动清单，消费 next_steps≤3，不消费 image）| center_signoff（居中双框金句，不消费 next_steps）| banner_echo（上 960×316 宽幅图+下通栏 Q&A，不消费 next_steps，缺省自动复用封面图及其 image_position）`；字段：`title, title_size, subtitle, next_steps: [str], image, image_position, variant, dark, org, contact, date`
 
@@ -61,6 +136,58 @@
 - `progress_bars_board`：细胶囊进度条 / 哑铃对比看板（不支持 `so_what`）；字段：`items: [{label, note, percent, value, status, highlight}]` 或 `{label, note, before, after, value, status}` 哑铃模式（上限 6 项）
 - `pictogram_stats`：象形图标阵 / Waffle 图（不支持 `so_what`）；字段：`tag, icon(fas:*), total(5~25), active, value, headline, body, active_label, inactive_label, active_color, inactive_color`
 - `matrix_2x2`：四象限气泡决策矩阵（不支持 `so_what`）；字段：`quadrants: [tl, tr, bl, br], x_label, y_label, items: [{name, x, y, size, color}]`（`x, y` 范围 `0~100`，`size` 范围 `1~5`，上限 10 个气泡）
+
+### 主视觉与局部讲解
+
+六页可编译示例见 `references/visual-features.yaml`。两种入口都需要 `image` 与 `title`，可选 `kicker, subtitle, source, dark`。
+
+- `feature_image` 默认 `split`，适合章节、产品引入和一张大图配短标题。可加短编号 `display`。照片可用 `image_position` 指定重点位置。用 `variant: panorama` 将一张照片按同一比例分成三个连续窗口，避免将人脸、文字放在缝隙上。三张不同照片改用 `image_series`。
+- `variant: type_overlay` 需要装饰短词 `display` 和透明主体图。正式标题单独排在下方，装饰字可部分遮挡。普通实底照片改为字图上下排列，编译时提示。不要在装饰字中放唯一的事实或数字。
+- `effects` 可写 `[{type: image_fade, target: main_image}]` 或 `[{type: diagonal, target: main_image, color: "$accent"}]`。两者面向纯色背景上的矩形主图，支持 `feature_image` 的 `split` 和 `image_left_points` 的左右两种 `cover` 布局。渐隐自动匹配底色，斜切可选强调色。与 `image_mask` 冲突时仅保留第一个可执行的效果。截图窗框、透明抠图、分窗、标注和放大图不应用这两种效果。
+- `image_detail` 保留整张原图。先看原图，按左上角为原点、向右下递增的 0–1 比例给出目标。坐标包含透明边距。多点说明用 1–6 个 `callouts`，按横坐标分侧、纵坐标排序，可用 `side: left` 或 `right` 调整。需要局部证据时改用一个 `detail`，区域为 `[左, 上, 宽, 高]`。宽高均须大于原图的 2%，选区应小到能实际放大。两种写法互斥。每项需要短标题 `heading`，说明 `body` 可省。
+- 位置无法确认时用整图配文字。换素材后重新看图、选点并编译，复核指向、交叉、缝隙和小图清晰度。PPTX 的图、线、文字可分别编辑，手动换图不会自动重新定位。
+
+```yaml
+macro: image_detail
+title: 前灯外侧的转角
+image: insets_4x3/ins_15.jpg
+detail: {region: [0.55, 0.263, 0.195, 0.198], heading: 灯带转角}
+# 如需多点说明，去掉 detail，换成下面的写法
+# callouts:
+#   - {at: [0.68, 0.39], heading: 灯带上扬}
+```
+
+### 业务关系与流程
+
+五种关系图共用标题、出处、主题和可编辑图形。完整示例见 `references/business-relations.yaml`。先判断原材料实际支持的关系，再选图形。字段容纳不下时按回执拆页，保留事实。
+
+| 入口 | 适用场景与最少字段 |
+| --- | --- |
+| `improvement_chain` | 已确认因果与结果的复盘。分别给出 `problem, cause, action, result`，各含 `heading` 和可选 `body`。有证据时可加 `outcome: {value, heading, body}`，说明可省。数值及口径由材料提供 |
+| `rank_change` | 两期同名单，给出 `focus` 项目名、2–8 个 `items: [{label, before, after}]`，可选 `before_label, after_label`。名次为正整数，可并列，直接写原始名次。连线与升降幅度自动计算。不同名单、排名太密或需要展示原始分值时可用表格 |
+| `hub_spoke` | 3–8 项共享一个中心，给出 `center_title`、可选 `center_sub` 和 `items: [{heading, body}]`，说明可省。按左右两侧分别从上到下排列。线条表示关联，无先后或循环含义 |
+| `swimlane` | 2–5 个责任方 `lanes`，按时间给出 2–7 个 `stages: [{label, lane, task}]`。每阶段一个任务，`lane` 需与责任方同名。允许同一方连续处理或稍后接回。分支、并行与回路用自由画布和语义连线 |
+| `nested_architecture` | 用 `platform` 命名平台，`channels` 列 1–5 个入口，`groups` 为 1–3 个服务组，每组 1–4 个子模块。公共底座 `foundation` 和可选的跨层能力 `governance` 各 1–6 项。组、底座、跨层能力都写 `{heading, items: [名称, ...]}`。嵌套表示归属，明确调用方向时另用连接线 |
+
+```yaml
+macro: swimlane
+title: 采购部门比选后，由需求部门确认规格
+lanes: [需求部门, 采购部门]
+stages:
+  - {label: 申请, lane: 需求部门, task: 提交需求}
+  - {label: 比选, lane: 采购部门, task: 核对报价}
+  - {label: 确认, lane: 需求部门, task: 确认规格}
+```
+
+改名次、交接关系或模块归属时修改蓝图并重新编译。导出后的文字、图形和线条可逐个编辑，手改文本不会重算关系。
+
+### 轮廓环绕与等距分层
+
+同材料的普通版和变体见 `references/spatial-variants.yaml`。仅按需填写 `variant`，原有内容字段和次序不变，删除该字段即可恢复常规布局。
+
+- `image_left_points` 可选 `variant: contour`。适合一张透明背景的产品图配短标题和 2–5 条说明。给出 `image` 与 `points: [{heading, body}]`，可加短图注。引擎沿可见像素的外缘排列整块文字，保留编号。需要精确指出零件位置时用 `image_detail`。照片、带透明边的实底图、截图框、角标、指定裁切、长文案及底部结论条更适合普通图文。
+- `architecture_layers` 可选 `variant: isometric`。适合解释 2–4 个上下层级。按从上到下的顺序给出各层 `name` 和 1–5 个 `modules`，可用 `highlight: true` 指定重点层。右侧水平标注层名、模块与短说明，层板纹理不表示数量。密集模块对照用 `flat`，含子模块归属和跨层治理用 `nested_architecture`，调用顺序与依赖方向另画连线。
+- 对照编译回执中的 `resolved_variants` 和 `style_warnings`。轮廓不可靠、空间不足时分别回到 `image_left` 或 `flat`。缺失文件、空白素材和超出整页容量的问题仍需修正。换图或增减层级后重新编译，检查轮廓边缘、文字间距、层级顺序和实际导出图。图片与文本、层板与标注均可单独编辑，直接在 PPTX 换图不会重新排版。
 
 ## 四、 按表达需要选择三轨工具：快捷宏 / 弹性布局 / 自由画布
 

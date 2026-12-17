@@ -112,9 +112,16 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
         if not updated:
             raise KeyError(f"Text element '{element_id}' not found on page {page_num}")
 
+        details = {}
+        if element_id == "kpi_hero_value" and any(
+            item.get("elementId") == "watermark_metric" for item in pdata["elements"]
+        ):
+            from .design_effects import refresh_metric_backdrop
+            details["number_backdrop"] = refresh_metric_backdrop(pdata["elements"], el)
         atomic_write_text(pfile, dump_yaml_clean(pdata))
         st = write_deck_state(root, source="patch", patched=True, action="patch_text")
-        return {"rev_backup": rev, "version": st["version"], "page": page_num, "elementId": element_id, "status": "patched"}
+        return {"rev_backup": rev, "version": st["version"], "page": page_num,
+                "elementId": element_id, "status": "patched", **details}
 
 
 def patch_slide_element(

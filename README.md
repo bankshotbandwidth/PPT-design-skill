@@ -1,4 +1,26 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V3）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.1）
+
+## 换电脑运行 V4
+
+建议使用 64 位 Python 3.11–3.14、Git 和 Edge 或 Chrome。以下命令从 V4 分支拉取完整仓库，在项目自己的虚拟环境内安装依赖，并用固定样本验证编译、浏览器检查、截图和可编辑 PPTX 导出。自测不调用模型，不需要密钥。
+
+```powershell
+git clone --branch feat/v4-intelligence-and-reliability --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git
+cd PPT-design-skill
+python -X utf8 tests/start_1017.py --smoke
+```
+
+在仓库根目录执行下一条即可用百炼 1017 独立制作三页脱敏样稿。首次按提示输入北京工作空间的完整 Base URL，末尾为 `/compatible-mode/v1`。密钥通过隐藏输入或环境变量 `DASHSCOPE_API_KEY` 提供。测试会向指定模型服务发送指引及所用材料，产生 API 用量。
+
+```powershell
+python -X utf8 tests/start_1017.py
+```
+
+- 只验证连接可加 `--probe`。测试旧稿美化加 `--case E8`。输出及调用记录位于 `workspace/ds1017/` 各次运行的子目录。
+- 启动器仅用于研发，首次安装从当前 pip 源获取依赖，找不到本机浏览器时安装 Playwright Chromium。若系统仅有 `python3` 或 `py`，相应替换命令开头。虚拟环境保存在 `workspace/venv-v4/`。
+- 离线部署使用 [byd-ppt-maker.zip](dist/byd-ppt-maker.zip)。研发测试器、样本、项目文档仅在完整仓库中，不随部署包分发。
+- [1017 使用与网关配置](docs/DeepSeek-1017-Eval.md) · [V4 诊断与改进建议](docs/V4-1017-Diagnosis.md) · [V4 升级实施计划](docs/V4-Design-Upgrade-Plan.md) · [40 项能力与验收](docs/T10-Verification.md) · [问题记录](docs/ISSUE_FIX_LOG.md)
+- 前期研究包括 [架构评审原稿](docs/PPT-Skill-V3-Architecture-Review.docx)、[七项优化实施指南](docs/PPT-Skill-V3-Implementation-Guide.docx)、[审美基线](docs/PPT-Skill-V3-Design-Baseline.md) 和 [可离线打开的 HTML](docs/PPT-Skill-V3-Design-Baseline.html)。这些文档以 V3 为基线，当前执行方式以上述 V4 指南为准。
 
 > **新手同事、产品经理与内部部署同学推荐入口**：
 > - **交互式可视化工作原理演示网页（双击浏览器直开，100% 纯内网离线，可点击演示全流程与查看每个文件作用）**：[docs/SKILL_GUIDE.html](docs/SKILL_GUIDE.html)
@@ -7,22 +29,22 @@
 > - **企业内网部署与桌面智能体集成清单**：[docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)
 > - **核心 Agent 指令入口**：[SKILL.md](SKILL.md)
 
-面向比亚迪内部桌面智能体打造的**纯内网离线企业级 PPT 制作 Skill（V3 视觉与自由画布架构）**，坚持 **「Less Structure, More Intelligence」** 哲学——常规页由 20 套反卡片化骨架宏极速生成，复杂拓扑与复合看板交由 V3 自由画布弹性求解器（`chrome + layout + connectors`）零手算坐标完成，并通过双层真实字形质检输出 **WPS / PowerPoint 100% 原生可编辑 `.pptx`**：
+V4.1 保留原有 20 个宏，新增 20 项设计能力，覆盖内容组织、版式变体和视觉效果。模型可逐页选择直接使用宏、组合设计或自由画布。运行时支持离线编译、双层检查和原生 PPTX 导出。
 
-- **100% 原生可编辑 `.pptx`（WPS 零失真）**：纯 Python 自研 OOXML 导出引擎，显式清零 Office 默认隐式阴影（`<a:effectRef idx="0">`），企业标准字体白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），66 款图标与多段正交/平滑连接线 100% 原生 `<a:custGeom>` 矢量导出（`0` 位图），原生 Excel 图表支持 `target_line` 目标线、`growth_bridge` 增长桥与扁平无 3D 脏标记雷达图。
-- **高级电影感与工业层次兼具**：内置 **16 套大师级主题母版与真实成品速览墙**、**20 套去圆角卡片化骨架宏 + V3 自由画布求解器**、**154 张离线无字精选视觉库**（52 张 `16:9` 封面底图 + 22 张章节柔焦纹理 + 32 张 `4:3` 实证图 + 48 款透明底 3D Cutout）——**封面与章节转折页优先选用全幅质感底图，3D 透明主体重点点睛正文 Bento / 3:7 / 封底**，深色页自带动态令牌 `135°` 原生渐变背景。
+- **100% 原生可编辑 `.pptx`**：纯 Python 自研 OOXML 导出引擎，显式清零 Office 默认隐式阴影（`<a:effectRef idx="0">`），企业标准字体白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），66 款图标与多段正交/平滑连接线 100% 原生 `<a:custGeom>` 矢量导出（`0` 位图），原生 Excel 图表支持 `target_line` 目标线、`growth_bridge` 增长桥与扁平无 3D 脏标记雷达图。
+- **高级电影感与工业层次兼具**：内置 **16 套大师级主题母版与真实成品速览墙**、**可组合宏与自由画布求解器**、**154 张离线无字精选视觉库**（52 张 `16:9` 封面底图 + 22 张章节柔焦纹理 + 32 张 `4:3` 实证图 + 48 款透明底 3D Cutout）——**封面与章节转折页优先选用全幅质感底图，3D 透明主体重点点睛正文 Bento / 3:7 / 封底**，深色页自带动态令牌 `135°` 原生渐变背景。
 - **双层硬检 + 快慢分流交付**：`check`（Layer 1 静态规范 + Layer 2 本机无头 Edge 真实字形测高/重叠/寡字/穿字/表格撑爆/对比度硬检）+ `screenshot`（`@2x` 单页与 >9 页自动分页九宫格）；常规宏页机检 0 报错走**极速快车道直出**（省 25~40s），仅用户截图或复杂自由页按需单页点射 `read_image`。
 - **逆向复用、保真审计 & 秒级无损微调**：内置 `convert`（既有 `.pptx` 逆向转 `.pptd`，支持 `--content-only` 剥离母版装饰并自动生成 `media_contact_sheet.png`）、`audit`（只读核对大纲、数字覆盖率与模板几何锚点）与 `patch`（单页改字 / 改单元素坐标与裁切 / 一键切主题与 7 大品牌官方 VI，`< 1.5s` 重出）。
 
 ---
 
-## 核心能力与 10 大离线子命令一览
+## 核心能力与 11 大离线子命令一览
 
-| 维度 | V3 核心实现 |
+| 维度 | V4 核心实现 |
 | :--- | :--- |
 | **7 大高频办公场景** | 经营管理汇报、技术架构与研发评审、**品质安全与 8D 复盘**、商务合作与立项提案、市场分析与经营决策、内部培训课件、品牌与产品技术发布 |
 | **模糊需求防跑偏** | 极模糊输入走**一次性精简追问门禁**（严禁脑补数据）+ 0 秒展示 `assets/themes/themes_picker.png`（16 套主题速览墙）选编号 |
-| **纯 Python 10 大子命令** | `probe-media`（用户图尺寸/比例/明暗探测）、`media`（154 张图库语义/画风分层推荐）、`compile`（20 套宏 + V3 `layout/connectors` 求解）、`check`（双层硬检 + `--level auto`）、`screenshot`（自动分页拼图 + 增量缓存）、`export`（原生 `.pptx`）、`audit`（内容/数字/模板几何只读审计）、`convert`（`.pptx → .pptd`，支持 `--content-only`）、`patch`（`text/el/theme/delete/rollback`）、`style-dna`（离线参考图配色提取） |
+| **纯 Python 11 大子命令** | `example`（按需取单页样例）、 `probe-media`（用户图尺寸/比例/明暗探测）、`media`（154 张图库语义/画风分层推荐）、`compile`（内容宏、变体、效果及 `layout/connectors` 求解）、`check`（双层硬检 + `--level auto`）、`screenshot`（自动分页拼图 + 增量缓存）、`export`（原生 `.pptx`）、`audit`（内容/数字/模板几何只读审计）、`convert`（`.pptx → .pptd`，支持 `--content-only`）、`patch`（`text/el/theme/delete/rollback`）、`style-dna`（离线参考图配色提取） |
 | **Opt-In 7 大品牌 VI** | 支持集团及王朝、海洋、腾势、方程豹、仰望、弗迪 7 大品牌双底色矢量 Logo 与标准色板；默认中立去部门化，仅按需开启 |
 | **纯内网 0 外网依赖** | 自动复用本机 Microsoft Edge / Chrome 并硬拦截一切外网请求；字体库已精简至 2 款 `4 MB` 兜底字体 + 企业标准白名单 |
 
@@ -32,14 +54,14 @@
 
 ```powershell
 # 1. 安装运行依赖（裸机环境全量安装；已有桌面环境可按 CLI 缺失提示补装）
-pip install python-pptx pyyaml lxml Pillow playwright
+python -m pip install -r tests/requirements-v4.txt
 
 # 2. 运行全量单元测试（15 组）与核心流水线测试（6 步）
 python tests/test_unit_and_edge_cases.py
 python tests/test_core_pipeline.py
 
 # 3. 打包干净的内部 SkillHub 上传包（自动排除 tests/docs/workspace 并执行安全扫描）
-python package_skillhub.py --name byd-ppt-maker-v3
+python package_skillhub.py
 ```
 
 ### 常用 CLI 命令

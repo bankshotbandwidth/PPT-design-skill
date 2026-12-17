@@ -626,12 +626,27 @@ class Feedback(unittest.TestCase):
         b_after2 = next(e for e in p1_after2["elements"] if e["elementId"] == "cover_banner")
         self.assertEqual(b_after2["fit"], {"mode": "cover", "position": "50% 80%"})
 
-        # 4. references/blueprint-examples.yaml covers ALL 20 macros + freeform layout with 0 errors & 0 warnings
+        # 4. Keep the frozen v4.0 sample intact and cover every new macro with a runnable example.
         ex_bp = ROOT / "references" / "blueprint-examples.yaml"
         ex_data = yaml.safe_load(ex_bp.read_text("utf8"))
         covered_macros = {s.get("macro") for s in ex_data["slides"] if s.get("macro")}
+        self.assertEqual(len(covered_macros), 20)
+        series_bp = ROOT / "references" / "comparison-and-series.yaml"
+        series = yaml.safe_load(series_bp.read_text("utf8"))
+        covered_macros.update(s["macro"] for s in series["slides"])
+        visual = yaml.safe_load((ROOT / "references/visual-features.yaml").read_text(encoding="utf8"))
+        covered_macros.update(s["macro"] for s in visual["slides"])
+        relations = yaml.safe_load((ROOT / "references/business-relations.yaml").read_text(encoding="utf8"))
+        covered_macros.update(s["macro"] for s in relations["slides"])
         self.assertEqual(covered_macros, set(MACRO_REGISTRY.keys()))
         self.assertTrue(any("layout" in s and "connectors" in s for s in ex_data["slides"]))
+        series_deck = self.d / "deck_series"
+        code, report = self.cli("compile", series_bp, "-o", series_deck)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["style_warnings"] + report["truncated_warnings"], [])
+        code, report = self.cli("check", series_deck, "--level", "keep", "--json")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["error_count"] + report["warning_count"], 0, report)
         ex_deck = self.d / "deck_ex_21"
         c_ex, r_ex = self.cli("compile", ex_bp, "-o", ex_deck)
         self.assertEqual(c_ex, 0, r_ex)

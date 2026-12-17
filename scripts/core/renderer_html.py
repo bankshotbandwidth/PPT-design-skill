@@ -84,10 +84,12 @@ def _fill_to_css(fill: Any, theme_colors: dict[str, str], deck_root: Path) -> st
     if ftype == "gradient":
         gtype = fill.get("gradientType", "linear")
         stops = fill.get("stops") or []
-        stop_parts = [
-            f"{_hex_to_css(s.get('color', '#000000'), theme_colors)} {float(s.get('position', 0))*100:.1f}%"
-            for s in stops
-        ]
+        stop_parts = []
+        for stop in stops:
+            color = stop.get("color", "#000000")
+            css = (_hex_to_css(color, theme_colors) if stop.get("alpha") is None else
+                   _fill_to_css({"type": "solid", "color": color, "alpha": stop["alpha"]}, theme_colors, deck_root))
+            stop_parts.append(f"{css} {float(stop.get('position', 0))*100:.1f}%")
         if not stop_parts:
             return "transparent"
         if gtype == "radial":

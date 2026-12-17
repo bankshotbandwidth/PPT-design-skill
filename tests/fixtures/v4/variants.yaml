@@ -1,0 +1,71 @@
+# Complement the five variants already selected in references/blueprint-examples.yaml.
+theme_id: "1"
+title: 服务台试点复盘（示例）
+slides:
+  - &cover
+    macro: cover_split_image
+    slug: split_overlay
+    variant: split_overlay
+    title: 服务台试点复盘
+    subtitle: 两轮工单的首次响应时间对比
+    image: covers_16x9/cov_01_mgmt_01.jpg
+    org: 试点工作组
+    date: "2026.12"
+  - <<: *cover
+    slug: center_poster
+    variant: center_poster
+  - &toc
+    macro: toc_editorial
+    slug: split_list
+    variant: split_list
+    items:
+      - {title: 样本范围, desc: 两轮各抽取一千张工单}
+      - {title: 响应时长, desc: 按工作时间比较首次人工回复}
+      - {title: 后续验证, desc: 检查不同班次的响应差异}
+  - <<: *toc
+    slug: grid_cards
+    variant: grid_cards
+  - <<: *toc
+    slug: dark_split
+    variant: dark_split
+  - &chapter
+    macro: chapter_divider
+    slug: classic_line
+    variant: classic_line
+    number: "02"
+    title: 首次响应时间
+    subtitle: 比较两轮工单的平均等待时长
+  - <<: *chapter
+    slug: split_panel
+    variant: split_panel
+    items: [统一计时口径, 比较两轮均值, 复核异常样本]
+  - <<: *chapter
+    slug: center_minimal
+    variant: center_minimal
+  - macro: timeline_horizontal
+    slug: vertical_steps
+    variant: vertical_steps
+    title: 分三周验证试点效果
+    stages:
+      - {time: 第 1 周, title: 采集样本, desc: 记录每张工单的提交时间和首次回复时间。}
+      - {time: 第 2 周, title: 调整排班, desc: 在工单高峰时段增加值班人员。}
+      - {time: 第 3 周, title: 复测时长, desc: 按相同时间口径抽取第二轮样本。}
+  - macro: closing_loop
+    slug: action_list
+    variant: action_list
+    title: 下一轮按班次复测
+    next_steps: [分别统计各班次等待时间, 检查超时工单, 复核排班方案]
+  - macro: closing_loop
+    slug: center_signoff
+    variant: center_signoff
+    title: 感谢参与试点
+    subtitle: 下月公布分班次复测结果
+  # This legacy switch is local to the macro, outside ALLOWED_VARIANTS.
+  - macro: funnel_pyramid
+    slug: pyramid
+    variant: pyramid
+    title: 服务台按优先级分配工单
+    layers:
+      - {label: 紧急, value: "10 张", desc: 核心服务不可用，立即升级处理。}
+      - {label: 重要, value: "90 张", desc: 部分功能受限，安排专人跟进。}
+      - {label: 常规, value: "900 张", desc: 一般咨询按提交时间排队。}
