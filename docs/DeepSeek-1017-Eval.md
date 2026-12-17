@@ -26,6 +26,56 @@ python -X utf8 tests/start_1017.py
 
 2026-12-17 实测该账号的 DeepSeek 官方模型清单只有 deepseek-flash 和 deepseek-v4-pro，明确指定版本的短请求返回 HTTP 400。12 月 14 日通用 Flash 已升级到 1214，旧名称也不能锁定 1017。见 [官方更新记录](https://api-docs.deepseek.com/updates/) 和 [模型说明](https://api-docs.deepseek.com/quick_start/pricing/)。当清单中无精确匹配时，脚本在读取项目材料之前返回 NO_1017。不要把别名重新命名为 1017 绕过核验。
 
+## 可选的 DeerFlow 主 Agent 对照
+
+保留 `tests/eval/run_1017.py` 作为轻量基线。另一个入口 `tests/eval/run_deerflow.py` 调用 [DeerFlow 原生主 Agent](https://github.com/bytedance/deer-flow/blob/495743ea16269ae6c6cbd743b8661ca10bf8d826/backend/packages/harness/deerflow/agents/lead_agent/agent.py)，由其组装系统提示、发现 Skill、授权工具、编排调用和处理追问。只将 SKILL.md 注册在本次运行的技能目录，正文由模型按需读取。脚本、参考资料、素材和用户附件统一通过原有受限工具访问。主模型与视觉复用严格 1017 客户端。没有给模型预填蓝图、编译顺序或导出次数。
+
+研发环境单独安装。以下是已验证版本的 POSIX 命令，需 Python 3.12、本机已有受支持的浏览器。仅首次安装需要访问上游源码和依赖源。Windows 对应的 Python 在 `venv/Scripts/python.exe`。研发依赖与模型服务均不进入 SkillHub 包。
+
+```sh
+V=workspace/deer-eval
+mkdir -p "$V"
+git clone --no-checkout https://github.com/bytedance/deer-flow.git "$V/src"
+git -C "$V/src" checkout --detach 495743ea16269ae6c6cbd743b8661ca10bf8d826
+python3.12 -m venv "$V/venv"
+D="$V/venv/bin/python"
+U="$V/venv/bin/uv"
+"$D" -m pip install uv==0.13.17
+"$U" export --project "$V/src/backend" --package deerflow-harness --no-dev --frozen --no-emit-workspace --format requirements-txt -o "$V/locked.txt"
+"$U" pip install --python "$D" -r "$V/locked.txt" playwright==1.58.0
+"$U" pip install --python "$D" --no-deps "$V/src/backend/packages/extension-api" "$V/src/backend/packages/harness"
+```
+
+已安装后从本仓库根目录执行。第一个命令用模拟模型测试真实 Agent 图，不发网络请求。其余命令使用前述获准的模型服务。
+
+```sh
+D=workspace/deer-eval/venv/bin/python
+"$D" tests/test_deerflow_eval.py
+"$D" tests/eval/run_deerflow.py --case E3 --then-e6 --max-rounds 65
+"$D" tests/eval/run_deerflow.py --prompt "请制作一份《西游记》文化分析 PPT，面向普通读者。篇幅、内容结构和视觉风格由你自主决定。用小说中的具体情节支撑分析，区分原著事实与解读。请直接完成并导出可编辑 PPTX。"
+```
+
+- 一进程一个独立会话，追问与局改沿用当前会话消息。关闭长期记忆、上下文摘要、子代理、任务笔记和额外工具结果外存。无需数据库、网关或前端。未模拟企业桌面 UI、文件分发与内网 WPS。
+- 只绑定 `read_file`、`write_file`、`ppt`、`read_image` 和原生 `ask_clarification`。授权列表与实际绑定必须一致。无 Shell、联网检索、MCP 或生图。因原生写前检查使用另一套沙箱路径，关闭这层检查，由本地工具校验可写路径和精确替换。工作区和输出虚拟目录对应同一 `work/`，上传目录对应 `work/inputs/`。原始答复中的虚拟链接不代表内网已分发文件。
+- 默认全会话 480 秒、65 次任务请求，其中视觉最多 2 次。探针和装配计入总耗时，排除在每次输入计时之外。多轮指标应看 `timings`，缺失的文件或答复保留空值。`attempts` 包含发起后失败的模型调用，`rounds` 统计返回且通过版本核验的任务响应，工具事件数另计。
+- `workspace/ds1017/<运行目录>/report.json` 记录实际模型、工具列表、装配耗时、工具轨迹、核验和时间。`skill_listed` 表示首轮列出技能。只在 `scope=skill` 的成功读取轮次早于 `plan_write` 时，才计为写蓝图前读过说明。同一轮并行调用无法证明已读结果。按用户轮次查看 `first_verified.later_exports`，再用 `same_deck_as_last_export` 区分同稿重导与修改后重导。
+- 报告不保存思维内容、对话历史与工具原参。原始回答、附件、配置与生成文件只留在本机忽略目录。验收时分别核对工具流程、文件结构、事实依据和视觉效果。服务返回 `length` 时保留截断状态，禁止执行不完整的工具参数。
+
+### 复跑 15 个场景
+
+[两轮测试结果与分轮计时](DeerFlow-Eval-2026-12-17.md)。批测单独启动进程，固定每会话 65 次任务请求、480 秒。题目使用原有 E 系列材料和 [5 道补充样题](../tests/eval/deerflow_prompts.json)，均为公开内容或虚构数据。E3 连续执行 E6 局改，T 提供明确可改的图片，W 在 E5 之后准备一次选主题回复。若提前导出，按交互判据终止。
+
+```sh
+D=workspace/deer-eval/venv/bin/python
+# 仅列出任务，不联网
+"$D" tests/eval/run_deerflow_suite.py --list
+# 真实调用会产生模型费用。按需选题或运行整组
+"$D" tests/eval/run_deerflow_suite.py --run J L
+"$D" tests/eval/run_deerflow_suite.py --run all
+```
+
+默认串行，`--jobs 4` 可指定并发数，最多 5。批次目录 `workspace/ds1017/suite-*/index.json` 记录各题状态及对应的会话目录名，成功导出即保存本地 `export-N.pptx` 快照。未交付、触发预算或局改未完成时批次保留各题结果并返回非零退出码。批测不会自动替换失败样本。
+
 ## 接入内网
 
 把 DS1017_BASE_URL 设置成已由部署方确认权重的 OpenAI 兼容根地址，包含所需的 /v1，末尾不含 /chat/completions。仅允许 HTTPS 或本机环回 HTTP。DeepSeek 官方使用 DEEPSEEK_API_KEY，百炼北京工作空间使用 DASHSCOPE_API_KEY，其他主机只读 DS1017_API_KEY，互不借用。内网没有配置地址时不要向公网提交内部材料。真实业务数据只在获准的内网环境测试。以下地址是示意值。

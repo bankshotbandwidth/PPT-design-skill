@@ -1,0 +1,123 @@
+"""Run the 15 public/synthetic DeerFlow scenarios. Each task gets its own process."""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import getpass
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import run_1017 as base
+import run_deerflow
+
+CASES = ("J", "E3", "E2", "E5", "L", "E4", "E7", "E10", "E8", "E9", "E1", "T", "W", "X", "Y")
+PROMPTS = json.loads(Path(__file__).with_name("deerflow_prompts.json").read_text(encoding="utf-8"))
+
+
+def arguments(label):
+    if label in PROMPTS:
+        args = ["--prompt", PROMPTS[label]]
+        if label == "T":
+            image, = base.CASES.glob("E2_*/images/01_arch_overview.png")
+            args.extend(["--input", str(image)])
+        return args
+    return ["--case", "E5" if label == "W" else label] + (["--then-e6"] if label == "E3" else [])
+
+
+def followups(label):
+    if label == "T":
+        return ["只把第 3 页主标题改为“按需查询缩小上下文占用”，其他页不要动。", *base.fixture("E6")[0][1:]]
+    if label == "W":
+        return ["选 4 号主题，未提供的明细可以留空，按已给事实直接制作。"]
+    return []
+
+
+class SnapshotTools(base.LocalTools):
+    """Preserve each successful export locally, even if the next edit overwrites it."""
+    sequence = 0
+
+    def invoke(self, name, params, remaining):
+        value = super().invoke(name, params, remaining)
+        if (name == "ppt" and params["args"][:1] == ["export"]
+                and value.get("ok") and value.get("pptx")):
+            path = (self.work / value["pptx"]).resolve()
+            if path in self.exports:
+                self.sequence += 1
+                shutil.copyfile(path, self.work.parent / f"export-{self.sequence}.pptx")
+        return value
+
+
+def worker(label):
+    logging.disable(logging.CRITICAL)
+
+    def driver(client, local, turns, files, options, report):
+        report["scenario"] = label
+        if label == "T":
+            options.then_e6 = report["then_e6"] = True
+        return run_deerflow.run_agent(client, local, turns + followups(label), files, options, report)
+
+    return base.main(arguments(label) + ["--max-rounds", "65", "--seconds", "480"],
+                     driver=driver, local_factory=SnapshotTools)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--list", action="store_true", help="List scenarios offline")
+    mode.add_argument("--run", nargs="+", choices=(*CASES, "all"), help="Live requests to configured model")
+    mode.add_argument("--worker", choices=CASES, help=argparse.SUPPRESS)
+    parser.add_argument("--jobs", type=int, default=1, choices=range(1, 6))
+    args = parser.parse_args()
+    if args.list:
+        print(" ".join(CASES))
+        return 0
+    if args.worker:
+        return worker(args.worker)
+    labels = CASES if args.run == ["all"] else args.run
+    if "all" in labels or len(labels) != len(set(labels)):
+        parser.error("Use --run all or a list of distinct scenario IDs")
+    url = base.default_base()
+    key_name = base.endpoint(url)
+    key = os.getenv(key_name)
+    if not key and sys.stdin.isatty():
+        key = getpass.getpass(key_name + ": ")
+    if not key:
+        raise base.Stop("MISSING_" + key_name)
+    home = base.ROOT / "workspace" / "ds1017"
+    home.mkdir(parents=True, exist_ok=True)
+    batch = Path(tempfile.mkdtemp(prefix="suite-", dir=home))
+    print("Suite:", batch, flush=True)
+
+    def run(label):
+        log = batch / (label + ".log")
+        with log.open("wb") as out:
+            result = subprocess.run([sys.executable, "-X", "utf8", __file__, "--worker", label],
+                                    env={**os.environ, key_name: key, "DS1017_BASE_URL": url},
+                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        run_path = next((Path(line[5:]) for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
+                         if line.startswith("Run: ")), None)
+        entry = {"scenario": label, "exit": result.returncode, "status": "NO_REPORT"}
+        if run_path and run_path.parent == home and (run_path/"report.json").is_file():
+            report = json.loads((run_path/"report.json").read_text(encoding="utf-8"))
+            entry.update(run=run_path.name, status=report["status"], requests=report.get("attempts"),
+                         first_checked_export_s=report.get("first_checked_export_s"))
+        print(label, entry["status"], flush=True)
+        return entry
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        entries = list(pool.map(run, labels))
+    (batch/"index.json").write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    return max(abs(e["exit"]) or int(e["status"] == "NO_REPORT") for e in entries)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except base.Stop as exc:
+        raise SystemExit(str(exc)) from None

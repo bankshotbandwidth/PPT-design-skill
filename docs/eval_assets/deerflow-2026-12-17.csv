@@ -1,0 +1,47 @@
+﻿编号,场景,宿主,会话状态,输入序号,输入时刻秒,首次核验秒,最后导出秒,答复秒,核验后工具,核验后成功重导,同稿指纹,成品内容相同,核验后轨迹
+J,西游记文化分析,修正前,EXPORTED,1,0.0,183.999,306.164,313.254,32,4,1,1,read_image / media / write_file / write_file / compile / write_file / write_file / write_file / write_file / write_file / compile / export / write_file / compile / export / export / audit / write_file / read_file / write_file / compile / export / patch / read_file / read_file / write_file / write_file / write_file / write_file / write_file / compile / export
+J,西游记文化分析,修正后,EXPORTED,1,0.0,215.411,239.923,244.621,7,1,0,0,audit / write_file / write_file / write_file / compile / check / export
+E1,长文档,修正前,NO_EXPORT,1,0.0,,,36.677,0,0,0,0,
+E1,长文档,修正后,NO_EXPORT,1,0.0,,,58.92,0,0,0,0,
+E2,混合截图,修正前,EXPORTED,1,0.0,159.826,218.875,231.999,17,1,0,0,patch / audit / write_file / write_file / write_file / write_file / write_file / write_file / compile / patch / read_file / write_file / compile / write_file / compile / export / read_file
+E2,混合截图,修正后,EXPORTED,1,0.0,169.494,266.47,279.869,14,3,0,0,write_file / compile / export / patch / patch / write_file / compile / export / audit / write_file / compile / export / patch / check
+E3,经营复盘与局改,修正前,E6_PATCH_MISSING,1,0.0,103.64,132.5,139.312,6,1,0,0,read_image / patch / write_file / write_file / compile / export
+E3,经营复盘与局改,修正前,E6_PATCH_MISSING,2,139.312,9.762,9.762,12.235,0,0,0,0,
+E3,经营复盘与局改,修正前,E6_PATCH_MISSING,3,151.548,,,11.134,0,0,0,0,
+E3,经营复盘与局改,修正前,E6_PATCH_MISSING,4,162.682,17.683,17.683,22.565,0,0,0,0,
+E3,经营复盘与局改,修正后,E6_PATCH_MISSING,1,0.0,116.482,116.482,133.825,2,0,0,0,read_image / read_file
+E3,经营复盘与局改,修正后,E6_PATCH_MISSING,2,133.825,11.933,11.933,16.415,0,0,0,0,
+E3,经营复盘与局改,修正后,E6_PATCH_MISSING,3,150.24,,,10.297,0,0,0,0,
+E3,经营复盘与局改,修正后,E6_PATCH_MISSING,4,160.537,12.141,12.141,31.179,5,0,0,0,patch / read_file / media / read_file / write_file
+E4,8D 故障复盘,修正前,OUTPUT_TOKEN_LIMIT,1,0.0,,,,0,0,0,0,
+E4,8D 故障复盘,修正后,EXPORTED,1,0.0,104.747,137.729,143.152,6,1,0,0,read_image / read_image / write_file / write_file / compile / export
+E5,需求澄清,修正前,THEME_NOT_SELECTED,1,0.0,,,14.201,0,0,0,0,
+E5,需求澄清,修正前,THEME_NOT_SELECTED,2,14.201,59.217,93.191,98.995,10,2,1,1,read_image / write_file / write_file / write_file / compile / write_file / compile / export / export / read_file
+E5,需求澄清,修正后,THEME_NOT_SELECTED,1,0.0,,,17.367,0,0,0,0,
+E5,需求澄清,修正后,THEME_NOT_SELECTED,2,17.367,80.527,122.895,129.743,6,1,0,0,read_image / example / write_file / write_file / compile / export
+E7,参考模板,修正前,EXPORTED,1,0.0,110.602,145.718,153.506,10,1,0,0,audit / read_image / write_file / compile / check / write_file / compile / check / export / audit
+E7,参考模板,修正后,EXPORTED,1,0.0,81.174,108.668,113.746,7,1,0,0,read_image / patch / patch / patch / patch / patch / export
+E8,旧稿重构,修正前,EXPORTED,1,0.0,48.766,134.565,138.925,24,2,0,0,read_image / patch / example / write_file / write_file / read_file / write_file / write_file / compile / write_file / compile / export / audit / read_file / read_file / read_file / read_file / write_file / write_file / compile / read_file / write_file / compile / export
+E8,旧稿重构,修正后,EXPORTED,1,0.0,55.663,78.915,83.047,5,1,0,0,read_image / patch / write_file / compile / export
+E9,制造数据,修正前,EXPORTED,1,0.0,168.875,196.031,205.41,7,1,0,0,read_image / write_file / write_file / write_file / compile / export / audit
+E9,制造数据,修正后,EXPORTED,1,0.0,98.73,154.698,160.758,4,1,0,0,read_image / write_file / compile / export
+E10,年度战略,修正前,EXPORTED,1,0.0,159.137,214.374,227.852,11,1,0,0,read_image / write_file / write_file / write_file / write_file / compile / export / write_file / compile / export / audit
+E10,年度战略,修正后,EXPORTED,1,0.0,127.254,217.833,223.454,16,3,0,0,write_file / write_file / write_file / compile / export / read_image / patch / write_file / compile / export / write_file / compile / export / write_file / compile / export
+L,客服运营,修正前,EXPORTED,1,0.0,80.777,110.747,121.566,9,2,1,1,patch / audit / export / read_file / write_file / write_file / compile / export / read_file
+L,客服运营,修正后,EXPORTED,1,0.0,55.158,81.891,86.344,8,1,0,0,read_image / read_image / read_file / read_file / read_file / write_file / compile / export
+T,指定图片局改,修正前,EXPORTED,1,0.0,111.857,134.154,138.797,5,2,1,1,read_image / write_file / compile / export / export
+T,指定图片局改,修正前,EXPORTED,2,138.797,6.863,6.863,9.02,0,0,0,0,
+T,指定图片局改,修正前,EXPORTED,3,147.817,12.185,12.185,15.788,1,0,0,0,write_file
+T,指定图片局改,修正前,EXPORTED,4,163.605,7.442,7.442,11.844,0,0,0,0,
+T,指定图片局改,修正后,EXPORTED,1,0.0,86.566,117.263,125.529,7,1,0,0,read_image / read_file / write_file / write_file / write_file / compile / export
+T,指定图片局改,修正后,EXPORTED,2,125.53,5.483,5.483,10.752,0,0,0,0,
+T,指定图片局改,修正后,EXPORTED,3,136.282,5.313,5.313,12.211,0,0,0,0,
+T,指定图片局改,修正后,EXPORTED,4,148.492,6.638,6.638,9.887,0,0,0,0,
+W,澄清及选题,修正前,THEME_NOT_SELECTED,1,0.0,,,25.974,0,0,0,0,
+W,澄清及选题,修正前,THEME_NOT_SELECTED,2,25.974,101.494,128.03,141.396,6,1,0,0,read_image / write_file / write_file / compile / export / read_image
+W,澄清及选题,修正后,THEME_NOT_SELECTED,1,0.0,,,16.853,0,0,0,0,
+W,澄清及选题,修正后,THEME_NOT_SELECTED,2,16.853,76.046,90.869,99.769,4,1,0,0,write_file / compile / export / read_image
+X,园区开放日,修正前,EXPORTED,1,0.0,121.361,154.721,160.995,8,2,1,1,read_image / write_file / write_file / write_file / compile / export / export / read_file
+X,园区开放日,修正后,EXPORTED,1,0.0,135.886,135.886,169.417,2,0,0,0,read_image / audit
+Y,技术发布,修正前,EXPORTED,1,0.0,111.869,166.125,174.036,16,3,1,1,read_image / write_file / compile / export / export / read_file / read_file / export / audit / write_file / write_file / write_file / write_file / compile / export / read_file
+Y,技术发布,修正后,EXPORTED,1,0.0,105.153,132.755,140.006,5,1,0,0,read_image / write_file / write_file / compile / export

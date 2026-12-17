@@ -19,6 +19,7 @@ python -X utf8 tests/start_1017.py
 - 只验证连接可加 `--probe`。测试旧稿美化加 `--case E8`。输出及调用记录位于 `workspace/ds1017/` 各次运行的子目录。
 - 启动器仅用于研发，首次安装从当前 pip 源获取依赖，找不到本机浏览器时安装 Playwright Chromium。若系统仅有 `python3` 或 `py`，相应替换命令开头。虚拟环境保存在 `workspace/venv-v4/`。
 - 离线部署使用 [byd-ppt-maker.zip](dist/byd-ppt-maker.zip)。研发测试器、样本、项目文档仅在完整仓库中，不随部署包分发。
+- [DeerFlow 主 Agent 安装与复跑](docs/DeepSeek-1017-Eval.md#可选的-deerflow-主-agent-对照) · [15 场景验收结果](docs/DeerFlow-Eval-2026-12-17.md) · [分轮计时 CSV](docs/eval_assets/deerflow-2026-12-17.csv)
 - [1017 使用与网关配置](docs/DeepSeek-1017-Eval.md) · [V4 诊断与改进建议](docs/V4-1017-Diagnosis.md) · [V4 升级实施计划](docs/V4-Design-Upgrade-Plan.md) · [40 项能力与验收](docs/T10-Verification.md) · [问题记录](docs/ISSUE_FIX_LOG.md)
 - 前期研究包括 [架构评审原稿](docs/PPT-Skill-V3-Architecture-Review.docx)、[七项优化实施指南](docs/PPT-Skill-V3-Implementation-Guide.docx)、[审美基线](docs/PPT-Skill-V3-Design-Baseline.md) 和 [可离线打开的 HTML](docs/PPT-Skill-V3-Design-Baseline.html)。这些文档以 V3 为基线，当前执行方式以上述 V4 指南为准。
 
