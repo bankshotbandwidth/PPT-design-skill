@@ -12,9 +12,15 @@
 
 ## 用本页材料看组合
 
-例如 `ppt example image_right --theme 2 --query "园区 光伏" --text "屋顶光伏装机 4.8 MW" --text "储能尚在评审" --spec image_fit cutout -o choices.jpg`。版式名在前，字段名跟在 --spec 后，可分别省略。示例蓝图使用所选主题，仍含示例文案。`slide_fragments` 的正文要点原样取自 --text，每次一页，最多五条。选择现场图可在 points 补短标题、用 image_caption 标“示意”。选择透明主体时，左侧 left_heading 写本页判断，右侧保留限制条件和数值。若需原生趋势图，直接保留图表，不拿装饰图替代。单句可借 feature_image 做视觉引入。
+例如 `ppt example image_right --theme 2 --query "园区 光伏" --text "屋顶光伏装机 4.8 MW" --text "储能尚在评审" --spec image_fit cutout -o choices.jpg`。传入 --text 和 -o 后，左侧试排最多三种候选并附纯排版，右侧按编号显示原始素材。试排标题使用检索词，成稿须另写。preview.mode 为 gallery 表示已降级为静态参考。--spec 每项默认最多取三处，附加 --full 取全部。版式名在前，字段名跟在 --spec 后，可分别省略。示例蓝图使用所选主题，仍含示例文案。`slide_fragments` 的正文要点原样取自 --text，短句试排可放入 heading，每次一页，最多五条。选择现场图可在 points 补短标题、用 image_caption 标“示意”。选择透明主体时，左侧 left_heading 写本页判断，右侧保留限制条件和数值。若需原生趋势图，直接保留图表，不拿装饰图替代。单句可借 feature_image 做视觉引入。
 
-同目录重编的 changes 按页码对照前一版图纸，最多列 24 页、6 个样本，每页展示首处文本差异或其他改动。换序也会产生差异。表格、图表和样式需查看相应页面。same_deck_as_last_export 比较当前整稿和最近导出的图纸指纹，含本地媒体，不代表交付文件仍在或事实已核实。
+省略 --query 时可按 --text 原文取材，超过五条只返回候选和示例，不截取部分内容试排。
+
+同目录重编的 changes 按页码对照前一版图纸，最多列 24 页、6 个样本，每页展示首处文本差异或其他改动。换序也会产生差异。重编的 review 默认省略未变化页，compile 加 --full 可恢复原有范围。原件核对仍使用完整范围。表格、图表和样式需查看相应页面。same_deck_as_last_export 比较当前整稿和最近导出的图纸指纹，含本地媒体，不代表交付文件仍在或事实已核实。
+
+## 用自由画布安排主次
+
+`ppt example decision` 用 `layout` 左列排两项已知事实，右侧大字保留一个待决问题。页面只用原生文字与一个深色面。明确字号会保留。横排同级文字框采用默认字号时，按最紧的一栏共同放大。`ppt example arch_canvas` 可取带连线的布局。`text_space` 给出较高且顶部对齐的文字框的实占高度 used、框高 height 和同页同类框数 fields，最多三页。需结合画面判断是否调整。
 
 ## 同一份材料，读者不同，排法不同
 

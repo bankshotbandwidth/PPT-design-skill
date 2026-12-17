@@ -128,7 +128,7 @@ def resolve_macro_variant(
             if spec.get("status_line") and chosen != "split_overlay":
                 chosen = "split_overlay"
         elif macro_name == "chapter_divider":
-            if spec.get("items") and chosen != "split_panel":
+            if spec.get("items"):
                 chosen = "split_panel"
             elif spec.get("cutout") and not spec.get("image"):
                 chosen = "classic_line"
@@ -543,6 +543,17 @@ def expand_chapter_variant(
                 "fill": {"type": "solid", "color": "$darkAccent"},
             },
         ]
+        if img:
+            # Keep the guide and the supplied photograph on separate planes.
+            els[0]["fill"]["alpha"] = 0.76
+            els.insert(0, {
+                "elementId": "chapter_photo", "elementType": "image",
+                "bounds": [0, 0, 336, 540], "src": img,
+                "fit": make_image_fit("cover", spec.get("image_position")),
+            })
+        if guide_items and spec.get("cutout"):
+            deck_meta.setdefault("style_warnings", []).append(
+                f"P{page_num} chapter_divider/split_panel: items occupy the cutout slot")
         # Avoid rendering subtitle twice: show on left dark panel only when right panel holds items/cutout.
         if sub_txt and has_right_detail:
             els.append({

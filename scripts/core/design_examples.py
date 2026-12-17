@@ -14,6 +14,8 @@ def _choices(root: Path) -> dict:
         for slide in data["slides"]:
             macro = slide.get("macro", "layout" if "layout" in slide else "canvas")
             keys = {macro, slide.get("variant")}
+            if macro == "layout":
+                keys.add(slide.get("slug"))
             keys.update(e["type"] for e in slide.get("effects", []))
             keys.update(k for k in ("hero", "callouts", "detail") if k in slide)
             # Prefer plain examples when several illustrate the same concept.
@@ -33,17 +35,37 @@ SLOTS = {
 }
 
 
-def visual_options(query: str, tone: str | None = None, *, textures=False) -> dict:
+def _texture_distance(file: str, colors: dict) -> float:
+    from ..shared.media_tools import MANIFEST_PATH
+    try:
+        from PIL import Image, ImageColor
+        with Image.open(MANIFEST_PATH.parent / file) as src:
+            src.draft("RGB", (16, 16))
+            mean = src.convert("RGB").resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+        return min(sum((a - b)**2 for a, b in zip(mean, ImageColor.getrgb(colors[key])))
+                   for key in ("bg", "surface", "darkBg"))
+    except (ImportError, KeyError, OSError, ValueError):
+        return float("inf")
+
+
+def visual_options(query: str, tone: str | None = None, *, textures=False, colors=None) -> dict:
     """Keep unrelated subjects out of suggestions. Neutral chapter textures are optional."""
     from ..shared.media_tools import query_curated_media
 
     result = {}
     for slot, (category, prefix, _) in SLOTS.items():
         items = query_curated_media(category=category, query=query, tone=tone, top=2)
-        if category == "chapter" and textures and not tone and items and items[0].get("fallback"):
-            items = items[:1] + query_curated_media(category=category, query=query, tone="dark", top=1)
+        if category == "chapter" and textures and items and items[0].get("fallback"):
+            # Choose neutral textures by palette, never by pretending a subject match.
+            items = []
+            for mode in ([tone] if tone else ["light", "dark"]):
+                pool = query_curated_media(category=category, query=query, tone=mode, top=20)
+                if colors:
+                    pool.sort(key=lambda item: _texture_distance(item["file"], colors))
+                items.extend(pool[:2 if tone else 1])
         result[slot] = [
-            {"ref": f"{prefix}{i}", "file": item["file"], "tag": item["tag"], "match": item["match"]}
+            {"ref": f"{prefix}{i}", "file": item["file"], "tag": item["tag"], "match": item["match"],
+             **({"terms": item["terms"]} if item["match"] == "related" else {})}
             for i, item in enumerate(items, 1)
             if item["match"] in ("direct", "related") or (textures and category == "chapter")
         ]
@@ -86,18 +108,94 @@ def theme_summary(ref: str) -> dict:
             "colors": build_pptd_theme_block(key)["colors"]}
 
 
-def candidate_sheet(root: Path, options: dict, output: Path) -> None:
+def preview_compositions(root, options, output, query, text, theme, fragments):
+    """Render a bounded comparison using the actual compiler. Never modify the author's deck."""
+    import json
+    from tempfile import TemporaryDirectory
+    from PIL import Image, ImageDraw, ImageFont
+
+    if output.exists() or output.suffix.lower() not in (".jpg", ".jpeg"):
+        raise ValueError("Use a new .jpg file")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    from .layout_solver import _est_text_w
+    plain = {"chrome": True, "layout": {"type": "col", "gap": 0, "children": [
+        {"type": "box", "title": line, "align": "left", "title_size": 24,
+         "padding": [6, 24], "surface": "dark" if i == 0 else "none"}
+        for i, line in enumerate(text)]}}
+    # When a whole point fits in a heading, use it there verbatim without a second copy.
+    samples = []
+    for fragment in fragments[:3]:
+        s = dict(fragment)
+        if s.get("macro") == "asymmetric_3_7":
+            s.pop("left_heading", None)
+        if "points" in s and s.get("variant") != "contour":
+            s["points"] = [dict(heading=line) if _est_text_w(line, 15) < 355 and "\n" not in line
+                           else dict(body=line) for line in text]
+            if (s["macro"] == "asymmetric_3_7" and len(text) > 1
+                    and "heading" in s["points"][0] and _est_text_w(text[0], 19) < 210):
+                s["left_heading"] = s["points"].pop(0)["heading"]
+        samples.append(s)
+    samples.append(plain)
+    slides = [dict({"title": query}, **s, slug=f"sample-{i}") for i, s in enumerate(samples, 1)]
+    try:
+        from .renderer_html import render_deck_screenshots
+        from .skeleton_expander import compile_blueprint_to_pptd
+
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            src = Path(tmp) / "preview.yaml"
+            src.write_text(json.dumps(dict(slides=slides, theme_id=theme or "2"), ensure_ascii=False),
+                           encoding="utf-8")
+            report = {}
+            entry = compile_blueprint_to_pptd(src, Path(tmp) / "deck", report)
+            shots = Path(tmp) / "preview"
+            render_deck_screenshots(entry.parent, out_dir=shots, scale=1, make_sheet=False)
+            board = Image.new("RGB", (1224, 1080), "#E3E8EE")
+            draw = ImageDraw.Draw(board)
+            font = ImageFont.truetype(str(root / "assets/fonts/13-Noto-Sans-SC.ttf"), 22)
+            resolved = {v["page"]: v["variant"] for v in report.get("resolved_variants", [])}
+            labels = []
+            for i, slide in enumerate(slides):
+                ref = [it["ref"] for group in options.values() for it in group
+                       if it["file"] in (slide.get("image"), slide.get("cutout"))]
+                label = resolved.get(i+1) or slide.get("variant") or slide.get("macro", "layout")
+                labels.append("  ".join([label, *ref]))
+                x, y = 12 + i % 2 * 612, 32 + i // 2 * 520
+                if len(slides) == 1:
+                    x, y = 132, 180
+                elif len(slides) == 2:
+                    x, y = 220, 8 + i * 510
+                elif len(slides) == 3 and i == 2:
+                    x = 318
+                with Image.open(shots / "pages" / f"page-{i+1}.png") as page:
+                    width = {1: 960, 2: 784}.get(len(slides), 588)
+                    page.thumbnail((width, 540), Image.Resampling.LANCZOS)
+                    board.paste(page, (x, y))
+                    draw.text((x, y + page.height + 14), labels[-1], font=font, fill="#172C47")
+            draw.text((16, 1030), "试排  /  核对主体、留白与原文后再选用", font=font, fill="#526880")
+    except Exception as exc:
+        # A missing browser, unsupported input or failed render must not block text lookup.
+        candidate_sheet(root, options, output)
+        return {"mode": "gallery", "reason": type(exc).__name__}
+    candidate_sheet(root, options, output, board)
+    fragments[:3] = samples[:-1]
+    fragments.append(plain)
+    return {"mode": "rendered", "labels": labels}
+
+
+def candidate_sheet(root: Path, options: dict, output: Path, board=None) -> None:
     """Pair the pre-rendered examples with task-specific uncropped local thumbnails."""
     from PIL import Image, ImageDraw, ImageFont
 
     if output.suffix.lower() not in (".jpg", ".jpeg"):
         raise ValueError("Use a new .jpg file")
     font = ImageFont.truetype(str(root / "assets/fonts/13-Noto-Sans-SC.ttf"), 21)
-    with Image.open(root / "assets/themes/design_gallery.jpg") as gallery:
-        gallery.thumbnail((990, 1120), Image.Resampling.LANCZOS)
-        left, height = gallery.size
-        sheet = Image.new("RGB", (left + 612, height), "#F6F8FB")
-        sheet.paste(gallery, (0, 0))
+    if board is None:
+        with Image.open(root / "assets/themes/design_gallery.jpg") as gallery:
+            gallery.thumbnail((990, 1120), Image.Resampling.LANCZOS)
+            board = gallery.convert("RGB")
+    left, height = board.size
+    sheet = Image.new("RGB", (left + 612, height), "#F6F8FB")
+    sheet.paste(board, (0, 0))
     draw = ImageDraw.Draw(sheet)
     for row, (slot, items) in enumerate(options.items()):
         top = row * height // 4
@@ -159,21 +257,34 @@ def lookup_examples(root: Path, names: list[str]) -> dict:
     return result["examples"]
 
 
-def lookup_fields(root: Path, names: list[str]) -> dict:
+def lookup_fields(root: Path, names: list[str], *, full=False, examples=()) -> dict:
     """Return exact field references without loading unrelated examples into chat."""
     import re
     source = "references/pptd-spec.md"
     if not names:
         return {"ok": False, "error_type": "MissingField", "error": "Use example --spec FIELD ..."}
     lines = (root / source).read_text(encoding="utf-8-sig").splitlines()
-    hits, missing = {}, []
+    hits, missing, omitted = {}, [], {}
+    context = {f"- `{key}`" for key in examples}
+    declaration = re.compile(r"^(?:- |\d+\. )`([^`]+)`")
     for name in dict.fromkeys(names):
         pattern = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", re.I | re.ASCII)
         matches = [i for i, line in enumerate(lines, 1) if pattern.search(line)]
         if not matches:
             missing.append(name)
+        if not full and len(matches) > 3:
+            def priority(i):
+                line = lines[i - 1].strip()
+                heading = declaration.match(line)
+                return (not (heading and heading.group(1) == name),
+                        not any(line.startswith(key) for key in context),
+                        not line.startswith("> "), f"`{name}`" not in line,
+                        not bool(heading), i)
+            omitted[name] = len(matches) - 3
+            matches = sorted(matches, key=priority)[:3]
         for i in matches:
             hits[i] = lines[i - 1].strip()
     return {"ok": not missing, "source": source, "lines": dict(sorted(hits.items())),
+            **({"omitted": omitted, "expand": "--full"} if omitted else {}),
             "matched_fields": [n for n in dict.fromkeys(names) if n not in missing],
             "unknown": missing, **({"error_type": "UnknownField"} if missing else {})}

@@ -1,11 +1,11 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.2）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.3）
 
 ## 换电脑运行 V4
 
-建议使用 64 位 Python 3.11–3.14、Git 和 Edge 或 Chrome。以下命令从 V4 分支拉取完整仓库，在项目自己的虚拟环境内安装依赖，并用固定样本验证编译、浏览器检查、截图和可编辑 PPTX 导出。自测不调用模型，不需要密钥。
+建议使用 64 位 Python 3.11–3.14、Git 和 Edge 或 Chrome。以下命令从 main 分支拉取完整仓库，在项目自己的虚拟环境内安装依赖，并用固定样本验证编译、浏览器检查、截图和可编辑 PPTX 导出。自测不调用模型，不需要密钥。
 
 ```powershell
-git clone --branch feat/v4-intelligence-and-reliability --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git
+git clone --branch main --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git
 cd PPT-design-skill
 python -X utf8 tests/start_1017.py --smoke
 ```
@@ -30,13 +30,21 @@ python -X utf8 tests/start_1017.py
 > - **企业内网部署与桌面智能体集成清单**：[docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)
 > - **核心 Agent 指令入口**：[SKILL.md](SKILL.md)
 
+V4.3 新增按原文试排、同排字号联动、留白实测和双轴刻度同步。同一轮核验与预览共用浏览器，重编可只读变化页。详见[脱敏对照结果](docs/EVAL-v4.3.md)。
+
+```powershell
+python scripts/byd_ppt.py example image_right decision --theme 2 --query "园区 光伏" --text "屋顶装机 4.8 MW" --text "储能仍在评审" -o choices.jpg
+```
+
+示例会在本地新建一张构图对照图。图中示例内容仅用于比较，命中素材可按需要选用。只想查看文字候选时省略 `-o choices.jpg`。保留手写画布、16 套主题墙和原生编辑能力。
+
 V4.2 将主题、构图样例和离线素材整合到 `example` 入口。导出时检查蓝图版本、页数和图片引用，转换前保护已有局改，回滚时同步恢复来源信息。详见[修复记录](docs/ISSUE_FIX_LOG.md#问题总览索引)。
 
 需要固定版本或回滚部署时，可直接下载 [v4.2 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/raw/v4.2/dist/byd-ppt-maker.zip) 或 [v4.1 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/raw/v4.1/dist/byd-ppt-maker.zip)。
 
 - **100% 原生可编辑 `.pptx`**：纯 Python 自研 OOXML 导出引擎，显式清零 Office 默认隐式阴影（`<a:effectRef idx="0">`），企业标准字体白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），66 款图标与多段正交/平滑连接线 100% 原生 `<a:custGeom>` 矢量导出（`0` 位图），原生 Excel 图表支持 `target_line` 目标线、`growth_bridge` 增长桥与扁平无 3D 脏标记雷达图。
 - **高级电影感与工业层次兼具**：内置 **16 套大师级主题母版与真实成品速览墙**、**可组合宏与自由画布求解器**、**156 张离线无字精选视觉库**（52 张 `16:9` 封面底图 + 22 张章节柔焦纹理 + 32 张 `4:3` 插图 + 50 款透明底 3D Cutout）——**封面与章节转折页优先选用全幅质感底图，3D 透明主体重点点睛正文 Bento / 3:7 / 封底**，深色页自带动态令牌 `135°` 原生渐变背景。
-- **双层硬检 + 快慢分流交付**：`check`（Layer 1 静态规范 + Layer 2 本机无头 Edge 真实字形测高/重叠/寡字/穿字/表格撑爆/对比度硬检）+ `screenshot`（`@2x` 单页与 >9 页自动分页九宫格）；常规宏页机检 0 报错走**极速快车道直出**（省 25~40s），仅用户截图或复杂自由页按需单页点射 `read_image`。
+- **双层硬检 + 快慢分流交付**：`check`（Layer 1 静态规范 + Layer 2 本机无头 Edge 真实字形测高/重叠/寡字/穿字/表格撑爆/对比度硬检）+ `screenshot`（`@2x` 单页与 >9 页自动分页九宫格）；常规页通过机检和内容核对即可交付，用户截图或复杂自由页按需用 `read_image` 复核。
 - **逆向复用、保真审计 & 秒级无损微调**：内置 `convert`（既有 `.pptx` 逆向转 `.pptd`，支持 `--content-only` 剥离母版装饰并自动生成 `media_contact_sheet.png`）、`audit`（只读核对大纲、数字覆盖率与模板几何锚点）与 `patch`（单页改字 / 改单元素坐标与裁切 / 一键切主题与 7 大品牌官方 VI，`< 1.5s` 重出）。
 
 ---

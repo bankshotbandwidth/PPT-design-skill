@@ -22,6 +22,7 @@ from PIL import Image
 from ..shared.browser_engine import get_browser_launch_args, make_intranet_route_blocker
 from .schema import (
     CheckIssue,
+    page_heading,
     contrast_ratio,
     find_pptd_entry,
     parse_hex_rgba,
@@ -48,6 +49,7 @@ CHROME_ELEMENT_IDS = {
 SLIDE_DOM_INSPECTOR_JS = """
 () => {
   const issues = [];
+  const space = [];
   const canvas = document.querySelector('.slide-canvas');
   if (!canvas) throw new Error('Missing slide canvas');
 
@@ -131,6 +133,17 @@ SLIDE_DOM_INSPECTOR_JS = """
     const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}] text=${JSON.stringify(excerpt)}`;
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
+    // Measure occupied line boxes, not the backing field or the flex container.
+    if (rawTxt && boxH > canvas.clientHeight / 4 && cs.transform === 'none' &&
+        cs.writingMode === 'horizontal-tb' && ['flex-start', 'flow-start', 'start'].includes(cs.justifyContent)) {
+      const range = document.createRange();
+      range.selectNodeContents(inner);
+      const rects = Array.from(range.getClientRects()).filter(r => r.width && r.height);
+      if (rects.length) {
+        const used = Math.ceil(Math.max(...rects.map(r => r.bottom)) - Math.min(...rects.map(r => r.top)));
+        if (used * 2 < boxH) space.push({id: elId.slice(0, 48), used, height: boxH, font: fsVal});
+      }
+    }
 
     // Only enforce known component relationships, not arbitrary decorative lines.
     const bandId = {so_what_text: 'so_what_bg', takeaway_body: 'takeaway_bg'}[elId];
@@ -476,7 +489,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  return issues;
+  return {issues, space};
 }
 """
 
@@ -627,7 +640,7 @@ def _check_page_layout_and_image_contrast(
     if ptype != "content":
         return
 
-    has_title = False
+    has_title = page_heading(pdata)[0] is not None
     is_statement_page = False
     body_boxes: list[tuple[float, float, float, float]] = []
 
@@ -815,15 +828,9 @@ def _check_header_alignment(pages, issues, height):
     for _, rel, page in pages:
         if page.get("pageType") != "content" or page.get("chrome") is False:
             continue
-        for el in page.get("elements", []):
-            if el.get("elementType") != "text":
-                continue
-            content = el.get("content") or {}
-            if el.get("elementId") == "action_title" or content.get("style") == "$pageTitle":
-                b = el.get("bounds")
-                if isinstance(b, list) and len(b) == 4 and isinstance(b[1], (float, int)):
-                    titles.append((rel, el.get("elementId", ""), b[1]))
-                break
+        title, _ = page_heading(page)
+        if title:
+            titles.append((rel, title.get("elementId", ""), title["bounds"][1]))
     if len(titles) < 3:
         return
     baseline = median(y for _, _, y in titles)
@@ -894,6 +901,7 @@ def check_deck_full(
     page_spec: str | None = None,
     auto_fix: bool = False,
     dom_check: bool = True,
+    preview_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Run Layer 1 static & geometry checks + Layer 2 real-font headless Edge DOM checks."""
     started = perf_counter()
@@ -918,6 +926,9 @@ def check_deck_full(
     dom_start = perf_counter()
     checked, uncertain = [], set()
     browser_version = None
+    preview = {}
+    spare = []
+    dom_end = None
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
         try:
@@ -937,7 +948,14 @@ def check_deck_full(
                         page.goto(tf.as_uri(), wait_until="load", timeout=10000)
                         page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
                         stage = "inspect"
-                        for f in page.evaluate(SLIDE_DOM_INSPECTOR_JS):
+                        readings = page.evaluate(SLIDE_DOM_INSPECTOR_JS)
+                        if isinstance(readings, dict):
+                            fields = readings["space"]
+                            if fields:
+                                item = max(fields, key=lambda f: f["height"] - f["used"])
+                                spare.append(dict(page=pnum, **item, fields=len(fields)))
+                            readings = readings["issues"]
+                        for f in readings:
                             if f.get("type") == "ContrastUnknown":
                                 uncertain.add(pnum)
                             issues.append(CheckIssue(f.get("severity", "Warning"), f.get("type", "DomWarning"),
@@ -951,6 +969,15 @@ def check_deck_full(
                         if page.is_closed():
                             page = ctx.new_page()
                 stage = "close"
+                ctx.close()
+                dom_end = perf_counter()
+                if preview_dir is not None and checked and not any(i.severity == "Error" for i in issues):
+                    # Same browser, isolated HiDPI context. Preview failure cannot erase a valid check.
+                    try:
+                        from .renderer_html import render_deck_screenshots
+                        preview["preview"] = render_deck_screenshots(deck_dir, out_dir=preview_dir, browser=browser)
+                    except Exception as exc:
+                        preview["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
                 browser.close()
         except Exception as exc:
             issues.append(CheckIssue("Warning", "DomCheckError", "deck",
@@ -965,6 +992,9 @@ def check_deck_full(
     elif skipped or uncertain:
         status = "partial"
 
+    if preview_dir is not None and not preview:
+        preview["preview_error"] = "Browser unavailable"
+    spare.sort(key=lambda f: (f["fields"], f["height"] - f["used"]), reverse=True)
     errors = [i for i in issues if i.severity == "Error"]
     warnings = [i for i in issues if i.severity == "Warning"]
     return {
@@ -972,7 +1002,9 @@ def check_deck_full(
         "dom": {"status": status, "checked": checked, "skipped": skipped,
                 "contrast_unknown": sorted(uncertain), "browser": browser_version},
         "static_ms": round((dom_start - started) * 1000, 1),
-        "dom_ms": round((perf_counter() - dom_start) * 1000, 1),
+        "dom_ms": round(((dom_end or perf_counter()) - dom_start) * 1000, 1),
+        **preview,
+        **({"text_space": spare[:3]} if spare else {}),
         "error_count": len(errors),
         "warning_count": len(warnings),
         "issues": [i.to_dict() for i in issues],

@@ -12,7 +12,7 @@ Unit & Integration Tests for byd-ppt-maker Core CLI Pipeline:
 from __future__ import annotations
 
 import json
-import shutil
+import tempfile
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +34,12 @@ def run_cli(*args: str, expect_ok: bool = True) -> subprocess.CompletedProcess:
 
 def main() -> None:
     WORK.mkdir(parents=True, exist_ok=True)
-    bp_path = WORK / "sample_blueprint.yaml"
+    with tempfile.TemporaryDirectory(dir=WORK) as directory:
+        run_pipeline(Path(directory))
+
+
+def run_pipeline(work: Path) -> None:
+    bp_path = work / "sample_blueprint.yaml"
     bp_path.write_text("""
 title: Q3 智驾研发平台经营与架构评审
 theme_id: swiss_navy_copper
@@ -142,9 +147,7 @@ slides:
     date: 2026-10
 """, encoding="utf-8")
 
-    deck_dir = WORK / "deck_v1"
-    if deck_dir.exists():
-        shutil.rmtree(deck_dir)
+    deck_dir = work / "deck_v1"
     print("[1/6] Compiling blueprint -> .pptd v2...")
     run_cli("compile", str(bp_path), "-o", str(deck_dir))
     assert (deck_dir / "deck.pptd").exists()
@@ -157,14 +160,14 @@ slides:
     assert chk_data["ok"], f"Unexpected check errors: {chk_data['lines']}"
 
     print("[3/6] Rendering @2x PNG screenshots + contact_sheet.png...")
-    shot = run_cli("screenshot", str(deck_dir), "-o", str(WORK / "shots"))
+    shot = run_cli("screenshot", str(deck_dir), "-o", str(work / "shots"))
     shot_data = json.loads(shot.stdout)
     assert len(shot_data["pages"]) == 7
     assert Path(shot_data["contact_sheet"]).exists()
     assert not shot_data["external_urls_blocked"], "External URL leaked!"
 
     print("[4/6] Exporting 100% native editable .pptx...")
-    out_pptx = WORK / "output_v1.pptx"
+    out_pptx = work / "output_v1.pptx"
     run_cli("export", str(deck_dir), "-o", str(out_pptx))
     assert out_pptx.exists() and out_pptx.stat().st_size > 20_000
 
@@ -178,7 +181,7 @@ slides:
     print(f"      Native PPTX verified: 7 slides, native chart on slide {chart_slides}, native table on slide {table_slides}")
 
     print("[5/6] Testing reverse convert (.pptx -> .pptd v2 round-trip)...")
-    conv_dir = WORK / "converted_pptd"
+    conv_dir = work / "converted_pptd"
     run_cli("convert", str(out_pptx), "-o", str(conv_dir))
     assert (conv_dir / "output_v1.pptd").exists()
     assert len(list((conv_dir / "pages").glob("*.page"))) == 7
@@ -188,7 +191,7 @@ slides:
     print("[6/6] Testing surgical single-page patch, theme switch, and rollback...")
     run_cli("patch", "text", str(deck_dir), "-p", "3", "--id", "action_title", "--text", "Q3 算力利用率突破 82%（修订版），存储降本超预期")
     run_cli("patch", "theme", str(deck_dir), "--theme", "editorial_ink_green", "--brand", "denza", "--brand-logo")
-    out_pptx_v2 = WORK / "output_v2_patched.pptx"
+    out_pptx_v2 = work / "output_v2_patched.pptx"
     run_cli("export", str(deck_dir), "-o", str(out_pptx_v2))
     prs2 = Presentation(str(out_pptx_v2))
     s3_texts = " ".join(sh.text_frame.text for sh in prs2.slides[2].shapes if sh.has_text_frame)

@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_example = sub.add_parser("example", help="Look up packaged examples by macro, variant or effect")
     p_example.add_argument("--query", help="Find covers, chapter backgrounds, insets and transparent subjects")
+    p_example.add_argument("--full", action="store_true", help="Show all matching spec lines")
     p_example.add_argument("--spec", nargs="*", metavar="FIELD", help="Look up fields alongside examples (put example names first)")
     p_example.add_argument("--text", action="append", help="With --query, preview a verbatim business point in body fragments. Repeat for multiple points")
     p_example.add_argument("--theme", help="Include one numbered theme or theme ID and its palette")
@@ -69,6 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     p_comp.add_argument("blueprint", type=Path)
     p_comp.add_argument("-o", "--output", type=Path, required=True)
     p_comp.add_argument("--source", type=Path, help="Find original passages near draft claims (MD, TXT, CSV or PPTX)")
+    p_comp.add_argument("--full", action="store_true", help="Also review unchanged pages on recompile")
     p_comp.add_argument("--force", action="store_true", help="Overwrite a locally patched/existing deck after auto-saving a rollback snapshot")
 
     # check
@@ -145,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     p_media.add_argument("--query", type=str, default="", help="Keywords to match tags/scenarios (supports Chinese/English synonyms)")
     p_media.add_argument("--scenario", type=str, default=None, help="Filter by scenario e.g. 02-tech")
     p_media.add_argument("--tone", type=str, default=None, help="Filter by tone: light|dark")
-    p_media.add_argument("--top", type=int, default=6, help="Max results to return (default 6)")
+    p_media.add_argument("--top", "--limit", type=int, default=6, help="Max results to return (default 6)")
     p_media.add_argument("--recommend-deck", action="store_true", help="Return a ready-to-use visual kit (covers + chapters + 3D cutouts + insets + icons)")
 
     args = parser.parse_args(argv)
@@ -184,21 +186,21 @@ def _run(args, emit) -> int:
     if args.cmd == "example":
         from scripts.core.design_examples import example_result, lookup_fields
         query = (args.query or "").strip()
-        if args.text and len(args.text) > 5:
-            raise ValueError("Body examples support up to 5 points per page. Split points across pages.")
+        # Search the supplied text when the author hasn't provided separate keywords.
         if args.text and not query:
-            raise ValueError("Use --text with --query")
+            query = " ".join(args.text).strip()
+        points = args.text if len(args.text or []) <= 5 else None
         names = args.names
         if args.spec == [] and names:  # Legacy --spec --theme N FIELD ...
             args.spec, names = names, []
         if args.spec is not None and not names:
-            result = lookup_fields(ROOT, args.spec)
-        elif (args.theme or (query and args.output)) and not names:
+            result = lookup_fields(ROOT, args.spec, full=args.full)
+        elif (args.theme or query) and not names:
             result = {"ok": True, "gallery": "assets/themes/design_gallery.jpg"}
         else:
             result = example_result(ROOT, names)
             if args.spec is not None:
-                fields = lookup_fields(ROOT, args.spec)
+                fields = lookup_fields(ROOT, args.spec, full=args.full, examples=names)
                 result["spec"] = fields
                 if not fields["ok"]:
                     result["ok"] = False
@@ -213,15 +215,26 @@ def _run(args, emit) -> int:
             result["sheet_warning"] = 'No file written. For topic images use example --query "主体 场景" -o choices.jpg'
         if query:
             from scripts.core.design_examples import candidate_sheet, composition_options, visual_options
-            options = visual_options(query, args.tone, textures=True)
+            theme = result.get("theme", {})
+            options = visual_options(query, args.tone, textures=True, colors=theme.get("colors"))
             result["visual_options"] = options
-            result["slide_fragments"] = composition_options(options, args.text)
+            result["slide_fragments"] = composition_options(options, points)
+            if args.text and not points:
+                result["text_warning"] = "超过单页 5 条试排上限，仅返回素材和结构示意，未代入原文。"
             if args.output:
                 try:
-                    candidate_sheet(ROOT, options, args.output)
+                    if points:
+                        from scripts.core.design_examples import preview_compositions
+                        result["preview"] = preview_compositions(
+                            ROOT, options, args.output, (args.query or "构图试排").strip(), points, theme.get("theme_id"),
+                            result["slide_fragments"])
+                    else:
+                        candidate_sheet(ROOT, options, args.output)
                     result["candidate_sheet"] = args.output.as_posix()
                 except (ImportError, OSError, ValueError) as exc:
                     result["sheet_warning"] = f"{type(exc).__name__}: use visual_options or the static gallery"
+        if not result["ok"] and any(result.get(k) for k in ("examples", "lines", "theme", "slide_fragments", "spec")):
+            result["partial"] = "已返回命中项，可直接使用。只需补查缺项。"
         emit(result)
         return 0 if result["ok"] else 1
 
@@ -258,6 +271,13 @@ def _run(args, emit) -> int:
                 report["source_excerpts"] = source_excerpts(args.source, report["review"], page_text)
             except Exception as exc:
                 report["source_excerpts"] = {"status": "unavailable", "error": type(exc).__name__}
+        changes = report.get("changes")
+        if changes and not args.full and changes["count"] == len(changes["pages"]):
+            review = report["review"]
+            rows = review["pages"]
+            changed = [row for row in rows if row["page"] in changes["pages"]]
+            if len(changed) < len(rows):
+                review.update(pages=changed, unchanged_omitted=len(rows) - len(changed), expand="--full")
         emit({"ok": True, "pptd": str(entry), **report})
         return 0
 
@@ -308,22 +328,14 @@ def _run(args, emit) -> int:
             if args.verify:
                 check_blueprint_version(entry.parent)
                 from scripts.core.checker import check_deck_full
-                checked = check_deck_full(args.deck)
+                checked = check_deck_full(args.deck, preview_dir=args.verify)
                 if not checked["ok"]:
                     # JSON issues already carry the details. Avoid duplicating the entire failure.
                     checked.pop("lines", None)
                     emit({**checked, "error_type": "CheckError", "exported": False})
                     return 1
                 report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
-                if checked["dom"]["status"] != "unavailable":
-                    try:
-                        from scripts.core.renderer_html import render_deck_screenshots
-                        preview = render_deck_screenshots(args.deck, out_dir=args.verify)
-                        report["preview"] = preview
-                    except Exception as exc:
-                        report["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
-                else:
-                    report["preview_error"] = "Browser unavailable"
+                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
             )
@@ -421,6 +433,9 @@ def _run(args, emit) -> int:
             res = rollback_deck(args.deck, args.rev)
         else:
             raise ValueError(args.action)
+        if args.action in ("text", "el", "theme", "delete") and res.get("rev_backup") is not None:
+            # The edited deck, not the old compile input, now owns the changes.
+            res["next_step"] = "局改已写入图纸。继续 patch 或直接 export --verify。不要同步改原蓝图，否则导出会因版本冲突停止。"
         emit({"ok": True, **res})
         return 0
 

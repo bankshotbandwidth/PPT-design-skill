@@ -22,6 +22,7 @@
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
    - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`；
    - **复合双轴组合图（柱+线）**：同一图表混合 `bar`（主轴）与 `line`（`yAxisIndex: 1` 次轴），导出为原生 Excel 双轴图表；
+   - 右轴系列可设 `valueFormat`，同轴共用。`number` 为普通数值，`percent` 使 99.1 显示为 99.1%，`ratio` 使 0.991 显示为 99.1%。省略时只看系列名或对应列名是否写明百分号，有则按 percent，其余按 number。底表保留原值。
    - **达标阈值线与顶部增长桥**：`target_line: {value: 98, label: "目标线 98%", color: "$danger"}`、`growth_bridge: {from: "Q1", to: "Q4", label: "+75% (1.75×)", color: "$accent"}`（自动预留顶部安全走廊防撞字）。柱线双轴图中，主轴目标须在 `target_line` 内显式写 `yAxisIndex: 0`。次轴目标用一列恒定值及 `yAxisIndex: 1` 的原生折线，随数据轴缩放，省略 `target_line`。
 
 ## 三、 29 套去卡片化编辑级骨架与原生矢量信息图宏（`blueprint.yaml`）
@@ -64,7 +65,7 @@ effects:
 - `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 3 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下 864×274 宽横幅图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, status_line(仅 split_overlay), image, image_position(top|center|bottom|"50% 80%"), variant, dark, title_size, org, author, date`（横幅构图如主体靠底/靠顶，传 `image_position: bottom / top` 保主体）
 - `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块或 3D 透明主体展台（若传 `image` 自动转全幅封面）；字段：`title, subtitle, kicker, tag, status_line, image, image_position, cutout, dark, title_size, org, author, date`
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
-- `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，不消费 image）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
+- `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，左栏可放 image，右栏 items 与 cutout 二选一）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
 - `kpi_editorial_row` 支持 1–4 项 `metrics: [{value, label, delta, note, icon}]`，以及 `takeaway_label, takeaway`（或 `so_what`）和 `source`。并列指标沿用原横排，可用 `pill_deltas`。有一个明确结论时才加 `hero: {value, label, note}`，每条证据放回各自的 `metrics` 项，变化量用普通文字。主数字默认居左，可选 `variant: hero_right` 或 `hero_left`。没有 `hero` 时保留并列排版，不会自动提升第一项。
 

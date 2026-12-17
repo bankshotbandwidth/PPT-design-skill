@@ -1,0 +1,42 @@
+theme_id: "2"
+slides:
+  - slug: decision
+    chrome: true
+    kicker: 试点安排
+    title: 两项准备已完成，开放范围仍待确认
+    layout:
+      type: row
+      gap: 32
+      children:
+        - type: col
+          flex: 5
+          gap: 12
+          children:
+            - type: box
+              surface: none
+              padding: [8, 0]
+              metric: "12 人"
+              metric_size: 36
+              title: 讲解员已完成培训
+              title_size: 18
+              body: 讲解内容覆盖展厅与体验区。
+              body_size: 15
+            - type: box
+              surface: none
+              padding: [8, 0]
+              metric: "2 条"
+              metric_size: 36
+              title: 参观路线已走通
+              title_size: 18
+              body: 两条路线均从展厅出发。
+              body_size: 15
+        - type: box
+          flex: 6
+          surface: dark
+          padding: [100, 34, 36, 34]
+          metric: 待决定
+          metric_size: 17
+          title: 首日是否开放体验区？
+          title_size: 30
+          body: 若开放体验区，需为两条路线分别安排现场引导。若只开放展厅，可共用一组引导人员。
+          body_size: 19

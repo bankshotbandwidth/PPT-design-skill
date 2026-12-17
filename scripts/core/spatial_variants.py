@@ -138,8 +138,8 @@ def _contour(spec, header, meta, dark):
             raise ValueError(f"points[{i}]: expected heading and optional body")
         heading = _strip_leading_index(pt.get("heading") if isinstance(pt, dict) else pt)
         body = str(pt.get("body") or "") if isinstance(pt, dict) else ""
-        if not heading:
-            raise ValueError(f"points[{i}].heading required")
+        if not (heading or body.strip()):
+            raise ValueError(f"points[{i}] requires heading or body")
         on_left = i < left_count
         row, count, top = ((i, left_count, start) if on_left else
                            (i-left_count, len(points)-left_count, 56))
@@ -169,7 +169,8 @@ def _contour(spec, header, meta, dark):
             raise _Fallback(f"points[{i}].body needs a wider column")
         y = mid-(35+bh)/2
         els.append(_text(f"ip_num_{i+1}", (x, y, 35, 35), f"{i+1:02d}", 17, accent, bold=True))
-        els.append(_text(f"ip_h_{i+1}", (x+43, y, w-43, 35), heading, 19, ink, bold=True))
+        if heading:
+            els.append(_text(f"ip_h_{i+1}", (x+43, y, w-43, 35), heading, 19, ink, bold=True))
         if body:
             els.append(_text(f"ip_b_{i+1}", (x, y+35, w, bh), body, 15, muted, wrap=True))
     if caption:

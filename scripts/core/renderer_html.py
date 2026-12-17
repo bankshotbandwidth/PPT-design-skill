@@ -36,7 +36,9 @@ from .schema import (
     chart_series_color,
     lower_line_labels,
     chart_range,
+    page_heading,
     secondary_series,
+    secondary_scale,
     bar_label_color,
     show_combo_values,
     extract_fit_position,
@@ -708,6 +710,9 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
     series_types_all = {str(s.get("type", "bar")) for s in series}
     mixed = {"bar", "line"} <= series_types_all
     has_dual_axis = any(secondary_series(s, mixed) for s in series)
+    if has_dual_axis:
+        # A point can be exactly on the top tick. Reserve the label ascent above it.
+        top_pad += 14 if title_txt else 7
     bot_pad = 44 if show_legend else 28
     left_pad = 44
     right_pad = 42 if has_dual_axis else 16
@@ -981,7 +986,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             except (ValueError, TypeError):
                 pass
         vmin, vmax = (0.0, 100.0) if stack_mode == "percent" else chart_range(pri_vals)
-        svmin, svmax = chart_range(sec_vals, True) if sec_vals else (vmin, vmax)
+        axis = secondary_scale(el) if sec_vals else None
+        svmin, svmax = (axis.low, axis.high) if axis else (vmin, vmax)
 
         def _y_pos(v: float) -> float:
             return top_pad + plot_h - ((v - vmin) / (vmax - vmin)) * plot_h
@@ -990,15 +996,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             return top_pad + plot_h - ((v - svmin) / (svmax - svmin)) * plot_h
 
         # Subtle horizontal gridlines (4 ticks, Kimi de-defaulted style)
-        sec_suffix = "%" if any("%" in str(s.get("name", "")) or "率" in str(s.get("name", "")) or "增速" in str(s.get("name", "")) for s in series if _is_sec(s)) else ""
         for ti in range(5):
             tv = vmin + (vmax - vmin) * ti / 4.0
             ty = _y_pos(tv)
             parts.append(f'<line x1="{left_pad}" y1="{ty:.1f}" x2="{left_pad + plot_w}" y2="{ty:.1f}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
             parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="end" fill="{muted_col}">{tv:.0f}</text>')
-            if sec_vals:
+            if axis:
                 stv = svmin + (svmax - svmin) * ti / 4.0
-                parts.append(f'<text x="{left_pad + plot_w + 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="start" fill="{muted_col}">{stv:.0f}{sec_suffix}</text>')
+                parts.append(f'<text x="{left_pad + plot_w + 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="start" fill="{muted_col}">{axis.label(stv)}</text>')
 
         # Baseline
         base_y = _y_pos(0.0 if vmin <= 0 else vmin)
@@ -1121,7 +1126,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                 bar_idx += 1
             elif stype in ("line", "area"):
                 y_fn = _y_pos_sec if _is_sec(s) else _y_pos
-                val_sfx = sec_suffix if _is_sec(s) else ""
+                line_axis = axis if _is_sec(s) else None
                 point_ids = []
                 pts = []
                 for ci, r in enumerate(rows):
@@ -1140,7 +1145,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     for ci, (x, y, val) in zip(point_ids, pts):
                         label_y = y + 15 if (s_idx, ci) in lower_labels else y - 8
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
-                        parts.append(f'<text x="{x:.1f}" y="{label_y:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{val:g}{val_sfx}</text>')
+                        parts.append(f'<text x="{x:.1f}" y="{label_y:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{line_axis.label(val) if line_axis else format(val, "g")}</text>')
 
         # Optional target_line threshold overlay (dashed horizontal benchmark + collision-free top-right header pill)
         tl_cfg = el.get("target_line") or el.get("targetLine")
@@ -1316,53 +1321,51 @@ def _preview_key(html, scale, engine, files, deck_root):
 
 
 def _compute_overview_metrics(
-    all_pages: list[tuple[int, str, dict[str, Any]]],
+    all_pages: list[tuple[int, str, dict[str, Any]]], styles: dict | None = None,
 ) -> dict[str, Any]:
     """Compute zero-cost cross-page rhythm & title-stability signals for whole-deck overview."""
-    content_title_ys: list[tuple[int, float, float]] = []
-    page_types: list[str] = []
-    for pnum, _rel, pdata in all_pages:
-        ptype = str(pdata.get("pageType") or "content").lower()
-        page_types.append(ptype)
-        if ptype in ("cover", "chapter", "section", "final", "closing"):
+    from statistics import median
+
+    headings, page_types, chapters, strips = [], [], [], []
+    for pnum, _rel, page in all_pages:
+        kind = str(page.get("pageType") or "content").lower()
+        page_types.append(kind)
+        if kind in ("chapter", "section"):
+            chapters.append(pnum)
+        if kind not in ("content", "bento"):
             continue
-        title_el = None
-        for el in pdata.get("elements") or []:
-            if el.get("elementId") == "action_title" and el.get("elementType") == "text":
-                title_el = el
-                break
-        if title_el is None:
-            # Fallback: largest text near top band (y <= 140)
-            cands = []
-            for el in pdata.get("elements") or []:
-                if el.get("elementType") != "text":
-                    continue
-                b = el.get("bounds") or [0, 0, 0, 0]
-                fs = float((el.get("content") or {}).get("fontSize") or 0)
-                if len(b) >= 4 and float(b[1]) <= 140 and fs >= 18:
-                    cands.append((fs, -float(b[1]), el))
-            if cands:
-                cands.sort(key=lambda x: (x[0], x[1]), reverse=True)
-                title_el = cands[0][2]
-        if title_el is not None:
-            b = title_el.get("bounds") or [0, 0, 0, 0]
-            fs = float((title_el.get("content") or {}).get("fontSize") or 0)
-            content_title_ys.append((pnum, round(float(b[1]), 1), round(fs, 1)))
+        if any(e.get("elementId") in ("so_what_text", "takeaway_body")
+               for e in page.get("elements") or [] if isinstance(e, dict)):
+            strips.append(pnum)
+        title, basis = page_heading(page)
+        if title:
+            c = title["content"]
+            style = (styles or {}).get(str(c.get("style") or "").lstrip("$"), {})
+            fs = float(c.get("fontSize") or style.get("fontSize") or 0)
+            headings.append(dict(page=pnum, id=title.get("elementId"), basis=basis,
+                                 y=round(title["bounds"][1], 1), font=fs))
 
-    title_jump_pages: list[dict[str, Any]] = []
-    baseline_y: float | None = None
-    if len(content_title_ys) >= 2:
-        ys = sorted(y for _, y, _ in content_title_ys)
-        baseline_y = ys[len(ys) // 2]
-        for pnum, y, fs in content_title_ys:
-            if abs(y - baseline_y) > 8.0:
-                title_jump_pages.append({"page": pnum, "y": y, "baseline_y": baseline_y, "delta_y": round(y - baseline_y, 1)})
-
+    baseline_y = median(x["y"] for x in headings) if len(headings) >= 2 else None
+    sizes = [x["font"] for x in headings if x["font"]]
+    size = median(sizes) if sizes else None
+    title_jump_pages = []
+    for x in headings:
+        if baseline_y is not None and abs(x["y"] - baseline_y) > 8:
+            title_jump_pages.append(dict(**x, baseline_y=baseline_y, delta_y=round(x["y"] - baseline_y, 1)))
+    small = [x["page"] for x in headings if size and 0 < x["font"] < size * .7]
+    rhythm = {}
+    if len(chapters) > 1:
+        rhythm["chapter_pages"] = chapters
+    if strips:
+        rhythm["takeaway_count"] = len(strips)
+    if small:
+        rhythm.update(title_font_median=size, small_title_pages=small)
     return {
         "total_pages": len(all_pages),
         "page_types": page_types,
         "title_baseline_y": baseline_y,
         "title_jump_pages": title_jump_pages,
+        **rhythm,
     }
 
 
@@ -1374,6 +1377,7 @@ def render_deck_screenshots(
     make_sheet: bool = True,
     refresh: bool = False,
     update_sheet: bool = False,
+    *, browser=None,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
     pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
@@ -1418,10 +1422,12 @@ def render_deck_screenshots(
                 continue
             if page is None:
                 temp = stack.enter_context(TemporaryDirectory(dir=pages_out))
-                pw = stack.enter_context(sync_playwright())
-                browser = pw.chromium.launch(**launch)
-                stack.callback(browser.close)
+                if browser is None:
+                    pw = stack.enter_context(sync_playwright())
+                    browser = pw.chromium.launch(**launch)
+                    stack.callback(browser.close)
                 ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
+                stack.callback(ctx.close)
                 page = ctx.new_page()
                 page.route("**/*", make_intranet_route_blocker(blocked_urls))
                 # Warm up compositor frames so HiDPI device_scale_factor=2 never tiles the first screenshot on macOS
@@ -1430,7 +1436,7 @@ def render_deck_screenshots(
             tmp_html = Path(temp) / f"page_{pnum}.html"
             tmp_html.write_text(html_str, encoding="utf-8")
             blocked_before = len(blocked_urls)
-            page.goto(tmp_html.as_uri(), wait_until="load")
+            page.goto(tmp_html.as_uri(), wait_until="load", timeout=10000)
             page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             try:
@@ -1493,7 +1499,7 @@ def render_deck_screenshots(
             "reused": len(reused),
             "sheets_rebuilt": len(rebuilt_sheets),
         },
-        "overview_metrics": _compute_overview_metrics(all_pages_for_overview),
+        "overview_metrics": _compute_overview_metrics(all_pages_for_overview, (pptd.get("theme") or {}).get("textStyles")),
         "contact_sheet": str(sheet_paths[0]) if sheet_paths else None,
         "contact_sheets": [str(p) for p in sheet_paths],
         "external_urls_blocked": blocked_urls,

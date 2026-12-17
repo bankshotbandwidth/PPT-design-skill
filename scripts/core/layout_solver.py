@@ -206,6 +206,42 @@ def _est_text_w(text: str, font_size: float) -> float:
     return w
 
 
+def _row_type_scale(children: list[dict], widths: list[float], height: float) -> float:
+    """Fit peer boxes together so the wordiest column constrains the shared type scale."""
+    scale = 1.35
+    for child, width in zip(children, widths):
+        if ("elementType" in child or child.get("type", "box") != "box"
+                or any(k in child for k in ("title_size", "body_size", "metric_size", "valign"))
+                or not (child.get("body") or child.get("items"))):
+            return 1.
+        pt, pr, pb, pl = _parse_padding(child.get("padding", [10, 12, 10, 12]))
+        w, h = width - pl - pr, height - pt - pb
+        scale = min(scale, w / 185, h / 195)
+        if scale <= 1:
+            return 1.
+        title = str(child.get("title") or "")
+        metric = str(child.get("metric") or "")
+        body = "\n".join(filter(None, [str(child.get("body") or ""),
+                          *("▪ " + str(v) for v in child.get("items") or [])]))
+        tw = w - (25 if child.get("icon") else 0)
+        if child.get("badge"):
+            tw -= min(tw * .42, max(40, _est_text_w(str(child["badge"]), 9.5) + 14)) + 6
+        # Keep one-line headings on one line where possible. Budget for browser font differences.
+        if metric:
+            scale = min(scale, w * .92 / _est_text_w(metric, 26))
+        if title and _est_text_w(title, 13) <= tw * .9:
+            scale = min(scale, tw * .9 / _est_text_w(title, 13))
+        while scale > 1:
+            used = 52 * scale if metric else 0
+            if title or child.get("icon"):
+                used += estimate_block_height(title, tw * .88, 13 * scale, 19 * scale) + 21 * scale
+            used += estimate_block_height(body, w * .90, 11.5 * scale, 16 * scale)
+            if used <= h * .88:
+                break
+            scale -= .05
+    return max(1., math.floor(scale * 20) / 20)
+
+
 def estimate_block_height(text: str, width: float, size: float, leading: float) -> float:
     """Cheap compile-time estimate. Keep Latin words together and honour hard breaks.
     The existing real-font DOM pass is authoritative for the final fit.
@@ -365,7 +401,7 @@ class LayoutSolver:
             if eid and isinstance(b, list) and len(b) == 4:
                 self.anchors[eid] = [float(v) for v in b]
 
-    def solve_node(self, node: dict[str, Any], bounds: list[float], parent_dark: bool | None = None) -> None:
+    def solve_node(self, node: dict[str, Any], bounds: list[float], parent_dark: bool | None = None, *, type_scale: float = 1.) -> None:
         bx, by, bw, bh = [float(v) for v in bounds]
         if bw <= 0 or bh <= 0:
             return
@@ -481,9 +517,10 @@ class LayoutSolver:
             if ntype == "row":
                 gap = float(node.get("gap", 14.0))
                 widths = _distribute_sizes(iw, children, gap, "width")
+                scale = _row_type_scale(children, widths, ih)
                 cx = ix
                 for ch, cw in zip(children, widths):
-                    self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark)
+                    self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark, type_scale=scale)
                     cx += cw + gap
             elif ntype == "col":
                 gap = float(node.get("gap", 12.0))
@@ -506,9 +543,9 @@ class LayoutSolver:
             return
 
         # 3. Leaf box node (structured tonal card / diagram node / KPI tile)
-        self._emit_box_node(node, [bx, by, bw, bh], nid or self._next_id("box"), parent_dark=eff_parent_dark)
+        self._emit_box_node(node, [bx, by, bw, bh], nid or self._next_id("box"), parent_dark=eff_parent_dark, scale=type_scale)
 
-    def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str, parent_dark: bool = False) -> None:
+    def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str, parent_dark: bool = False, scale: float = 1.) -> None:
         bx, by, bw, bh = bounds
         raw_surf = node.get("surface", "card")
         fill_cfg = node.get("fill") or _surface_fill(raw_surf, parent_dark)
@@ -563,10 +600,11 @@ class LayoutSolver:
         metric_val = str(node.get("metric") or "").strip()
         badge_txt = str(node.get("badge") or "").strip()
 
-        cur_y = iy
+        extra = (scale - 1) * 32
+        cur_y = iy + extra
         # Optional metric hero mode
         if metric_val:
-            m_fs = float(node.get("metric_size") or (26.0 if bh >= 86 else 20.0))
+            m_fs = float(node.get("metric_size") or (26.0 * scale if bh >= 86 else 20.0))
             m_h = max(24.0, m_fs * 1.25)
             self.elements.append({
                 "elementId": f"{prefix}_metric",
@@ -582,11 +620,11 @@ class LayoutSolver:
                     "wrap": False,
                 },
             })
-            cur_y += m_h + 2.0
+            cur_y += m_h + 2.0 + extra
 
         # Title row (optionally preceded by native vector icon)
         if title_txt or icon_name:
-            t_fs = float(node.get("title_size") or (13.0 if bh >= 74 else 11.5))
+            t_fs = float(node.get("title_size") or (13.0 * scale if bh >= 74 else 11.5))
             tx = ix
             tw = iw
             if icon_name:
@@ -652,7 +690,7 @@ class LayoutSolver:
                         "align": [h_al, v_al],
                     },
                 })
-                cur_y += t_h + 4.0
+                cur_y += t_h + 4.0 + extra
 
         # Body or concise list lines
         rem_h = max(12.0, by + bh - pb - cur_y)
@@ -660,7 +698,7 @@ class LayoutSolver:
             item_lines = "\n".join(f"▪ {str(it).strip()}" for it in items if str(it).strip())
             body_txt = "\n".join(filter(None, (body_txt, item_lines)))
         if body_txt:
-            b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5))
+            b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5 * scale))
             b_valign = str(node.get("valign") or "top")
             self.elements.append({
                 "elementId": f"{prefix}_body",

@@ -11,6 +11,7 @@ import contextlib
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -26,6 +27,24 @@ DEFAULT_CHART_PALETTE = [
     "#123B2F", "#B08D3E", "#4C7A68", "#8C9892", "#2C5949",
     "#16283C", "#C0652B", "#4A6B8A", "#5E1F2D", "#8A84C7",
 ]
+
+
+def page_heading(page: dict[str, Any]) -> tuple[dict | None, str]:
+    """Only trust an unambiguous heading. A large number is not a title signal."""
+    texts = [e for e in page.get("elements") or [] if isinstance(e, dict)
+             and e.get("elementType") == "text" and isinstance(e.get("content"), dict)
+             and str(e["content"].get("text") or "").strip()
+             and isinstance(e.get("bounds"), list) and len(e["bounds"]) == 4
+             and isinstance(e["bounds"][1], (float, int))]
+    for how, candidates in (
+        ("id", [e for e in texts if e.get("elementId") == "action_title"]),
+        ("style", [e for e in texts if e["content"].get("style") == "$pageTitle"]),
+        ("named", [e for e in texts if e["bounds"][1] < 110 and
+                   re.search(r"(?:^|[_-])title$", str(e.get("elementId", "")), re.I)]),
+    ):
+        if candidates:
+            return (candidates[0], how) if len(candidates) == 1 else (None, "ambiguous")
+    return None, "unknown"
 
 
 def chart_series_color(series: dict[str, Any], fallback: str) -> str:
@@ -55,6 +74,73 @@ def chart_range(values: list[float], secondary: bool = False) -> tuple[float, fl
     return lo, (hi if hi > lo else lo + 10.0) * (1.18 if secondary else 1.14)
 
 
+@dataclass(frozen=True)
+class SecondaryScale:
+    low: float
+    high: float
+    unit: str
+    decimals: int
+
+    def label(self, value: float) -> str:
+        shown = value * 100 if self.unit == "ratio" else value
+        return f"{shown:.12g}" + ("%" if self.unit != "number" else "")
+
+    def format_code(self, *, ticks=False) -> str:
+        digits = self.decimals
+        if ticks:
+            step = (self.high - self.low) / 4
+            factor = 100 if self.unit == "ratio" else 1
+            digits = max(_places((self.low + i * step) * factor) for i in range(5))
+        suffix = {"number": "", "percent": '"%"', "ratio": "%"}[self.unit]
+        return "0" + ("." + "0" * digits if digits else "") + suffix
+
+
+def _places(n: float) -> int:
+    return len(f"{n:.10f}".rstrip("0").partition(".")[2])
+
+
+def secondary_scale(el: dict[str, Any]) -> SecondaryScale | None:
+    """One source of truth for the native right axis, chart preview and label placement."""
+    series = el.get("series") or []
+    mixed = any(s.get("type", "bar") == "bar" for s in series)
+    right = [s for s in series if secondary_series(s, mixed)]
+    if not right or len(right) == len(series):
+        return None
+    data = el.get("data") or {}
+    cols = {col: i for i, col in enumerate(data.get("cols") or [])}
+    values, units = [], set()
+    percent_hint = False
+    for item in right:
+        key = (item.get("encode") or {}).get("y")
+        col = cols.get(key, 1)
+        # Never infer a multiplier from the range of the measurements.
+        unit = item.get("valueFormat")
+        percent_hint |= bool(re.search("[%％]", f"{item.get('name')} {key}"))
+        if unit is not None:
+            if unit not in ("number", "percent", "ratio"):
+                raise ValueError("Right axis valueFormat must be number, percent or ratio")
+            units.add(unit)
+        for row in data.get("rows") or []:
+            if col < len(row) and row[col] is not None:
+                value = float(row[col])
+                if math.isfinite(value):
+                    values.append(value)
+    if len(units) > 1:
+        raise ValueError("Right-axis series need one common valueFormat. Check the original units.")
+    unit = units.pop() if units else ("percent" if percent_hint else "number")
+    factor = 100 if unit == "ratio" else 1
+    lo, hi = min([0., *values]), max([0., *values])
+    # Integer or decimal steps, leaving space for labels without clipping out-of-range rates.
+    span = (hi - lo) or 1.
+    quantum = 10 ** math.floor(math.log10(span / 4))
+    step = math.ceil(span * 1.12 / (4 * quantum)) * quantum
+    if unit != "number" and 0 <= lo and 0 < hi * factor <= 100:
+        step = min(step, 25 / factor)
+    low = math.floor(lo / quantum) * quantum
+    step = max(step, math.ceil((hi - low) / (4 * quantum) - 1e-10) * quantum) if lo < 0 else step
+    return SecondaryScale(low, low + 4 * step, unit, max((_places(n * factor) for n in values), default=0))
+
+
 def lower_line_labels(el: dict[str, Any]) -> set[tuple[int, int]]:
     """Compare heights, not raw values, when lines use different units."""
     series = el.get("series") or []
@@ -80,7 +166,8 @@ def lower_line_labels(el: dict[str, Any]) -> set[tuple[int, int]]:
                     values.append(float(row[col]))
                 except (IndexError, TypeError, ValueError):
                     continue
-            scales.append(chart_range(values, right))
+            axis = secondary_scale(el) if right else None
+            scales.append((axis.low, axis.high) if axis else chart_range(values, right))
     result = set()
     for category, row in enumerate(rows):
         try:
@@ -533,6 +620,12 @@ def _validate_chart(
 
     # Series type mixing rules
     tset = set(types_seen)
+    if "line" in tset and all(isinstance(s, dict) for s in series):
+        right_units = [s["valueFormat"] for s in series if s.get("valueFormat") is not None
+                       and secondary_series(s, "bar" in tset)]
+        if any(u not in ("number", "percent", "ratio") or u != right_units[0] for u in right_units):
+            issues.append(CheckIssue("Error", "AxisUnitError", file_rel, el_id,
+                                     "Use one valueFormat on the right axis: number, percent or ratio."))
     # The benchmark overlay is measured against the primary value axis only.
     target = el.get("target_line") or el.get("targetLine")
     if isinstance(target, dict) and target.get("value") is not None:

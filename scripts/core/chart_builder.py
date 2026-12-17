@@ -22,7 +22,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import DEFAULT_CHART_PALETTE as DEFAULT_PALETTE, chart_hole_percent, parse_hex_rgba, resolve_color
-from .schema import bar_label_color, chart_series_color, lower_line_labels, secondary_series, show_combo_values
+from .schema import bar_label_color, chart_series_color, lower_line_labels, secondary_series, secondary_scale, show_combo_values
 from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
 
 def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
@@ -480,6 +480,29 @@ def _split_line_axes(chart, series, tc, lower_labels):
     value.set("val", axis_id)
     left_group.addnext(right_group)
     _right_axis(plot, cat.get("val"), axis_id, tc)
+
+
+def _apply_secondary_scale(chart, scale):
+    plot = chart._chartSpace.chart.plotArea
+    axis = next((a for a in plot.findall(qn("c:valAx")) if a.find(qn("c:axPos")).get("val") == "r"), None)
+    if axis is None:
+        raise ValueError("Missing native secondary value axis")
+    scaling = axis.find(qn("c:scaling"))
+    etree.SubElement(scaling, qn("c:max"), val=f"{scale.high:.15g}")
+    etree.SubElement(scaling, qn("c:min"), val=f"{scale.low:.15g}")
+    axis.find(qn("c:axPos")).addnext(etree.Element(
+        qn("c:numFmt"), formatCode=scale.format_code(ticks=True), sourceLinked="0"))
+    etree.SubElement(axis, qn("c:majorUnit"), val=f"{(scale.high - scale.low) / 4:.15g}")
+    axis_id = axis.find(qn("c:axId")).get("val")
+    for group in plot.findall(qn("c:lineChart")):
+        if axis_id not in {x.get("val") for x in group.findall(qn("c:axId"))}:
+            continue
+        for labels in group.iter(qn("c:dLbls")):
+            for old in labels.findall(qn("c:numFmt")):
+                labels.remove(old)
+            fmt = etree.Element(qn("c:numFmt"), formatCode=scale.format_code(), sourceLinked="0")
+            index = sum(node.tag in (qn("c:dLbl"), qn("c:delete")) for node in labels)
+            labels.insert(index, fmt)
 
 
 def _right_axis(plotArea, cat_ax_id, sec_val_ax_id, tc):
@@ -972,3 +995,9 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                     )
     except Exception:
         pass
+
+    # Axis fidelity is data, not optional styling. Fail before publishing a misleading chart.
+    if first_type in ("bar", "line") and any(s.get("type") == "line" for s in series):
+        scale = secondary_scale(el)
+        if scale:
+            _apply_secondary_scale(chart, scale)
