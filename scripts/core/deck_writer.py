@@ -57,15 +57,29 @@ def compose_slide_page(
 
         els_out: list[dict[str, Any]] = []
         use_chrome = spec_copy.get("chrome")
-        top_y = 128.0 if spec_copy.get("subtitle") else (106.0 if spec_copy.get("title") else 48.0)
+        top_y = 128.0 if spec_copy.get("subtitle") else 106.0
         synth_els = synthesis_strip_fn(spec_copy, deck_meta) if use_chrome is not False else []
         bot_y = synth_els[0]["bounds"][1] - 12 if synth_els else 490.0
         if use_chrome is None and (spec_copy.get("title") or spec_copy.get("section")):
             use_chrome = "layout" in spec_copy or fits_shared_header_fn(spec_copy, top_y, bot_y)
         if use_chrome:
+            from .layout_solver import estimate_block_height
+            from .layout_variants import reserve_title_space
             els_out.extend(header_and_footer_fn(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
+            top_y = reserve_title_space(els_out, deck_meta, top_y)
+            fields = {e["elementId"]: e for e in els_out}
+            sub = fields.get("page_subtitle")
+            if sub:
+                box = sub["bounds"]
+                needed = estimate_block_height(sub["content"]["text"], box[2], 12, 17)
+                extra = max(0, needed + 3 - box[3])
+                box[3] += extra
+                fields["header_rule"]["bounds"][1] += extra
+                top_y += extra
             els_out.extend(synth_els)
-            body_bounds = [48.0, top_y, 864.0, max(60.0, bot_y - top_y)]
+            if bot_y <= top_y:
+                raise ValueError(f"P{idx}: no body space left. Shorten the heading or split the page.")
+            body_bounds = [48.0, top_y, 864.0, bot_y - top_y]
         else:
             body_bounds = [48.0, 48.0, 864.0, 444.0]
 
@@ -119,7 +133,9 @@ def compose_slide_page(
             "background": bg_raw,
             "elements": els_out,
         }
-        if spec_copy.get("chrome") is False:
+        if use_chrome:
+            page_obj["bodyBounds"] = body_bounds
+        elif spec_copy.get("chrome") is False:
             page_obj["chrome"] = False
     else:
         raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")

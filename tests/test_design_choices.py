@@ -188,6 +188,7 @@ class DesignChoice(unittest.TestCase):
         code, index = run()
         self.assertEqual(code, 0)
         self.assertIn("hero", index["available"])
+        self.assertEqual(set(index["usage"]), set(MACRO_REGISTRY) | {"layout", "canvas"})
         self.assertIn("center_poster", index["variants"]["cover_split_image"])
         self.assertIn("cutout", index["media"])
         self.assertIn("example --query", index["media"])

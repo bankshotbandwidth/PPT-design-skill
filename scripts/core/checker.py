@@ -50,8 +50,12 @@ SLIDE_DOM_INSPECTOR_JS = """
 () => {
   const issues = [];
   const space = [];
+  const pictures = [];
+  const density = [0, 0];
+  let columnEnd = 0;
   const canvas = document.querySelector('.slide-canvas');
   if (!canvas) throw new Error('Missing slide canvas');
+  const canvasTop = canvas.getBoundingClientRect().top;
 
   function parseRgba(str) {
     if (!str) return [0, 0, 0, 0];
@@ -133,6 +137,21 @@ SLIDE_DOM_INSPECTOR_JS = """
     const ctxTag = `[bounds=[${boxX},${boxY},${Math.round(boxW)},${Math.round(boxH)}], fontSize=${fsVal}] text=${JSON.stringify(excerpt)}`;
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
+    // Track actual text in each column, excluding full-width titles, conclusions and footers.
+    if (rawTxt && boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < canvas.clientWidth / 2 &&
+        cs.transform === 'none' && !elId.startsWith('so_what_')) {
+      const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (walker.nextNode()) {
+        range.selectNodeContents(walker.currentNode);
+        for (const r of range.getClientRects()) {
+          if (r.width > 0 && r.height > 0) {
+            density[Number(boxX + boxW/2 >= canvas.clientWidth/2)] += r.width * r.height;
+            columnEnd = Math.max(columnEnd, r.bottom - canvasTop);
+          }
+        }
+      }
+    }
     // Measure occupied line boxes, not the backing field or the flex container.
     if (rawTxt && boxH > canvas.clientHeight / 4 && cs.transform === 'none' &&
         cs.writingMode === 'horizontal-tb' && ['flex-start', 'flow-start', 'start'].includes(cs.justifyContent)) {
@@ -344,6 +363,9 @@ SLIDE_DOM_INSPECTOR_JS = """
     const r = img.getBoundingClientRect();
     const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
     const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+    if (scale < .4 && w < canvas.clientWidth * .5 && h < canvas.clientHeight * .5) {
+      pictures.push({id: frame.dataset.id, width: Math.round(w), height: Math.round(h), scale: Math.round(scale*100)});
+    }
     const [fx, fy] = style.objectPosition.split(' ').map(v => parseFloat(v) / 100);
     const x = r.left + (r.width - w) * fx, y = r.top + (r.height - h) * fy;
     for (let j = i + 1; j < allEls.length; j++) {
@@ -489,7 +511,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  return {issues, space};
+  return {issues, space, pictures, density, columnEnd};
 }
 """
 
@@ -819,6 +841,13 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         return "raw:table"
     if type_counts.get("chart", 0) > 0:
         return "raw:chart"
+    if pdata.get("bodyBounds"):
+        # Compare actual regions rather than merely counting image elements.
+        regions = {tuple(round(float(v)/24) for v in el.get("layoutBounds") or el["bounds"])
+                   for el in els if el.get("elementId") in body_ids and
+                   el.get("elementType") in ("image", "text") and len(el.get("bounds") or []) == 4}
+        if len(regions) >= 3:
+            return "layout:" + str(sorted(regions))
     return None  # Free-canvas image layouts vary widely; do not false-warn on raw:image (D3).
 
 
@@ -906,6 +935,9 @@ def check_deck_full(
     """Run Layer 1 static & geometry checks + Layer 2 real-font headless Edge DOM checks."""
     started = perf_counter()
     pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
+    truncated = (pptd or {}).get("truncatedPages")
+    if preview_dir is not None and truncated:
+        raise ValueError(f"第 {truncated} 页存在宏截断。请查看 truncated_details，改用 layout 或拆页并重新编译。")
     entry = find_pptd_entry(deck_dir)
     deck_root = entry.parent if entry else deck_dir
 
@@ -928,6 +960,7 @@ def check_deck_full(
     browser_version = None
     preview = {}
     spare = []
+    small_images = []
     dom_end = None
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
@@ -950,6 +983,19 @@ def check_deck_full(
                         stage = "inspect"
                         readings = page.evaluate(SLIDE_DOM_INSPECTOR_JS)
                         if isinstance(readings, dict):
+                            if pdata.get("pageType") == "content":
+                                pictures = readings.get("pictures") or []
+                                if pictures:
+                                    small = min(pictures, key=lambda p: p["scale"])
+                                    small_images.append(dict(page=pnum, count=len(pictures), **small))
+                                columns = readings.get("density") or [0, 0]
+                                end = readings.get("columnEnd") or 0
+                                if (pdata.get("bodyBounds") and min(columns) > 0 and
+                                        not any(e.get("elementType") in ("image", "chart", "table") for e in pdata["elements"])
+                                        and (max(columns) > 3 * min(columns) or 0 < end < h * .61)):
+                                    issues.append(CheckIssue("Warning", "ColumnBalance", rel, "",
+                                        f"左右正文行框面积约 {columns[0]:.0f} / {columns[1]:.0f}，"
+                                        f"分栏文字止于 {end:.0f} pt。检查局部拥挤和留白，有意不对称可保留。"))
                             fields = readings["space"]
                             if fields:
                                 item = max(fields, key=lambda f: f["height"] - f["used"])
@@ -993,7 +1039,14 @@ def check_deck_full(
         status = "partial"
 
     if preview_dir is not None and not preview:
-        preview["preview_error"] = "Browser unavailable"
+        if any(i.severity == "Error" for i in issues):
+            preview["preview_error"] = "Skipped because layout checks failed"
+        elif not dom_check:
+            preview["preview_error"] = "DOM check disabled"
+        elif browser_version is None:
+            preview["preview_error"] = "Browser unavailable"
+        else:
+            preview["preview_error"] = "DOM inspection failed. See DomCheckError for stage and page."
     spare.sort(key=lambda f: (f["fields"], f["height"] - f["used"]), reverse=True)
     errors = [i for i in issues if i.severity == "Error"]
     warnings = [i for i in issues if i.severity == "Warning"]
@@ -1005,6 +1058,8 @@ def check_deck_full(
         "dom_ms": round(((dom_end or perf_counter()) - dom_start) * 1000, 1),
         **preview,
         **({"text_space": spare[:3]} if spare else {}),
+        **({"image_scale": sorted(small_images, key=lambda x: (-x["count"], x["scale"]))[:4]}
+           if small_images else {}),
         "error_count": len(errors),
         "warning_count": len(warnings),
         "issues": [i.to_dict() for i in issues],

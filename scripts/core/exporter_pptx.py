@@ -33,6 +33,8 @@ from ..shared.browser_engine import SKILL_ROOT, get_browser_launch_args, make_in
 from ..shared.icons import get_icon_vector_path
 from .chart_builder import export_chart_to_slide
 from .schema import (
+    _sha256_file,
+    compute_deck_fingerprint,
     check_blueprint_version,
     deck_write_lock,
     extract_fit_position,
@@ -351,6 +353,22 @@ def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
     return None
 
 
+def _native_png_rect(path, bounds, position):
+    """Place the original screenshot in the painted rectangle, without transparent padding."""
+    if path.suffix.lower() != ".png":
+        return None
+    with Image.open(path) as im:
+        # Keep the existing raster path for animation, metadata and uncommon color modes.
+        if (im.format != "PNG" or im.mode not in ("RGB", "RGBA") or im.is_animated
+                or set(im.info) - {"dpi", "srgb", "gamma", "chromaticity"}):
+            return None
+        iw, ih = im.size
+    x, y, w, h = bounds
+    scale = min(w / iw, h / ih)
+    fx, fy = parse_fit_position(position)
+    return (x + (w - iw * scale) * fx, y + (h - ih * scale) * fy, iw * scale, ih * scale)
+
+
 def _prepare_image_bytes(
     image_file: Path,
     target_w_pt: float,
@@ -525,7 +543,8 @@ def export_pptd_to_pptx(
         return export_locked(entry, out_pptx, safe_office_fonts, report)
 
 
-def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: dict | None) -> Path:
+def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: dict | None,
+                  *, checked_version: str | None = None) -> Path:
     """Caller owns the deck lock for the entire verification/export sequence."""
     deck_root = entry.parent
     source_status = check_blueprint_version(deck_root)
@@ -537,10 +556,15 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
         if issue.severity == "Error" and issue.issue_type in {
             "FileReadError", "PageNotFound", "YamlParseError", "MissingField", "InvalidType",
             "TableGridError", "TargetAxisError", "SrcNotFound", "ExternalUrlBlocked",
+            "DuplicateTextSlot", "ChromeCollision", "LayoutOverflow",
         }:
             raise ValueError(issue.format_line())
     if not pptd or not loaded_pages or len(loaded_pages) != len(pptd["pages"]):
         raise ValueError("No complete slide list to export")
+
+    truncated = pptd.get("truncatedPages") or []
+    if report is not None and truncated:
+        report["truncated_pages"] = truncated
 
     w_pt, h_pt = [float(x) for x in (pptd.get("size") or [960, 540])]
     theme = pptd.get("theme") or {}
@@ -717,9 +741,15 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                     fit_mode = el_fit_cfg.get("mode", "cover")
                     fit_pos = extract_fit_position(el_fit_cfg)
                     crop = el.get("crop")
+                    painted = None
+                    if (fit_mode == "contain" and not crop and not el.get("cropShape")
+                            and not el.get("rotation") and not el.get("border")):
+                        painted = _native_png_rect(img_p, (bx, by, bw, bh), fit_pos)
                     # Exact viewports already have the source aspect ratio. Keep one editable
                     # original and an Office source rectangle per window instead of baking pixels.
-                    if (fit_mode == "fill" and crop and not el.get("cropShape")
+                    if painted:
+                        pic = slide.shapes.add_picture(io.BytesIO(img_p.read_bytes()), *map(Pt, painted))
+                    elif (fit_mode == "fill" and crop and not el.get("cropShape")
                             and img_p.suffix.lower() in (".jpg", ".jpeg", ".png")
                             and el_fit_cfg.get("nativeCrop")):
                         pic = slide.shapes.add_picture(str(img_p), Pt(bx), Pt(by), Pt(bw), Pt(bh))
@@ -921,6 +951,10 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                 counts["embedded_workbooks"] = sum(
                     n.startswith("ppt/embeddings/") and n.endswith(".xlsx") for n in parts)
         check_blueprint_version(deck_root)  # The blueprint can change during rendering.
+        digest = _sha256_file(tmp_pptx)
+        fingerprint = compute_deck_fingerprint(deck_root)
+        if checked_version is not None and fingerprint != checked_version:
+            raise ValueError("图纸或媒体在核验期间发生变化。请重新核验导出。")
         os.replace(tmp_pptx, out_pptx)
     finally:
         if tmp_pptx.exists():
@@ -928,8 +962,19 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                 tmp_pptx.unlink()
             except OSError:
                 pass
-    fingerprint = record_deck_export(deck_root, out_pptx, report=report)
+    preview = (report or {}).get("preview", {})
+    dom = (report or {}).get("dom", {})
+    pages = set(range(1, len(loaded_pages) + 1))
+    images = preview.get("rendered_pages", []) + preview.get("reused_pages", [])
+    verified = bool(checked_version and dom.get("status") == "complete"
+                    and set(dom["checked"]) == pages and set(images) == pages
+                    and not preview.get("external_urls_blocked") and not skipped_images
+                    and not report.get("error_count"))
+    receipt = dict(pptx_sha256=digest, layout_verified=verified,
+                   verification="verified" if verified else "partial" if checked_version else "unchecked")
+    record_deck_export(deck_root, out_pptx, report=report, fingerprint=fingerprint, receipt=receipt)
     if report is not None:
+        report.update(receipt)
         if fingerprint:
             report["deck_fingerprint"] = fingerprint
         for st_def in (theme.get("textStyles") or {}).values():

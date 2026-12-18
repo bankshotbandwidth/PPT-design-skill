@@ -216,6 +216,42 @@ def candidate_sheet(root: Path, options: dict, output: Path, board=None) -> None
         sheet.save(stream, format="JPEG", quality=86)
 
 
+# Short hints only. Do not route the author's pages by keyword or item count.
+USAGE = {
+    "cover_editorial": "文字或透明主体封面",
+    "cover_split_image": "场景照片封面",
+    "chapter_divider": "章节转场",
+    "toc_editorial": "目录 ≤6 项",
+    "closing_loop": "收束与行动 ≤3 项",
+    "quote_manifesto": "引语或核心主张",
+    "asymmetric_3_7": "一项主张配 ≤5 条要点",
+    "two_col_compare": "对照两方，每侧 ≤5 项",
+    "bento_asymmetric": "主次分组 ≤4 块",
+    "architecture_layers": "平面分层 ≤4 层",
+    "nested_architecture": "入口、服务组与公共底座",
+    "feature_image": "主视觉引入",
+    "image_series": "2–4 幅图，密集截图可拆页",
+    "image_left_points": "单图配 ≤5 条要点",
+    "image_detail": "细节放大或位置标注",
+    "timeline_horizontal": "时间轴 ≤5 个阶段",
+    "kpi_editorial_row": "主指标与 ≤4 项指标",
+    "chart_left_insights": "趋势图配 ≤4 条解读",
+    "table_three_line": "精确查数和多条件对照",
+    "progress_bars_board": "目标进度 ≤6 项",
+    "pictogram_stats": "图标表示占比",
+    "matrix_2x2": "两个独立维度，≤10 项",
+    "before_after": "前后变化",
+    "improvement_chain": "问题、原因、举措与结果",
+    "rank_change": "两期名次变化 2–8 项",
+    "swimlane": "2–5 方交接，2–7 步",
+    "hub_spoke": "同一中心关联 3–8 项",
+    "flywheel_cycle": "循环 ≤5 步",
+    "funnel_pyramid": "收窄或分级 ≤5 层",
+    "layout": "宏容不下时用行、列、网格，省略根 bounds 和普通文字块的 surface",
+    "canvas": "仅精确定位或特殊构图",
+}
+
+
 def example_result(root: Path, names: list[str]) -> dict:
     choices = _choices(root)
     from .layout_variants import ALLOWED_VARIANTS
@@ -223,7 +259,7 @@ def example_result(root: Path, names: list[str]) -> dict:
         from .theme_engine import load_themes
         from ..shared.brand_vi import load_brand_registry
         brands = {key: spec["name"] for key, spec in load_brand_registry().get("brands", {}).items()}
-        return {"ok": True, "available": sorted(choices), "variants": ALLOWED_VARIANTS,
+        return {"ok": True, "available": sorted(choices), "variants": ALLOWED_VARIANTS, "usage": USAGE,
                 "gallery": "assets/themes/design_gallery.jpg",
                 "media": "example --query 关键词 -o choices.jpg → read_image 看构图与素材，返回 image / cutout 内页组合。可加 --theme 编号取色板，版式名放前面，--spec 批查字段，--text 放入原文要点",
                 "brands": brands, "themes": [
@@ -238,7 +274,12 @@ def example_result(root: Path, names: list[str]) -> dict:
         _, source, data, slide = choices[name]
         examples[name] = {"source": source, "blueprint": {**data, "slides": [slide]}}
     result = {"ok": not unknown, "examples": examples}
-    variants = {macro: ALLOWED_VARIANTS[macro] for macro in examples if macro in ALLOWED_VARIANTS}
+    macros = list(dict.fromkeys(s.get("macro", "layout" if "layout" in s else "canvas")
+                               for e in examples.values() for s in e["blueprint"]["slides"]))
+    usage = {m: USAGE[m] for m in macros if m in USAGE}
+    if usage:
+        result["usage"] = usage
+    variants = {macro: ALLOWED_VARIANTS[macro] for macro in macros if macro in ALLOWED_VARIANTS}
     if variants:
         result["variants"] = variants
     if unknown:

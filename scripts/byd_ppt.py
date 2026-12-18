@@ -108,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_audit = sub.add_parser("audit", help="Inspect PPTX geometry, text/number outline, or compare output with original and reference")
     p_audit.add_argument("pptx", type=Path)
+    p_audit.add_argument("--deck", type=Path, help="Compare this PPTX and deck with the last export receipt")
     p_audit.add_argument("--source", type=Path, help="Original PPTX for preservation, or UTF-8 MD/TXT/CSV for numeric coverage by row")
     p_audit.add_argument("--reference", type=Path, help="Reference PPTX for layout comparison")
     p_audit.add_argument("--pairs", help="Output:reference page pairs, e.g. 1:1,3:5")
@@ -178,7 +179,8 @@ def main(argv: list[str] | None = None) -> int:
             emit({"ok": False, "error": str(exc), "error_type": "DeckConcurrentWriteConflict", **getattr(exc, "details", {})})
             return 1
         emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__,
-              **({"exported": False} if args.cmd == "export" else {})})
+              **({"exported": False, "layout_verified": False, "verification": "failed"}
+                 if args.cmd == "export" else {})})
         return 1
 
 
@@ -314,7 +316,7 @@ def _run(args, emit) -> int:
     if args.cmd == "export":
         from scripts.core.exporter_pptx import export_locked
         report: dict[str, object] = {}
-        from scripts.core.schema import check_blueprint_version, deck_write_lock, find_pptd_entry
+        from scripts.core.schema import check_blueprint_version, compute_deck_fingerprint, deck_write_lock, find_pptd_entry
         entry = find_pptd_entry(args.deck)
         if not entry:
             raise ValueError("Expected a .pptd file or deck directory")
@@ -325,19 +327,23 @@ def _run(args, emit) -> int:
                     and args.output.samefile(args.source)):
                 raise ValueError("Keep the original source separate from the exported PPTX")
         with deck_write_lock(entry.parent, action="verified_export" if args.verify else "export"):
+            checked_version = None
             if args.verify:
                 check_blueprint_version(entry.parent)
+                checked_version = compute_deck_fingerprint(entry.parent)
                 from scripts.core.checker import check_deck_full
                 checked = check_deck_full(args.deck, preview_dir=args.verify)
                 if not checked["ok"]:
                     # JSON issues already carry the details. Avoid duplicating the entire failure.
                     checked.pop("lines", None)
-                    emit({**checked, "error_type": "CheckError", "exported": False})
+                    emit({**checked, "error_type": "CheckError", "exported": False,
+                          "layout_verified": False, "verification": "failed"})
                     return 1
                 report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
-                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space") if k in checked})
+                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
+                checked_version=checked_version,
             )
             if args.source:
                 # Optional evidence is separate from layout verification. A reader
@@ -354,15 +360,6 @@ def _run(args, emit) -> int:
                     report["source_review"] = review
                 except Exception as exc:
                     report["source_review"] = {"status": "unavailable", "error": type(exc).__name__}
-        if args.verify:
-            preview = report.get("preview", {})
-            pages = set(range(1, report["pages"] + 1))
-            checked_pages = report["dom"].get("checked", [])
-            images = preview.get("rendered_pages", []) + preview.get("reused_pages", [])
-            report["layout_verified"] = bool(
-                pages and report["dom"]["status"] == "complete" and set(checked_pages) == pages
-                and set(images) == pages and not preview.get("external_urls_blocked")
-                and not report.get("skipped_images") and not report["error_count"])
         emit({"ok": True, "pptx": str(out), **report})
         return 0
 
@@ -375,8 +372,14 @@ def _run(args, emit) -> int:
 
     if args.cmd == "audit":
         from scripts.core.audit_pptx import audit_pptx
+        from scripts.core.schema import delivery_status
+        delivery = {"delivery": delivery_status(args.deck, args.pptx)} if args.deck else {}
+        if delivery and not (args.source or args.reference or args.pairs or args.outline or args.full):
+            emit({"ok": True, **delivery})
+            return 0
         emit({
             "ok": True,
+            **delivery,
             **audit_pptx(
                 args.pptx,
                 args.source,

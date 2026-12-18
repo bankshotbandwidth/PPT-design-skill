@@ -1,0 +1,43 @@
+theme_id: "2"
+slides:
+  - slug: bilingual_index
+    title: 本次分享的七个主题
+    section: 目录
+    layout:
+      type: grid
+      cols: 2
+      gap: 12
+      children:
+        - {title: "01　场景与目标", body: "Scope and goals", title_size: 17}
+        - {title: "02　数据来源", body: "Data sources", title_size: 17}
+        - {title: "03　数据处理", body: "Processing", title_size: 17}
+        - {title: "04　服务能力", body: "Services", title_size: 17}
+        - {title: "05　用户界面", body: "User interfaces", title_size: 17}
+        - {title: "06　应用案例", body: "Use cases", title_size: 17}
+        - {title: "07　总结与讨论", body: "Discussion", title_size: 17}
+  - slug: layered_view
+    section: 方案设计
+    title: 从设备采集到看板展示，数据经过五层处理
+    subtitle: 各层独立更新，下游按约定的字段读取数据。
+    layout:
+      type: row
+      gap: 36
+      children:
+        - type: col
+          flex: 4
+          gap: 8
+          children:
+            - {title: 分层处理, body: 每层只处理一类任务，变更时单独验证。}
+            - {title: 统一字段, body: 设备与测点使用统一编码。}
+            - {title: 复用服务, body: 各端共用一次查询结果。}
+            - {title: 保留来源, body: 异常读数可回查到原始记录。}
+        - type: col
+          flex: 6
+          surface: surface
+          gap: 4
+          children:
+            - {title: "05　展示", body: 看板按工位显示最新读数。, surface: primary}
+            - {title: "04　服务", body: 接口按权限返回结果。}
+            - {title: "03　处理", body: 检查重复记录和缺失字段。}
+            - {title: "02　传输", body: 网关暂存断线期间的数据。}
+            - {title: "01　采集", body: 设备记录测点、时间和读数。}

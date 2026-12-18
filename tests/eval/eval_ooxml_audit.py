@@ -143,8 +143,12 @@ def _has_anchor(text: str, token: str) -> bool:
 def _extract_plain_text(xml_bytes: bytes) -> str:
     try:
         root = ET.fromstring(xml_bytes)
-        parts = [el.text for el in root.iter() if el.tag.endswith("}t") and el.text]
-        return "".join(parts)
+        # Runs may split a value and its unit. Different text boxes and cells
+        # must not concatenate a page number with the following KPI.
+        parts = []
+        for paragraph in root.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}p"):
+            parts.append("".join(el.text or "" for el in paragraph.iter() if el.tag.endswith("}t")))
+        return "\n".join(parts)
     except Exception:
         return ""
 

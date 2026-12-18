@@ -532,7 +532,13 @@ class StrictTests(unittest.TestCase):
         self.assertEqual(result["preview"]["reused_pages"], [2])
 
     def test_metric_anchors_allow_spacing_but_not_different_values_or_units(self):
-        from eval_ooxml_audit import _has_anchor
+        from eval_ooxml_audit import _has_anchor, _extract_plain_text
+        sample = b"""<a:root xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+          <a:p><a:r><a:t>03</a:t></a:r></a:p>
+          <a:p><a:r><a:t>98.6</a:t></a:r><a:r><a:t>%</a:t></a:r></a:p>
+        </a:root>"""
+        self.assertTrue(_has_anchor(_extract_plain_text(sample), "98.6%"))
+        self.assertFalse(_has_anchor(_extract_plain_text(sample), "0398.6%"))
         self.assertTrue(_has_anchor("耗时 24 ms", "24ms"))
         self.assertTrue(_has_anchor("占比 72.1\u202f%", "72.1%"))
         self.assertTrue(_has_anchor("旧数据 1,200 ms", "1,200ms"))

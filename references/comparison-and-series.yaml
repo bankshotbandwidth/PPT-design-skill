@@ -19,18 +19,18 @@ slides:
     kicker: 质量管理
     title: 从来料到装配，三个环节各有一项关键检查
     items:
-      - {image: insets_4x3/ins_03.jpg, tag: "01", heading: 来料核验, body: 核对电芯型号和批次，按批次保存来料检验记录。}
-      - {image: insets_4x3/ins_09.jpg, tag: "02", heading: 尺寸复测, body: 对照图纸复测关键尺寸，记录偏差及对应的零件编号。}
-      - {image: insets_4x3/ins_02.jpg, tag: "03", heading: 装配确认, body: 检查工位作业记录，确认零件批次与成品编号一致。}
+      - {image_fit: cover, image: insets_4x3/ins_03.jpg, tag: "01", heading: 来料核验, body: 核对电芯型号和批次，按批次保存来料检验记录。}
+      - {image_fit: cover, image: insets_4x3/ins_09.jpg, tag: "02", heading: 尺寸复测, body: 对照图纸复测关键尺寸，记录偏差及对应的零件编号。}
+      - {image_fit: cover, image: insets_4x3/ins_02.jpg, tag: "03", heading: 装配确认, body: 检查工位作业记录，确认零件批次与成品编号一致。}
   - macro: image_series
     slug: reading
     variant: magazine
     kicker: 空间设计
     title: 窗边的阅读角
     items:
-      - {image: insets_4x3/ins_24.jpg, heading: 把最明亮的位置留给读者, body: 单人椅和小桌沿窗排开，方便就近落座。}
-      - {image: insets_4x3/ins_29.jpg, heading: 书架之间, body: 高窗让阳光照进书架之间。}
-      - {image: insets_4x3/ins_22.jpg, heading: 手边的小桌, body: 摊开一本书，还能放下笔记本和咖啡。}
+      - {image_fit: cover, image: insets_4x3/ins_24.jpg, heading: 把最明亮的位置留给读者, body: 单人椅和小桌沿窗排开，方便就近落座。}
+      - {image_fit: cover, image: insets_4x3/ins_29.jpg, heading: 书架之间, body: 高窗让阳光照进书架之间。}
+      - {image_fit: cover, image: insets_4x3/ins_22.jpg, heading: 手边的小桌, body: 摊开一本书，还能放下笔记本和咖啡。}
   - macro: image_series
     slug: onboarding
     variant: storyboard
@@ -38,6 +38,6 @@ slides:
     kicker: 入职指南
     title: 新员工入职第一天
     items:
-      - {image: insets_4x3/ins_01.jpg, tag: "08:30", heading: 报到, body: 到园区前台领取工牌。}
-      - {image: insets_4x3/ins_13.jpg, tag: "10:00", heading: 培训, body: 在阶梯教室参加入职培训。}
-      - {image: insets_4x3/ins_17.jpg, tag: "14:00", heading: 入组, body: 回到工位，和导师确认首周任务。}
+      - {image_fit: cover, image: insets_4x3/ins_01.jpg, tag: "08:30", heading: 报到, body: 到园区前台领取工牌。}
+      - {image_fit: cover, image: insets_4x3/ins_13.jpg, tag: "10:00", heading: 培训, body: 在阶梯教室参加入职培训。}
+      - {image_fit: cover, image: insets_4x3/ins_17.jpg, tag: "14:00", heading: 入组, body: 回到工位，和导师确认首周任务。}

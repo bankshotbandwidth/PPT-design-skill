@@ -549,7 +549,9 @@ def main() -> None:
 
         prs = Presentation(str(out_pptx))
         elapsed = round(time.perf_counter() - t0, 2)
-        ok = chk_data["ok"] and len(prs.slides) == len(shot_data["pages"]) and not shot_data["external_urls_blocked"]
+        ok = (chk_data["ok"] and chk_data["dom"]["status"] == "complete"
+              and len(prs.slides) == len(shot_data["pages"]) == len(chk_data["dom"]["checked"])
+              and not shot_data["external_urls_blocked"])
         if not ok:
             all_passed = False
 

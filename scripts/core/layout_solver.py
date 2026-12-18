@@ -206,6 +206,13 @@ def _est_text_w(text: str, font_size: float) -> float:
     return w
 
 
+def _box_padding(node):
+    if node.get("padding") is not None:
+        return _parse_padding(node["padding"])
+    painted = any(node.get(k) for k in ("surface", "fill", "border", "outline", "shapeName", "accent_bar"))
+    return (10., 12., 10., 12.) if painted else (6., 0., 6., 0.)
+
+
 def _row_type_scale(children: list[dict], widths: list[float], height: float) -> float:
     """Fit peer boxes together so the wordiest column constrains the shared type scale."""
     scale = 1.35
@@ -214,7 +221,7 @@ def _row_type_scale(children: list[dict], widths: list[float], height: float) ->
                 or any(k in child for k in ("title_size", "body_size", "metric_size", "valign"))
                 or not (child.get("body") or child.get("items"))):
             return 1.
-        pt, pr, pb, pl = _parse_padding(child.get("padding", [10, 12, 10, 12]))
+        pt, pr, pb, pl = _box_padding(child)
         w, h = width - pl - pr, height - pt - pb
         scale = min(scale, w / 185, h / 195)
         if scale <= 1:
@@ -376,6 +383,39 @@ def _distribute_sizes(
     return out
 
 
+def _fit_text_rows(children, width, sizes, *, equal=False):
+    """Grow plain text peers together and borrow unused vertical space only in a column."""
+    if len(children) < 2 or any(
+        c.get("type", "box") != "box" or not (c.get("title") or c.get("body"))
+        or any(k in c for k in ("height", "flex", "children", "nodes", "elementType", "metric", "icon", "badge"))
+        for c in children
+    ):
+        return children, sizes
+
+    def needed(c, title_size, body_size):
+        pt, pr, pb, pl = _box_padding(c)
+        if c.get("accent_bar") == "left":
+            pl = max(pl, 14)
+        w = max(1, width - pl - pr) * .9
+        h = pt + pb
+        if c.get("title"):
+            size = float(c.get("title_size") or title_size)
+            h += max(18, estimate_block_height(str(c["title"]), w, size, size * 1.38) + 3) + 4
+        body = "\n".join(filter(None, [str(c.get("body") or ""),
+                                      *("▪ " + str(v) for v in c.get("items") or [])]))
+        if body:
+            size = float(c.get("body_size") or body_size)
+            h += estimate_block_height(body, w, size, size * 1.35) + 3
+        return h
+
+    for title, body in ((18, 14), (16, 13), (14, 12), (13, 11.5)):
+        minima = [needed(c, title, body) for c in children]
+        if max(minima) <= min(sizes) or (not equal and sum(minima) <= sum(sizes)):
+            peers = [{"title_size": title, "body_size": body, **c} for c in children]
+            return peers, sizes if equal else fit_rows(sum(sizes), minima)
+    return children, sizes
+
+
 class LayoutSolver:
     """Recursively solves row/col/grid layout trees into standard atomic elements."""
 
@@ -402,9 +442,17 @@ class LayoutSolver:
                 self.anchors[eid] = [float(v) for v in b]
 
     def solve_node(self, node: dict[str, Any], bounds: list[float], parent_dark: bool | None = None, *, type_scale: float = 1.) -> None:
+        start = len(self.elements)
+        if min(map(float, bounds[2:])) <= 0:
+            raise ValueError(f"Layout has no room for {node.get('id') or node.get('type', 'child')}. Reduce gaps or split the page.")
+        self._solve(node, bounds, parent_dark, type_scale=type_scale)
+        # Retain the tightest assigned slot so a late patch can also be checked.
+        for el in self.elements[start:]:
+            if "layoutBounds" not in el:
+                el["layoutBounds"] = [_r1(v) for v in bounds]
+
+    def _solve(self, node, bounds, parent_dark, *, type_scale):
         bx, by, bw, bh = [float(v) for v in bounds]
-        if bw <= 0 or bh <= 0:
-            return
         eff_parent_dark = self.is_dark if parent_dark is None else bool(parent_dark)
 
         nid = str(node.get("id") or node.get("elementId") or "").strip()
@@ -485,7 +533,7 @@ class LayoutSolver:
                 pt, pr, pb, pl = (10.0, 12.0, 10.0, 12.0)
 
             ix, iy = bx + pl, by + pt
-            iw, ih = max(4.0, bw - pl - pr), max(4.0, bh - pt - pb)
+            iw, ih = bw - pl - pr, bh - pt - pb
 
             # Optional container header title (e.g. swimlane / layer label)
             ctitle = str(node.get("title") or "").strip()
@@ -508,7 +556,7 @@ class LayoutSolver:
                     },
                 })
                 iy += t_h + 6.0
-                ih = max(4.0, ih - t_h - 6.0)
+                ih -= t_h + 6.0
 
             children = [c for c in (raw_children or []) if isinstance(c, dict)]
             if not children:
@@ -525,6 +573,7 @@ class LayoutSolver:
             elif ntype == "col":
                 gap = float(node.get("gap", 12.0))
                 heights = _distribute_sizes(ih, children, gap, "height")
+                children, heights = _fit_text_rows(children, iw, heights)
                 cy = iy
                 for ch, ch_h in zip(children, heights):
                     self.solve_node(ch, [ix, cy, iw, ch_h], parent_dark=container_dark)
@@ -534,8 +583,9 @@ class LayoutSolver:
                 gap = float(node.get("gap", 14.0))
                 rgap = float(node.get("row_gap", gap))
                 nrows = max(1, math.ceil(len(children) / cols))
-                cw = max(4.0, (iw - gap * (cols - 1)) / cols)
-                ch_h = max(4.0, (ih - rgap * (nrows - 1)) / nrows)
+                cw = (iw - gap * (cols - 1)) / cols
+                ch_h = (ih - rgap * (nrows - 1)) / nrows
+                children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
                 for idx, ch in enumerate(children):
                     r = idx // cols
                     c = idx % cols
@@ -547,7 +597,7 @@ class LayoutSolver:
 
     def _emit_box_node(self, node: dict[str, Any], bounds: list[float], prefix: str, parent_dark: bool = False, scale: float = 1.) -> None:
         bx, by, bw, bh = bounds
-        raw_surf = node.get("surface", "card")
+        raw_surf = node.get("surface", "card" if node.get("shapeName") else "none")
         fill_cfg = node.get("fill") or _surface_fill(raw_surf, parent_dark)
         border_cfg = _surface_border(
             {**node, "surface": raw_surf},
@@ -586,7 +636,7 @@ class LayoutSolver:
                 "fill": {"type": "solid", "color": accent_col},
             })
 
-        pt, pr, pb, pl = _parse_padding(node.get("padding") if node.get("padding") is not None else [10, 12, 10, 12])
+        pt, pr, pb, pl = _box_padding(node)
         if accent_bar == "left":
             pl = max(pl, 14.0)
         ix, iy = bx + pl, by + pt
@@ -667,11 +717,9 @@ class LayoutSolver:
                 has_body = bool(body_txt or items)
                 if has_body:
                     # Adaptive multi-line height so narrow grid titles never collide with body text (C2)
-                    est_w = _est_text_w(title_txt, t_fs)
-                    explicit_breaks = title_txt.count("\n") + title_txt.lower().count("<br")
-                    est_lines = max(1 + explicit_breaks, math.ceil(est_w / max(24.0, tw * 0.90)))
+                    measured = estimate_block_height(title_txt, max(1, tw * .90), t_fs, t_fs * 1.38)
                     max_title_h = max(18.0, (by + bh - pb - cur_y) * 0.55)
-                    t_h = min(max_title_h, max(18.0, est_lines * t_fs * 1.38 + 3.0))
+                    t_h = min(max_title_h, max(18.0, measured + 3.0))
                 else:
                     t_h = max(18.0, by + bh - pb - cur_y)
                 v_al = str(node.get("valign") or ("top" if has_body else "middle"))

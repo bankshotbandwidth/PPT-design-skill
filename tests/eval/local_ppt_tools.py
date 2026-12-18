@@ -195,7 +195,7 @@ class LocalTools:
             i += 1
             if s in NO_VALUE:
                 continue
-            if s in VALUE | {"-o", "--output", "--source", "--reference"}:
+            if s in VALUE | {"-o", "--output", "--source", "--reference", "--deck"}:
                 if i >= len(rest):
                     raise ValueError(f"Missing value for {s}")
                 val = rest[i]
@@ -210,6 +210,9 @@ class LocalTools:
                     if cmd != "export":
                         raise ValueError("Use --verify with export")
                     self.path(val, True)
+                elif s == "--deck":
+                    if cmd != "audit" or self.path(val) not in self.decks:
+                        raise ValueError("Use audit --deck with a session deck")
                 elif s in {"--source", "--reference"}:
                     self.path(val)
                 elif s == "--scale" and not 0.25 <= float(val) <= 3:

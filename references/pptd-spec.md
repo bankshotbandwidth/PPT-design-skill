@@ -87,7 +87,7 @@ effects:
 - `chart_left_insights`：左 58% 原生图表 + 右 38% 大数字锚点与洞察；字段：`chart: {data, series, title, legend, highlight_categories, target_line, growth_bridge}, callout_number, callout_label, insights: [str]`（上限 4 条）
 - `two_col_compare`：顶粗线双栏对比（支持栏头矢量图标）；字段：`left: {title, icon, items: [{heading, body}]}, right: {title, icon, items: [{heading, body}]}`（每栏硬上限 5 条，建议 3~4 条最舒展）
 - `before_after` 用共同零点和比例尺展示一项指标的前后变化。声明一个 `unit`，在 `items` 中给出 1–4 个可相加的组成部分，每项写 `label, before, after`。可用 `before_label, after_label` 自定义两行名称。仅接受非负数和同一计量单位。并行工序、不同量纲、不可相加的均值不要堆叠。零基数不算变化率，百分比只比一项并说明相差多少个百分点。原值有变时改蓝图并重新编译，让图形长度、总数和差值同步更新。
-- `image_series` 将 2–4 组 `items` 按输入顺序与图注配对。每项给出 `image, heading`，可选 `tag, body, image_fit, image_position`。图与正文作为一组移动。照片默认 `cover`，截图、竖向产品或不能裁边的素材用 `contain`，局部特写可指定 `image_position`。图文过长时拆页。多张独立图按时间叙事用 `storyboard`，不要把一张全景图重复填入多个画幅。
+- `image_series` 将 2–4 组 `items` 按输入顺序与图注配对。每项给出 `image, heading`，可选 `tag, body, image_fit, image_position`。图与正文作为一组移动。默认 `contain` 保留完整图片。允许裁边的照片可用 `image_fit: cover`，局部特写可指定 `image_position`。图文过长时拆页。多张独立图按时间叙事用 `storyboard`，不要把一张全景图重复填入多个画幅。
 
 | variant | 选择依据 |
 | --- | --- |
@@ -203,8 +203,10 @@ stages:
 > 同一份虚构材料（合同审批提速）分别用**快捷宏 / 弹性布局 / 自由画布**写出的完整可编译三轨对照，见 `references/blueprint-examples.yaml` 末尾（第 22~24 页）。
 
 ### 弹性布局与语义连线速查
-当 20 套宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：
+当已有宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：
 - **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（带 `title/section` 的布局页默认开启。仅写 `elements` 的普通内容页在上下留空、未自绘标题时也会继承。绝对坐标不会自动平移。特殊构图可设 `chrome: false` 关闭并跳过标题位置提醒）。
+- 省略根 `bounds` 时，标题折行会自动下推正文。有单行副标题时正文通常从 128 pt 开始。显式坐标须避开实际页眉线、结论和页脚。编译后的 `bodyBounds` 是正文可用区，`layoutBounds` 是分配给子项的空间。局改超出槽位请调整布局后重编。
+- 普通文字块默认透明。要保留旧蓝图的卡片效果请显式写 `surface: card`，已有 .page 保持原样。同组文字按可用空间统一字号，指定字号、权重及高度优先。七项目录和五层说明见 `flexible-layouts.yaml`。
 - **`layout` 容器原语**（仅 3 种容器 + 1 种内容块，支持任意嵌套）：
   - `type: row | col | grid`：支持 `gap`、`padding`、`cols`（grid 专用）、子项权重 `flex` 或固定尺寸 `width` / `height`（pt）；容器也可带 `id / title / surface: card|surface|dark / accent_bar: top|left` 直接充当泳道或分层域；
   - `type: box`（缺省默认）：带 `id / shapeName / surface (card|surface|primary|accent|dark|none|transparent) / accent_bar / icon / badge / metric / title / body / items / align / valign (top|middle|bottom)` 的原生可编辑色块节点（窄列标题高度自适应折行，深色父容器下透明子块自动继承深色文字极性）；
@@ -243,6 +245,9 @@ stages:
 - `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
 - 已有图纸的目录会拒绝重复 `convert`，返回 `PatchedDeckConflict`。优先复用原图纸或换目录。确认替换时可用 `convert 原稿.pptx -o source --force`，回执 `summary.overwrite_backup_rev` 给出备份号。外部文件中的平铺或额外裁切会在转换损失中注明。
 - `patch rollback source --rev 2` 恢复该版本的入口、页面、图片及蓝图来源，保留递增的图纸版本号。旧快照缺少来源时按 untracked 处理。回滚不改写蓝图文件，若它已变化，导出会提示 StaleBlueprint。
+- `compile` 的 `page_layouts` 按页列出宏或布局路径。核验导出遇到宏截断会停止，按 `truncated_details` 拆页或用布局完整保留后再编译。
+- 交付用 `export deck -o 成品.pptx --verify shots`。仅普通导出为 unchecked。回执含 pptx_sha256，`audit 成品.pptx --deck deck` 用最近回执核对图纸和成品，查看 delivery.layout_verified。该值只覆盖版面核验。图片缩小提示 image_scale 给出 contain 图片实际显示宽高（pt）及相对原图的缩放百分数，结合图内文字按需放大。
+- `audit` 的 regions_per_mille 给出上部宽文本和主要非整页图片的候选位置，顺序为左、上、宽、高，各占画布对应维度的千分比。按代表页判断是否合用。
 - 普通 `export` 和 `export --verify` 都检查页面完整性、引用图片和保存后的实际页数。缺页、零页、图片引用失效时保留既有成品。不能用 `patch delete` 删除最后一页。
 - `check --json` 保留静态错误。浏览器检查状态为 `complete / partial / unavailable / disabled`，`dom.checked / skipped / contrast_unknown` 均为页码。单页浏览器异常不阻断后续页面，未检查部分不视作通过。CLI 的 `elapsed_ms` 记录命令执行时间，不含 Python 启动、模型、排队或上传。
 - `patch list deck -p 1,3,5` 只读查询最多四页，按传入顺序去重，结果在 pages。可加 --id 只取相同对象。写入操作仍只接受单页。整套重编优先换目录，确认覆盖才用 compile --force 备份后重编。
@@ -270,3 +275,7 @@ stages:
 ```
 
 **三个轻量核对点**：① **开工时**分清内容源/设计源落盘（有歧义一次确认）；② **切换版本时**回看目录与隔离边界，避免 A 版增补串入 B 版；③ **交付前**配合 `audit` 逐项核对份数、内容保真与禁止项，未核实处如实说明。
+
+### 截图清晰度
+
+普通 RGB 或 RGBA PNG 用 `fit: {mode: contain}` 时，导出器按实际显示区域放置原图，保留源像素。带边框、旋转、蒙版、裁剪、动画或特殊元数据的图片仍走原渲染路径。原分辨率便于放大查看，放映时仍需保证图上文字足够大。

@@ -163,7 +163,7 @@ def _series(spec, page, top, bottom, dark, meta, header):
 
     def image(i, box):
         item = items[i]
-        mode = item.get("image_fit") or "cover"
+        mode = item.get("image_fit") or "contain"
         if mode not in ("cover", "contain"):
             raise ValueError(f"P{page} items[{i}].image_fit: use cover or contain")
         if min(box[2:]) < 70:

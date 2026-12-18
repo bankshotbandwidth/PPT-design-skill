@@ -17,12 +17,26 @@ import run_1017 as base
 import run_deerflow
 
 CASES = ("J", "E3", "E2", "E5", "L", "E4", "E7", "E10", "E8", "E9", "E1", "T", "W", "X", "Y")
+# Additional layout probes do not change the denominator of the frozen 15 cases.
+LAYOUT_CASES = {
+    "A": "用文档和图片制作一次技术分享，选2号主题。目录七项中英双语，按概览、采集、处理、服务、界面、案例、总结组织；"
+         "其中一页左边列四条设计原则，右边展示采集、传输、处理、服务、展示五层。保留所有图片，必要时拆页。直接生成。",
+    "B": "按参考 PPT 的视觉风格和两份文档制作项目汇报。附件图片作为独立的技术示意附录，保留全部原图，"
+         "图内有标题的不要重复。含一页带副标题的分组总览和一页架构大图，细节需要看清。直接生成。",
+}
 # E6 continues E3. T is a separate control with an actual picture to edit.
 CORE = ("E10", "E2", "E3", "E1", "E4", "E7", "E9", "E8", "T", "E5")
 PROMPTS = json.loads(Path(__file__).with_name("deerflow_prompts.json").read_text(encoding="utf-8"))
 
 
 def arguments(label):
+    if label in LAYOUT_CASES:
+        source, = base.CASES.glob("E2_*")
+        reference, = base.CASES.glob("E7_*")
+        files = ([source / "source_doc.md"] if label == "A" else
+                 [*sorted(reference.glob("doc*.md")), *sorted(reference.glob("*.pptx"))])
+        files.extend(sorted((source / "images").glob("*.png")))
+        return ["--prompt", LAYOUT_CASES[label], *[part for f in files for part in ("--input", str(f))]]
     if label in PROMPTS:
         args = ["--prompt", PROMPTS[label]]
         if label == "T":
@@ -92,8 +106,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--list", action="store_true", help="List scenarios offline")
-    mode.add_argument("--run", nargs="+", choices=(*CASES, "all", "core"), help="Live requests to configured model")
-    mode.add_argument("--worker", choices=CASES, help=argparse.SUPPRESS)
+    mode.add_argument("--run", nargs="+", choices=(*CASES, *LAYOUT_CASES, "all", "core"), help="Live requests to configured model")
+    mode.add_argument("--worker", choices=(*CASES, *LAYOUT_CASES), help=argparse.SUPPRESS)
     parser.add_argument("--core-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--jobs", type=int, default=1, choices=range(1, 6))
     parser.add_argument("--summary-tokens", type=int, default=0, help="Native DeerFlow trigger, 0 disables")

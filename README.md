@@ -1,4 +1,8 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.3）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.4）
+
+新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
+
+V4.4 逐页优先使用 29 个内置宏，复杂内容用弹性布局，自由画布保留给特殊构图。运行 `python scripts/byd_ppt.py example` 查看适用场景。用 `export --verify` 核验后导出，交付前可用 `audit 成品.pptx --deck deck` 复核文件与图纸。详见[实施方案](docs/V4.4-LAYOUT-PLAN.md)和[实测对照](docs/EVAL-v4.4.md)。
 
 ## 换电脑运行 V4
 

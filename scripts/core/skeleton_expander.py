@@ -182,7 +182,7 @@ def _balance_display_title(raw_title: Any, font_size: float, box_w: float) -> st
         if any(right.startswith(cj) for cj in lead_conj):
             cost -= 0.16
         elif s[k - 1] == " " or s[k] == " ":
-            cost -= 0.10
+            cost -= 0.28  # Prefer the author's word boundary over equal line lengths.
         if right[0] == "的":
             cost += 0.24
         if s[k - 1 : k + 1] in _PROTECTED_CJK_COMPOUNDS:
@@ -3259,9 +3259,13 @@ def _compile_blueprint_locked(
     if brand_id:
         pptd_obj["brandId"] = brand_id
 
+    if deck_meta.get("truncated_details"):
+        pptd_obj["truncatedPages"] = sorted({row["page"] for row in deck_meta["truncated_details"]})
     write_compiled_deck(out_dir, pptd_obj, rendered_pages)
     report.update({
         "pages": len(page_refs),
+        "page_layouts": [s.get("macro") or "+".join(k for k in ("layout", "elements") if k in s)
+                         for s in slides_in],
         "theme_id": theme_id,
         "layout_profile": layout_profile,
         "resolved_variants": list(deck_meta.get("resolved_variants") or []),

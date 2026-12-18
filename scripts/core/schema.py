@@ -684,6 +684,66 @@ def _table_grid_error(rows: list, columns: int) -> str | None:
     return None
 
 
+def _layout_geometry(page, boxes, rel, issues):
+    """Use declared layout slots and actual rules. Hand-drawn panels are hints only."""
+    by_id = {eid: box for eid, _, _, box in boxes}
+    body = page.get("bodyBounds")
+    shared = isinstance(body, list) and len(body) == 4 and all(isinstance(v, (int, float)) for v in body)
+    top = by_id.get("header_rule")
+    bottom = by_id.get("so_what_bg", by_id.get("footer_rule"))
+    origins = {}
+    panels = []
+    for eid, kind, el, box in boxes:
+        x, y, w, h = box
+        if eid.startswith("watermark_"):
+            continue
+        # A duplicate text slot is unambiguous even when the browser is unavailable.
+        if kind == "text" and isinstance(el.get("content"), dict) and str(el["content"].get("text") or "").strip():
+            key = tuple(box)
+            if key in origins:
+                issues.append(CheckIssue("Error", "DuplicateTextSlot", rel, eid,
+                                         f"与 {origins[key]} 共用同一文本框位置，请换行或重新分配网格。"))
+            origins[key] = eid
+        slot = el.get("layoutBounds")
+        if isinstance(slot, list) and len(slot) == 4 and all(isinstance(v, (int, float)) for v in slot):
+            sx, sy, sw, sh = slot
+            spill = max(sx-x, sy-y, x+w-sx-sw, y+h-sy-sh)
+            if spill > .5:
+                issues.append(CheckIssue("Error", "LayoutOverflow", rel, eid,
+                                         f"超出布局区域 {slot} 达 {spill:.1f} pt，请增大分配空间或拆页。"))
+        if shared and eid not in {"action_title", "page_subtitle", "kicker", "motif_bar",
+                                  "header_rule", "footer_rule", "footer_page", "footer_left", "brand_logo"} and not (
+                eid.startswith(("hdr_pill_", "so_what_")) or kind == "line"):
+            # Whitespace belongs to the designer. Only crossing a physical boundary is a hard error.
+            for rule, intrusion, shift, direction in (
+                (top, top and top[1]-y, body[1]-y, "下"),
+                (bottom, bottom and y+h-bottom[1], y+h-body[1]-body[3], "上"),
+            ):
+                if not rule or intrusion <= .1 or x+w <= rule[0] or x >= rule[0]+rule[2]:
+                    continue
+                decorative = kind == "shape" and (min(w, h) <= 4 or w >= body[2] and h >= body[3])
+                issues.append(CheckIssue("Warning" if decorative else "Error", "ChromeCollision", rel, eid,
+                    f"正文侵入{'页眉' if direction=='下' else '页脚或结论区'} {intrusion:.1f} pt。"
+                    f"建议向{direction}移 {max(shift, intrusion):.1f} pt 或省略 layout.bounds。"))
+        if kind == "shape" and slot is None and el.get("shapeName", "rect") in ("rect", "roundRect"):
+            panels.append((eid, x, y, w, h))
+
+    # Repeated rows partially escaping a larger drawn panel. Never infer ownership for export.
+    if page.get("pageType") != "content" or len(panels) < 4:
+        return
+    for i, (parent, x, y, w, h) in enumerate(panels):
+        rows = {}
+        for eid, xx, yy, ww, hh in panels[i+1:]:
+            if x < xx and xx+ww < x+w and y < yy < y+h and w/2 < ww and 8 < hh < h/2:
+                rows.setdefault((round(xx), round(ww), round(hh)), []).append((eid, yy+hh))
+        for group in rows.values():
+            if len(group) >= 3 and sum(end <= y+h for _, end in group) >= 2:
+                for eid, end in group:
+                    if end > y+h+1:
+                        issues.append(CheckIssue("Warning", "PanelSpill", rel, eid,
+                            f"同列色块越过 {parent} 底边 {end-y-h:.1f} pt，请确认是否有意跨框。"))
+
+
 def validate_deck_static(
     deck_dir: Path,
     page_spec: str | None = None,
@@ -765,6 +825,7 @@ def validate_deck_static(
 
         seen_ids: set[str] = set()
         card_rects: list[tuple[float, float, bool]] = []
+        boxes = []
 
         for idx, el in enumerate(elements):
             if not isinstance(el, dict):
@@ -821,6 +882,7 @@ def validate_deck_static(
             if not bounds_ok:
                 continue
             bx, by, bw, bh = coerced
+            boxes.append((el_id, etype, el, coerced))
             if bw <= 0 or bh <= 0:
                 issues.append(CheckIssue("Error", "OutOfRange", rel, el_id, f"Non-positive bounds width/height: {bounds}"))
             # Allow deliberate full-bleed on background images/shapes; warn on text/table/chart outside canvas
@@ -895,6 +957,7 @@ def validate_deck_static(
             elif etype == "chart":
                 _validate_chart(el, theme_colors, issues, rel)
 
+        _layout_geometry(pdata, boxes, rel, issues)
         # Anti-AI-Card-Slop editorial warning (distinguish repetitive equal-sized cards from asymmetric borderless Bento)
         if len(card_rects) >= 4:
             size_buckets = {(round(w / 24.0), round(h / 24.0)) for w, h, _ in card_rects}
@@ -1390,7 +1453,8 @@ def check_blueprint_version(root: Path) -> str:
     return "current"
 
 
-def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None = None) -> str | None:
+def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None = None,
+                       fingerprint: str | None = None, receipt: dict | None = None) -> str | None:
     """Record the latest exported PPTX path & deck version in .deck_state.json (best-effort)."""
     try:
         prev = read_deck_state(deck_root)
@@ -1400,7 +1464,8 @@ def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None =
         prev["last_export"] = {
             "path": str(out_pptx),
             "version": int(prev.get("version") or 1),
-            "fingerprint": compute_deck_fingerprint(deck_root),
+            "fingerprint": fingerprint or compute_deck_fingerprint(deck_root),
+            **(receipt or {}),
         }
         atomic_write_text(deck_root / DECK_STATE_FILE, json.dumps(prev, ensure_ascii=False, indent=2))
         fingerprint = prev["last_export"]["fingerprint"]
@@ -1409,6 +1474,26 @@ def record_deck_export(deck_root: Path, out_pptx: Path, *, report: dict | None =
         return fingerprint
     except OSError:
         return None
+
+
+def delivery_status(deck: Path, output: Path) -> dict:
+    """Recheck both files, without treating a remembered path as proof of identity."""
+    entry = find_pptd_entry(deck)
+    if not entry:
+        raise ValueError("Expected a .pptd file or deck directory")
+    root = entry.parent
+    last = (read_deck_state(root) or {}).get("last_export") or {}
+    if not last.get("pptx_sha256"):
+        return {"status": "no_receipt", "layout_verified": False}
+    try:
+        check_blueprint_version(root)
+    except StaleBlueprint:
+        return {"status": "blueprint_changed", "layout_verified": False}
+    same_deck = last.get("fingerprint") == compute_deck_fingerprint(root)
+    same_file = last["pptx_sha256"] == _sha256_file(output)
+    return {"same_deck": same_deck, "same_file": same_file,
+            "status": last.get("verification", "unchecked") if same_deck and same_file else "changed",
+            "layout_verified": bool(same_deck and same_file and last.get("layout_verified"))}
 
 
 def check_compile_overwrite_guard(out_dir: Path, *, force: bool = False, operation: str = "compile") -> int | None:

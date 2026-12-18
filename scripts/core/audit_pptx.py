@@ -1161,6 +1161,16 @@ def _describe(page, *, anchor_limit: int | None = 6):
             "anchors": [(k, box) for k, box, _ in shown_geo]}
     if is_trunc:
         desc["anchors_total"] = len(geo)
+    # Keep the main content visible even behind many decorative master shapes.
+    texts = [b for k, b, _ in geo if k == "text" and b[2] >= 250 and b[1] < 350]
+    pictures = [b for k, b, _ in geo if k == "image" and b[2]*b[3] < 950000]
+    regions = {}
+    if texts:
+        regions["upper_text"] = max(texts, key=lambda b: b[2]*b[3])
+    if pictures:
+        regions["largest_image"] = max(pictures, key=lambda b: b[2]*b[3])
+    if regions:
+        desc["regions_per_mille"] = regions
     return desc
 
 

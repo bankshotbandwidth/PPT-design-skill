@@ -17,6 +17,15 @@ import run_deerflow_suite as suite
 
 
 class DeerFlowTests(unittest.TestCase):
+    def test_layout_cases_reuse_sanitized_inputs(self):
+        for label in ("A", "B"):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                turns, files = base.prepare(base.parse_args(suite.arguments(label)), Path(tmp))
+                self.assertEqual(len(turns), 1)
+                self.assertEqual(sum(f.endswith(".png") for f in files), 5)
+                self.assertEqual(sum(f.endswith(".pptx") for f in files), int(label == "B"))
+                self.assertEqual(sum(f.endswith(".md") for f in files), 1 if label == "A" else 2)
+
     def test_frozen_suite_prepares_all_inputs_offline(self):
         self.assertEqual(len(set(suite.CASES)), 15)
         for label in suite.CASES:
