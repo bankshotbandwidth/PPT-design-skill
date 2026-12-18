@@ -246,7 +246,12 @@ def resolve_deck_theme_and_brand(
 
     if isinstance(bp.get("theme_override"), dict):
         for k, v in bp["theme_override"].items():
-            if isinstance(v, dict) and isinstance(theme_block.get(k), dict):
+            if k == "textStyles" and isinstance(v, dict):
+                for name, fields in v.items():
+                    if not isinstance(fields, dict):
+                        raise ValueError(f"theme_override.textStyles.{name} requires a mapping")
+                    theme_block[k].setdefault(name, {}).update(fields)
+            elif isinstance(v, dict) and isinstance(theme_block.get(k), dict):
                 theme_block[k].update(v)
             elif k == "chartPalette":
                 if not isinstance(v, list) or not v or not all(isinstance(c, str) and c.strip() for c in v):

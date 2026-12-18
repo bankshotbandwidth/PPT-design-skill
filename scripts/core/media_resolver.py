@@ -29,6 +29,17 @@ class DeckMediaLocalizer:
             self.missing_media.append(ref)
             self.missing_media_details.append({"ref": ref, "searched": searched})
 
+    def image_ratio(self, ref: str) -> float | None:
+        """Read only the header of an already localized raster. Pillow is optional at compile time."""
+        if ref not in self.copied_media or Path(ref).suffix.lower() == ".svg":
+            return None
+        try:
+            from PIL import Image
+            with Image.open(self.media_dir / Path(ref).name) as image:
+                return image.width / image.height
+        except (ImportError, OSError, ValueError):
+            return None
+
     def localize_ref(self, ref_str: Any) -> str:
         s = str(ref_str or "").strip()
         if not s:

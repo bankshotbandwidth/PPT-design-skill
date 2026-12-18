@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     def emit(payload):
         payload["command"] = args.cmd
         payload["elapsed_ms"] = round((perf_counter() - started) * 1000, 1)
-        print(json.dumps(payload, ensure_ascii=False))
+        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
     missing = _find_missing_deps(args.cmd, include_playwright=not getattr(args, "no_dom", False))
     if missing:
@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             emit({"ok": False, "error": str(exc), "error_type": "DeckConcurrentWriteConflict", **getattr(exc, "details", {})})
             return 1
         emit({"ok": False, "error": str(exc), "error_type": type(exc).__name__,
-              **({"exported": False, "layout_verified": False, "verification": "failed"}
+              **({"exported": False, "layout_verified": False, "verification": "failed", "layout_status": "blocked"}
                  if args.cmd == "export" else {})})
         return 1
 
@@ -337,10 +337,10 @@ def _run(args, emit) -> int:
                     # JSON issues already carry the details. Avoid duplicating the entire failure.
                     checked.pop("lines", None)
                     emit({**checked, "error_type": "CheckError", "exported": False,
-                          "layout_verified": False, "verification": "failed"})
+                          "layout_verified": False, "verification": "failed", "layout_status": "blocked"})
                     return 1
                 report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
-                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale") if k in checked})
+                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
                 checked_version=checked_version,

@@ -227,6 +227,7 @@ def query_curated_media(
     scenario: str | None = None,
     tone: str | None = None,
     top: int = 6,
+    *, palette: dict | None = None,
 ) -> list[dict[str, Any]]:
     """Query offline curated_media manifest with semantic synonym expansion & zero-empty fallback."""
     if not MANIFEST_PATH.is_file():
@@ -243,7 +244,7 @@ def query_curated_media(
     scen_q = _normalize_scenario(scenario)
     tone_q = (tone or "").strip().lower()
 
-    scored: list[tuple[bool, float, int, dict[str, Any]]] = []
+    scored: list[tuple[bool, float, int, int, dict[str, Any]]] = []
     fallback_pool: list[tuple[float, int, dict[str, Any]]] = []
     order_idx = 0
 
@@ -287,12 +288,21 @@ def query_curated_media(
             item["terms"] = (direct or related)[:3]
             # Subject evidence outranks any combination of style and scenario bonuses.
             score = len(direct) + 0.25 * min(3, len(related)) + scen_bonus + cool_bonus + style_adj
-            scored.append((not direct, -score, order_idx, item))
+            # Break semantic ties using catalog metadata, without decoding the images.
+            distance = 0
+            if palette and it.get("accent"):
+                try:
+                    rgb = bytes.fromhex(it["accent"].lstrip("#"))
+                    distance = min(sum((x-y)**2 for x, y in zip(rgb, bytes.fromhex(palette[k].lstrip("#"))))
+                                   for k in ("primary", "accent") if palette.get(k))
+                except (ValueError, AttributeError):
+                    pass
+            scored.append((not direct, -score, distance, order_idx, item))
 
     limit = max(1, min(20, int(top)))
     if scored:
         scored.sort()
-        return [row[3] for row in scored[:limit]]
+        return [row[-1] for row in scored[:limit]]
 
     # Zero-empty fallback: always return best scenario/tone candidates so the agent never gives up on visuals
     fallback_pool.sort(key=lambda x: (x[0], x[1]))

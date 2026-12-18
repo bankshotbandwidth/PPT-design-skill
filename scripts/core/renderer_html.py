@@ -1369,6 +1369,45 @@ def _compute_overview_metrics(
     }
 
 
+def _preview_cache(out_base):
+    try:
+        cached = json.loads((Path(out_base) / ".preview-cache.json").read_text("utf-8"))
+        return cached if isinstance(cached, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _cached_image(record, key, path):
+    return (key and isinstance(record, dict) and record.get("key") == key and path.is_file()
+            and record.get("sha") == hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def _engine_stamp(launch):
+    engine = launch.get("executable_path")
+    return (str(engine), Path(engine).stat().st_mtime_ns) if engine else None
+
+
+class CheckedFrames:
+    """Stage HiDPI renders privately during inspection. Publish only after the whole check passes."""
+    scale = 2.0
+
+    def __init__(self, out, temp, root):
+        self.out, self.temp, self.root = Path(out), Path(temp), root
+        self.cached = _preview_cache(out)
+        self.files, self.frames = {}, {}
+        self.engine = _engine_stamp(get_browser_launch_args())
+
+    def capture(self, page, number, html):
+        key = _preview_key(html, self.scale, self.engine, self.files, self.root)
+        if not key or _cached_image(self.cached.get(str(number)), key, self.out / "pages" / f"page-{number}.png"):
+            return
+        if not page.evaluate("() => [...document.images].every(i => i.naturalWidth > 0)"):
+            return
+        staged = self.temp / f"frame-{number}.png"
+        page.screenshot(path=str(staged), full_page=False, timeout=5000)
+        self.frames[number] = (key, staged)
+
+
 def render_deck_screenshots(
     deck_dir: Path,
     out_dir: Path | None = None,
@@ -1377,7 +1416,7 @@ def render_deck_screenshots(
     make_sheet: bool = True,
     refresh: bool = False,
     update_sheet: bool = False,
-    *, browser=None,
+    *, browser=None, checked_frames=None,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
     pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
@@ -1397,17 +1436,10 @@ def render_deck_screenshots(
     saved_paths: list[Path] = []
 
     cache_file = out_base / ".preview-cache.json"
-    try:
-        cached = json.loads(cache_file.read_text("utf-8"))
-        if not isinstance(cached, dict):
-            cached = {}
-    except (OSError, ValueError):
-        cached = {}
+    cached = _preview_cache(out_base)
     reused, rendered, files = [], [], {}
     launch = get_browser_launch_args()
-    engine = launch.get("executable_path")
-    if engine:
-        engine = (str(engine), Path(engine).stat().st_mtime_ns)
+    engine = _engine_stamp(launch)
     with ExitStack() as stack:
         page = None
         for pnum, _rel, pdata in loaded_pages:
@@ -1416,9 +1448,15 @@ def render_deck_screenshots(
             png_path = pages_out / f"page-{pnum}.png"
             saved_paths.append(png_path)
             record = cached.get(str(pnum))
-            if (not refresh and key and isinstance(record, dict) and record.get("key") == key
-                    and png_path.is_file() and record.get("sha") == hashlib.sha256(png_path.read_bytes()).hexdigest()):
+            if not refresh and _cached_image(record, key, png_path):
                 reused.append(pnum)
+                continue
+            frame = checked_frames.frames.get(pnum) if checked_frames else None
+            if frame and frame[0] == key:
+                data = frame[1].read_bytes()
+                png_path.write_bytes(data)
+                cached[str(pnum)] = {"key": key, "sha": hashlib.sha256(data).hexdigest()}
+                rendered.append(pnum)
                 continue
             if page is None:
                 temp = stack.enter_context(TemporaryDirectory(dir=pages_out))

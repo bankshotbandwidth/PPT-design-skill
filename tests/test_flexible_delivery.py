@@ -57,6 +57,125 @@ class FlexibleDelivery(unittest.TestCase):
     def export(self, *args, ok=True):
         return self.cli('export', self.deck, '-o', self.out, *args, ok=ok)
 
+    def test_quick_guide_is_composable(self):
+        result = self.cli('example', 'quick', 'image_left_points', '--theme', '2', '--query', '电池')
+        self.assertEqual(len(result['guide']), 29)
+        self.assertIn('points[{heading,body}]', result['guide']['image_left_points'])
+        self.assertIn('visual_options', result)
+        self.assertIn('image_left_points', result['examples'])
+        self.assertIn('image_left_points', example_result(ROOT, ['image_left_point'])['suggestions']['image_left_point'])
+        from scripts.core.design_examples import lookup_fields
+        fields = lookup_fields(ROOT, ['sample.image_fit', 'image_fitt'])
+        self.assertEqual(fields['leaf_only'], {'sample.image_fit': 'image_fit'})
+        self.assertIn('image_fit', fields['suggestions']['image_fitt'])
+        self.assertFalse(fields['ok'])
+
+    def test_aligned_columns_keep_explicit_sizing(self):
+        a, b = [dict(type='col', children=[dict(title=str(i), body='正文') for i in range(n)])
+                for n in (3, 4)]
+        slide = dict(title='目录', section='目录', layout=dict(type='row', children=[a, b]))
+        self.make(slide)
+        page = self.pages[0]['elements']
+        self.assertEqual(sum(e.get('content', {}).get('text') == '目录' for e in page), 1)
+        rows = [e['layoutBounds'][1] for e in page if e['elementId'].endswith('_body')]
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(rows[:3], rows[3:6])
+        a['children'][0]['height'] = 110
+        self.make(slide)
+        self.assertEqual(next(e['layoutBounds'][3] for e in self.pages[0]['elements']
+                              if e['elementId'].endswith('_body')), 110)
+
+    def test_metric_peers_share_spare_height_unless_author_overrides(self):
+        row = [dict(title='同一口径', metric=m, surface='card', body='原始说明') for m in ('45 天', '100%', '待定')]
+        slide = dict(title='进度', layout=dict(type='row', children=row))
+        def metrics():
+            self.make(slide)
+            return [e for e in self.pages[0]['elements'] if e['elementId'].endswith('_metric')]
+        auto = metrics()
+        self.assertEqual(len(auto), 3)
+        self.assertEqual(len({m['content']['fontSize'] for m in auto}), 1)
+        self.assertGreater(auto[0]['content']['fontSize'], 36)
+        row[0]['metric_size'] = 22
+        explicit = metrics()
+        self.assertEqual(explicit[0]['content']['fontSize'], 22)
+        self.assertGreater(auto[0]['bounds'][1], explicit[0]['bounds'][1])
+
+    def test_reference_paragraph_styles_are_reusable(self):
+        from pptx.util import Pt
+        from pptx.dml.color import RGBColor
+        from scripts.core.audit_pptx import audit_pptx
+        deck = Presentation()
+        deck.slide_width, deck.slide_height = Pt(960), Pt(540)
+        for color, size in [('102030', 32), ('163560', 22), ('163560', 22), ('102030', 32)]:
+            sl = deck.slides.add_slide(deck.slide_layouts[6])
+            sl.background.fill.solid()
+            sl.background.fill.fore_color.rgb = RGBColor.from_string('F2F5FA')
+            p = sl.shapes.add_textbox(Pt(48), Pt(40), Pt(820), Pt(40)).text_frame.paragraphs[0]
+            p.text = '示例标题'
+            p.font.size = Pt(size)
+            p.font.color.rgb = RGBColor.from_string(color)
+        deck.save(self.out)
+        self.assertNotIn('design', audit_pptx(self.out))
+        design = audit_pptx(self.out, outline=True)['design']
+        self.assertEqual(design['matching_pages'], 2)
+        self.assertNotIn('示例标题', str(design))
+        bp = design['blueprint']
+        self.assertEqual(bp['theme_override']['colors']['text'], '#163560')
+        bp['slides'] = [dict(title='新标题', layout=dict(body='依据'))]
+        self.bp.write_text(yaml.safe_dump(bp, allow_unicode=True), encoding='utf8')
+        compile_blueprint_to_pptd(self.bp, self.deck, {})
+        style = yaml.safe_load((self.deck/'deck.pptd').read_text(encoding='utf8'))['theme']['textStyles']['pageTitle']
+        self.assertEqual(style['fontSize'], 22)
+        self.assertTrue(style['bold'] and style['fontFamily'])
+        for sl in deck.slides:
+            sl.background.fill.fore_color.rgb = RGBColor.from_string('163560')
+        deck.save(self.out)
+        self.assertNotIn('blueprint', audit_pptx(self.out, outline=True)['design'])
+
+    def test_caption_and_single_render(self):
+        from playwright.sync_api import Page
+        Image.new('RGB', (800, 800), '#604020').save(self.root/'sample.png')
+        Image.new('RGB', (1600, 400), '#586370').save(self.root/'wide.png')
+        figure = dict(title='原图', section='技术示意',
+                      layout=dict(elementType='image', src='sample.png', caption='图一'))
+        self.make(figure, dict(figure, source='原始来源', layout=dict(figure['layout'], src='wide.png')))
+        first, second = (p['elements'] for p in self.pages)
+        picture = next(e for e in first if e['elementType'] == 'image')
+        self.assertEqual(picture['bounds'][3], 456)
+        self.assertEqual(next(e['content']['text'] for e in first if e['elementId'] == 'footer_left'), '图一')
+        pic = next(e for e in second if e['elementType'] == 'image')
+        label = next(e for e in second if e['elementId'].endswith('_caption'))
+        self.assertAlmostEqual(label['bounds'][1] - pic['bounds'][1] - pic['bounds'][3], 8)
+        urls, goto = [], Page.goto
+        def track(page, url, **kwargs):
+            urls.append(url)
+            return goto(page, url, **kwargs)
+        with patch.object(Page, 'goto', track):
+            checked = self.export('--verify', self.shots)
+        self.assertEqual(checked['layout_status'], 'ready')
+        self.assertEqual(len(urls), 2)
+        self.assertEqual(checked['preview']['rendered_pages'], [1, 2])
+        with Image.open(self.shots/'pages/page-1.png') as shot:
+            self.assertEqual(shot.size, (1920, 1080))
+        self.assertTrue(any(s.text == '图一' for s in Presentation(self.out).slides[0].shapes if s.has_text_frame))
+        self.assertEqual(self.export()['layout_status'], 'unchecked')
+
+    def test_mixed_space_only_marks_asymmetric_empty_strips(self):
+        from scripts.core.checker import _mixed_space
+        from scripts.core.exporter_pptx import _layout_status
+        page = dict(bodyBounds=[0, 0, 600, 400], elements=[
+            dict(elementId='fig', elementType='image', bounds=[0, 0, 600, 310]),
+            dict(elementId='cap', elementType='text', bounds=[0, 320, 600, 20])])
+        self.assertIsNone(_mixed_space(page, {'fig': [170, 0, 430, 310], 'cap': [240, 320, 360, 340]}))
+        info = _mixed_space(page, {'fig': [0, 0, 360, 310], 'cap': [0, 320, 120, 340]})
+        self.assertEqual(info, {'side': 'right', 'empty_pct': 40})
+        pages = [(3, 'third', {})]
+        report = dict(mixed_space=[info], issues=[{'type': 'ColumnBalance', 'file': 'third'}])
+        self.assertEqual(_layout_status(report, pages, 'verified'), {'layout_status': 'ready'})
+        report['issues'].append({'type': 'TextOcclusion', 'file': 'third'})
+        self.assertEqual(_layout_status(report, pages, 'verified'), {'layout_status': 'review', 'review_pages': [3]})
+        self.assertEqual(_layout_status(report, pages, 'partial')['layout_status'], 'partial')
+
     def test_seven_and_five_without_truncation(self):
         slides = yaml.safe_load((ROOT/'references/flexible-layouts.yaml').read_text(encoding='utf8'))['slides']
         report = self.make(*slides)

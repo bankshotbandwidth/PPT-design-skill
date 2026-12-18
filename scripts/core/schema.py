@@ -402,7 +402,7 @@ def contrast_ratio(hex1: str, hex2: str) -> float:
 def load_yaml_safe(path: Path) -> tuple[Any, str | None]:
     try:
         raw = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(raw)
+        data = yaml.load(raw, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
         return data, None
     except Exception as exc:
         return None, str(exc)

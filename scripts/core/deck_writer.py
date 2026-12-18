@@ -34,6 +34,12 @@ def compose_slide_page(
     """Compose one slide in memory (macro OR elastic layout + elements + connectors) without writing files."""
     deck_meta["_cur_page"] = idx
     spec_copy = media_localizer.localize_slide_spec(slide_spec, idx, deck_meta)
+    # Avoid drawing a repeated heading twice. Preserve different qualifiers and all raw artwork.
+    if spec_copy.get("title") and (spec_copy.get("macro") or spec_copy.get("layout")):
+        title = " ".join(str(spec_copy["title"]).casefold().split())
+        for key in ("section", "kicker", "subtitle"):
+            if title and " ".join(str(spec_copy.get(key, "")).casefold().split()) == title:
+                spec_copy.pop(key)
 
     macro = spec_copy.get("macro")
     if macro and macro in macro_registry:
@@ -47,7 +53,7 @@ def compose_slide_page(
             style_warnings,
         )
     elif "elements" in spec_copy or "layout" in spec_copy:
-        from .layout_solver import LayoutSolver, solve_connectors
+        from .layout_solver import LayoutSolver, fit_figure_chrome, solve_connectors
 
         is_dark_slide = bool(spec_copy.get("dark", False)) or is_dark_theme
         bg_default = {"type": "solid", "color": "$darkBg" if is_dark_slide else "$bg"}
@@ -83,11 +89,17 @@ def compose_slide_page(
         else:
             body_bounds = [48.0, 48.0, 864.0, 444.0]
 
-        solver = LayoutSolver(is_dark=is_dark_slide, localize_image=media_localizer.localize_ref)
+        solver = LayoutSolver(is_dark=is_dark_slide, localize_image=media_localizer.localize_ref,
+                              image_ratio=media_localizer.image_ratio)
         if isinstance(spec_copy.get("layout"), dict):
             ly_spec = spec_copy["layout"]
+            if use_chrome:
+                body_bounds = fit_figure_chrome(
+                    spec_copy, els_out, deck_meta.get("page_title_style", {}), body_bounds)
             ly_bounds = list(ly_spec.get("bounds") or body_bounds)
             solver.solve_node(ly_spec, ly_bounds)
+            if use_chrome and ly_spec.get("caption") and not ly_spec.get("inset"):
+                solver.fit_figure_footer(els_out, body_bounds)
             els_out.extend(solver.elements)
 
         raw_els = spec_copy.get("elements")

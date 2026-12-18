@@ -14,7 +14,7 @@ from PIL import Image
 from pptx import Presentation
 from pptx.oxml.ns import qn
 
-from .converter_pptx import picture_bytes, slide_background, visible_shapes
+from .converter_pptx import _slide_scheme, _solid, picture_bytes, slide_background, visible_shapes
 
 _SIGN_MAP = str.maketrans({"−": "-", "－": "-", "＋": "+"})
 _NUM_TOKEN_RE = re.compile(r"^([¥$€±+−－＋\-]?)(\d[\d,]*(?:\.\d+)?)(.*)$")
@@ -482,7 +482,78 @@ def _normalize_geometry(geo: list[tuple[str, tuple[int, ...], float]]) -> list[t
     return norm
 
 
-def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
+def _ink(node, scheme):
+    try:
+        fill = _solid(node, scheme) or {}
+        return fill.get("color") if fill.get("alpha", 1) == 1 else None
+    except (ValueError, TypeError, IndexError):
+        return None
+
+
+def _sample_heading(sample, xml, rect, scheme, width):
+    """Collect explicit slide typography only. Never transplant template text or fonts."""
+    if not xml.xpath("./p:txBody/a:p/a:r/a:t"):
+        return
+    para = xml.find("./" + qn("p:txBody") + "/" + qn("a:p"))
+    default = para.find("./" + qn("a:pPr") + "/" + qn("a:defRPr"))
+    run = para.find("./" + qn("a:r") + "/" + qn("a:rPr"))
+    styles = [node for node in (run, default) if node is not None]
+    size = next((node.get("sz") for node in styles if node.get("sz")), "")
+    if not re.fullmatch(r"\d{1,6}", size) or not width:
+        return
+    pt = round(int(size) * 9.6 / width, 1)
+    ink = _ink(run, scheme) or _ink(default, scheme)
+    if rect[1] >= 230 and pt >= 18 and ink:
+        sample.setdefault("emphasis", []).append(ink)
+    if not (0 <= rect[1] < 230 and rect[2] >= 250) or pt < 16 or pt <= sample.get("pt", 0):
+        return
+    sample.update(pt=pt, bounds=list(rect), color=ink)
+
+
+def _design_summary(samples):
+    from .theme_engine import load_themes, contrast_ratio
+    # Covers often invert the body palette. Prefer recurring interior styles.
+    body = samples[1:-1] if len(samples) > 2 else samples
+    candidates = [s for s in body if s.get("pt")]
+    if not candidates:
+        return None
+    def style_key(s):
+        return s["pt"], s.get("color"), s.get("bg")
+    key, count = Counter(map(style_key, candidates)).most_common(1)[0]
+    sample = next(s for s in candidates if style_key(s) == key)
+    pt, ink, bg = key
+    design = {"sample_page": sample["page"], "matching_pages": count,
+              "title_per_mille": sample["bounds"], "title_pt_960": pt}
+    if not bg or not ink or contrast_ratio(ink, bg) < 4.5:
+        return design
+    dark = contrast_ratio(bg, "#FFFFFF") > contrast_ratio(bg, "#000000")
+    bg_key, ink_key = ("darkBg", "darkText") if dark else ("bg", "text")
+    choices = {k: t for k, t in load_themes().items() if (t.get("mode") == "dark") == dark}
+    if not choices:
+        return design
+    def distance(k):
+        colors = choices[k]["colors"]
+        return sum((x - y) ** 2 for name, target in ((bg_key, bg), (ink_key, ink))
+                   for x, y in zip(bytes.fromhex(colors[name][1:]), bytes.fromhex(target[1:])))
+    colors = {bg_key: bg, ink_key: ink}
+    if not dark and contrast_ratio(ink, "#FFFFFF") >= 4.5:
+        colors["primary"] = ink
+        emphasis = Counter(c for s in body for c in s.get("emphasis", []) if c != ink)
+        for c, repeats in emphasis.most_common():
+            if repeats >= 2 and min(contrast_ratio(c, x) for x in (bg, "#FFFFFF")) >= 4.5:
+                colors["primary"] = colors["accent"] = c
+                break
+        cover = samples[0].get("bg")
+        if cover and contrast_ratio(cover, "#FFFFFF") >= 4.5:
+            colors.update(darkBg=cover, darkText="#FFFFFF")
+    override = {"colors": colors}
+    if 18 <= pt <= 26:
+        override["textStyles"] = {"pageTitle": {"fontSize": pt}}
+    design["blueprint"] = {"theme_id": min(choices, key=distance), "theme_override": override}
+    return design
+
+
+def _read(path: Path, content: bool, *, hash_slide_images: bool = False, samples=None):
     prs = Presentation(str(path))
     unit = [prs.slide_width / 12700, prs.slide_height / 12700] * 2
     pages, records, unreadable = [], [], []
@@ -520,6 +591,10 @@ def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
         table_idx = 0
         note_txt = _slide_note_text(slide)
         layer, owner, bg = slide_background(slide)
+        if samples is not None:
+            scheme = _slide_scheme(slide)
+            background = bg.find(qn("p:bgPr")) if bg is not None else None
+            samples.append({"page": n, "bg": _ink(background, scheme)})
         if bg is not None and bg.find(qn("p:bgPr") + "/" + qn("a:blipFill")) is not None:
             geometry.append(("image", (0, 0, 1000, 1000), 0.0))
             image_record(owner, bg, {"page": n, "layer": layer, "id": "background"})
@@ -530,6 +605,8 @@ def _read(path: Path, content: bool, *, hash_slide_images: bool = False):
                 continue
             # Geometry is expressed in thousandths of canvas size, independent of slide units.
             rect = tuple(round(1000 * x / extent) for x, extent in zip(box, unit))
+            if samples is not None and layer == "slide" and shp.has_text_frame and not angle:
+                _sample_heading(samples[-1], xml, rect, scheme, unit[0])
             kind = xml.tag.split("}")[-1]
             for fill in xml.xpath("./p:spPr/a:solidFill/* | ./p:spPr/a:ln/a:solidFill/*"):
                 if fill.get("val"):
@@ -1283,7 +1360,8 @@ def audit_pptx(
 
     need_img_hash = reference is not None
     text_input = source is not None and Path(source).suffix.lower() in {".txt", ".md", ".csv"}
-    current = _read(output, source is not None and not text_input, hash_slide_images=need_img_hash)
+    samples = [] if outline else None
+    current = _read(output, source is not None and not text_input, hash_slide_images=need_img_hash, samples=samples)
     pages = current[0]
     report = {"pages": len(pages)}
     src_pages = None
@@ -1351,6 +1429,9 @@ def audit_pptx(
             for i, p in enumerate(pages, 1)
         ]
     if outline:
+        design = _design_summary(samples)
+        if design:
+            report["design"] = design
         report["outline"] = [
             {"page": i, "texts": p["texts"], "numbers": p["numbers"]}
             for i, p in enumerate(pages, 1)

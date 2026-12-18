@@ -241,6 +241,10 @@ stages:
 
 ## 转换、核验与增量预览
 
+- 借风格用 `audit 参考稿.pptx --outline`。design.title_per_mille 为标题框相对画布的千分比，title_pt_960 为标准宽度下的字号。可用时 design.blueprint 提供 theme_id 和 theme_override。textStyles 按样式内的字段覆盖，只改字号会保留字族、行高和字重。
+- 弹性页单图可用 `layout: {elementType: image, src: 图.png, caption: 说明}`。默认 contain，图注是原生可编辑文字。单图页标题较短且没有手动定位时可并排显示栏目与标题。高度受限时短图注可占用空闲的 footer_left。已有页脚、长图注或宽幅图保持随图排版。并排无框文字列在各项均放得下时共用行距，自定高度和权重优先。
+- layout_status 的 ready 表示机器版面核验完成。review 时看 review_pages，partial 与 unchecked 分别表示核验不完整与未核验，blocked 表示导出失败。事实比对看独立的 source_review。mixed_space 指图文正文区某一侧较大的空白带，empty_pct 按该方向尺寸计算。与 text_space、image_scale 一样，仅供观察。
+
 - 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。行内 `{...}` YAML 中含英文逗号（如 `1,248`）的文本必须加引号或改用块级写法，`compile` 会拦截空值异常键，并在 `style_warnings` 中提示宏或变体未消费的字段。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
 - `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。
 - 已有图纸的目录会拒绝重复 `convert`，返回 `PatchedDeckConflict`。优先复用原图纸或换目录。确认替换时可用 `convert 原稿.pptx -o source --force`，回执 `summary.overwrite_backup_rev` 给出备份号。外部文件中的平铺或额外裁切会在转换损失中注明。

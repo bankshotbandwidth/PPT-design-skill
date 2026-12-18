@@ -51,11 +51,13 @@ SLIDE_DOM_INSPECTOR_JS = """
   const issues = [];
   const space = [];
   const pictures = [];
+  const painted = Object.create(null);
   const density = [0, 0];
   let columnEnd = 0;
   const canvas = document.querySelector('.slide-canvas');
   if (!canvas) throw new Error('Missing slide canvas');
   const canvasTop = canvas.getBoundingClientRect().top;
+  const canvasLeft = canvas.getBoundingClientRect().left;
 
   function parseRgba(str) {
     if (!str) return [0, 0, 0, 0];
@@ -138,7 +140,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     const contentH = inner.scrollHeight;
     const contentW = inner.scrollWidth;
     // Track actual text in each column, excluding full-width titles, conclusions and footers.
-    if (rawTxt && boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < canvas.clientWidth / 2 &&
+    if (rawTxt && boxY >= 90 && boxY < canvas.clientHeight - 40 &&
         cs.transform === 'none' && !elId.startsWith('so_what_')) {
       const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
@@ -146,8 +148,13 @@ SLIDE_DOM_INSPECTOR_JS = """
         range.selectNodeContents(walker.currentNode);
         for (const r of range.getClientRects()) {
           if (r.width > 0 && r.height > 0) {
-            density[Number(boxX + boxW/2 >= canvas.clientWidth/2)] += r.width * r.height;
-            columnEnd = Math.max(columnEnd, r.bottom - canvasTop);
+            const box = painted[elId] || [Infinity, Infinity, -Infinity, -Infinity];
+            painted[elId] = [Math.min(box[0], r.left-canvasLeft), Math.min(box[1], r.top-canvasTop),
+                             Math.max(box[2], r.right-canvasLeft), Math.max(box[3], r.bottom-canvasTop)];
+            if (boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < canvas.clientWidth / 2) {
+              density[Number(boxX + boxW/2 >= canvas.clientWidth/2)] += r.width * r.height;
+              columnEnd = Math.max(columnEnd, r.bottom - canvasTop);
+            }
           }
         }
       }
@@ -368,6 +375,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
     const [fx, fy] = style.objectPosition.split(' ').map(v => parseFloat(v) / 100);
     const x = r.left + (r.width - w) * fx, y = r.top + (r.height - h) * fy;
+    painted[frame.dataset.id] = [x-canvasLeft, y-canvasTop, x+w-canvasLeft, y+h-canvasTop];
     for (let j = i + 1; j < allEls.length; j++) {
       const top = allEls[j];
       if (top.dataset.type !== 'shape') continue;
@@ -511,7 +519,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  return {issues, space, pictures, density, columnEnd};
+  return {issues, space, pictures, density, columnEnd, painted};
 }
 """
 
@@ -925,6 +933,38 @@ def sync_playwright():
     return start()
 
 
+def _mixed_space(page, painted):
+    """Report only substantial empty outer strips in the shared body, never block export."""
+    if not page.get("bodyBounds"):
+        return None
+    x, y, w, h = page["bodyBounds"]
+    if min(w, h) <= 0:
+        return None
+    regions, types = [], set()
+    for el in page["elements"]:
+        kind = el.get("elementType")
+        if kind not in ("text", "image", "chart", "table"):
+            continue
+        a, b, width, height = el["bounds"]
+        if b + height / 2 < y or b + height / 2 > y + h:
+            continue
+        left, top, right, bottom = painted.get(el["elementId"], (a, b, a + width, b + height))
+        if right <= x or left >= x+w or bottom <= y or top >= y+h:
+            continue
+        regions.append((left, top, right, bottom))
+        types.add(kind)
+    if len(types) < 2 or "text" not in types:
+        return None
+    left, top, right, bottom = zip(*regions)
+    gaps = {"left": (min(left)-x)/w, "right": (x+w-max(right))/w,
+            "top": (min(top)-y)/h, "bottom": (y+h-max(bottom))/h}
+    side = max(gaps, key=gaps.get)
+    opposite = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}[side]
+    if gaps[side] >= .25 and gaps[side] - gaps[opposite] >= .15:
+        return {"side": side, "empty_pct": round(100 * gaps[side])}
+    return None
+
+
 def check_deck_full(
     deck_dir: Path,
     page_spec: str | None = None,
@@ -961,22 +1001,28 @@ def check_deck_full(
     preview = {}
     spare = []
     small_images = []
+    mixed_space = []
     dom_end = None
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
         try:
-            from .renderer_html import build_page_html
+            from .renderer_html import CheckedFrames, build_page_html
             with TemporaryDirectory(dir=deck_root, prefix=".check_") as temp, sync_playwright() as pw:
                 browser = pw.chromium.launch(**get_browser_launch_args())
                 browser_version = browser.version
-                ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1)
-                ctx.route("**/*", make_intranet_route_blocker([]))
+                frames = CheckedFrames(preview_dir, temp, deck_root) if preview_dir is not None else None
+                ctx = browser.new_context(viewport={"width": w, "height": h},
+                                          device_scale_factor=frames.scale if frames else 1)
+                blocked = []
+                ctx.route("**/*", make_intranet_route_blocker(blocked))
                 page = ctx.new_page()
                 for pnum, rel, pdata in loaded_pages:
                     try:
                         stage = "render"
                         tf = Path(temp) / f"chk_{pnum}.html"
-                        tf.write_text(build_page_html(pptd, pdata, deck_root), encoding="utf-8")
+                        html = build_page_html(pptd, pdata, deck_root)
+                        tf.write_text(html, encoding="utf-8")
+                        blocked_before = len(blocked)
                         stage = "load"
                         page.goto(tf.as_uri(), wait_until="load", timeout=10000)
                         page.evaluate("() => document.fonts ? document.fonts.ready : Promise.resolve()")
@@ -984,6 +1030,9 @@ def check_deck_full(
                         readings = page.evaluate(SLIDE_DOM_INSPECTOR_JS)
                         if isinstance(readings, dict):
                             if pdata.get("pageType") == "content":
+                                gap = _mixed_space(pdata, readings.get("painted", {}))
+                                if gap:
+                                    mixed_space.append(dict(page=pnum, **gap))
                                 pictures = readings.get("pictures") or []
                                 if pictures:
                                     small = min(pictures, key=lambda p: p["scale"])
@@ -1007,6 +1056,12 @@ def check_deck_full(
                             issues.append(CheckIssue(f.get("severity", "Warning"), f.get("type", "DomWarning"),
                                                      rel, f.get("elementId", ""), f.get("detail", "")))
                         checked.append(pnum)
+                        if frames and len(blocked) == blocked_before and not any(i.severity == "Error" for i in issues):
+                            try:
+                                frames.capture(page, pnum, html)
+                            except Exception:
+                                # Fall back once to the standalone renderer, without retrying every inspection.
+                                frames = None
                     except Exception as exc:
                         issues.append(CheckIssue("Warning", "DomCheckError", rel,
                                                  detail=f"{stage}: {str(exc)[:200]}"))
@@ -1018,10 +1073,11 @@ def check_deck_full(
                 ctx.close()
                 dom_end = perf_counter()
                 if preview_dir is not None and checked and not any(i.severity == "Error" for i in issues):
-                    # Same browser, isolated HiDPI context. Preview failure cannot erase a valid check.
+                    # Missing or stale frames use the standalone renderer.
                     try:
                         from .renderer_html import render_deck_screenshots
-                        preview["preview"] = render_deck_screenshots(deck_dir, out_dir=preview_dir, browser=browser)
+                        preview["preview"] = render_deck_screenshots(
+                            deck_dir, out_dir=preview_dir, browser=browser, checked_frames=frames)
                     except Exception as exc:
                         preview["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
                 browser.close()
@@ -1058,6 +1114,7 @@ def check_deck_full(
         "dom_ms": round(((dom_end or perf_counter()) - dom_start) * 1000, 1),
         **preview,
         **({"text_space": spare[:3]} if spare else {}),
+        **({"mixed_space": sorted(mixed_space, key=lambda x: -x["empty_pct"])[:3]} if mixed_space else {}),
         **({"image_scale": sorted(small_images, key=lambda x: (-x["count"], x["scale"]))[:4]}
            if small_images else {}),
         "error_count": len(errors),

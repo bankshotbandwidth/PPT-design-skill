@@ -4,6 +4,10 @@
 
 ## 制稿前快速看图
 
+`ppt example quick --theme 2 --query "设备 研发" -o choices.jpg` 一次返回 29 个宏的用途、示例字段、常用弹性布局和本题素材。字段来自随包样例，方括号表示列表，花括号表示对象。需要具体值时把已有的宏名或变体名加在 quick 后。字段误拼看 suggestions，leaf_only 仅代表末级字段命中，完整定义用 --full。
+
+参考稿只借风格时，`ppt audit "参考.pptx" --outline` 优先从中间页提取反复出现的标题样式。核对 design.sample_page 与原件后，将 design.blueprint 合入蓝图根，用户已指定的颜色与字体优先。母版继承、图片背景或对比度不足时可能只有位置和字号，也可能无 design。严格套模板要对照原件的版式与占位区。
+
 自主设计可一次用 `ppt example --theme 2 --query "园区 光伏" -o choices.jpg`，返回当前主题实际色板、本题图片和可替换的内页片段。主题不限素材明暗。按图取舍，候选顺序不决定稿件样式。将 `slide_fragments` 中合适的一项补成单页，填入标题、要点和原文依据，换图只改对应的 image 或 cutout。需要完整样例时可在参数前加版式名。用 `ppt example --spec image_fit yAxisIndex` 只读相关字段。
 
 [构图墙](../assets/themes/design_gallery.jpg) 用本地渲染器把 15 份 `ppt example` 的真实结果排在一张图上。图下名称可直接查询。比较同一张海岸照片的 `top_bottom_editorial`、`canvas` 和 `panorama`，看标题空间与裁切如何变化。透明主体可看 `cover_editorial`、`type_overlay`、`contour` 和 `callouts`。图中的示例数据与图片都要按任务替换。图片无法读取时仍可直接按名称查样例。

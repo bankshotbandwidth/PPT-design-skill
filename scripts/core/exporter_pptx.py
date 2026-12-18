@@ -543,6 +543,17 @@ def export_pptd_to_pptx(
         return export_locked(entry, out_pptx, safe_office_fonts, report)
 
 
+def _layout_status(report, pages, verification):
+    """Group actionable geometry warnings without treating whitespace as a defect."""
+    actionable = {"TextOverlap", "TextOcclusion", "ShapePiercingText", "LowContrast",
+                  "ImageOcclusion", "PanelSpill", "TableOverflow", "TextOverflow"}
+    numbers = {rel: page for page, rel, _ in pages}
+    concerns = [i for i in report.get("issues", []) if i.get("type") in actionable and not i.get("fixed")]
+    review = sorted({numbers[i["file"]] for i in concerns if i.get("file") in numbers})
+    status = verification if verification != "verified" else ("review" if concerns else "ready")
+    return {"layout_status": status, **({"review_pages": review} if review else {})}
+
+
 def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: dict | None,
                   *, checked_version: str | None = None) -> Path:
     """Caller owns the deck lock for the entire verification/export sequence."""
@@ -975,6 +986,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
     record_deck_export(deck_root, out_pptx, report=report, fingerprint=fingerprint, receipt=receipt)
     if report is not None:
         report.update(receipt)
+        report.update(_layout_status(report, loaded_pages, receipt["verification"]))
         if fingerprint:
             report["deck_fingerprint"] = fingerprint
         for st_def in (theme.get("textStyles") or {}).values():

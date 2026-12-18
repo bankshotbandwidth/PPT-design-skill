@@ -8,7 +8,7 @@ def _choices(root: Path) -> dict:
     # The packaged references are the only source of truth. User input is never a path.
     choices = {}
     for path in sorted((root / "references").glob("*.yaml")):
-        data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+        data = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
         if not isinstance(data, dict) or not isinstance(data.get("slides"), list):
             continue
         for slide in data["slides"]:
@@ -54,7 +54,7 @@ def visual_options(query: str, tone: str | None = None, *, textures=False, color
 
     result = {}
     for slot, (category, prefix, _) in SLOTS.items():
-        items = query_curated_media(category=category, query=query, tone=tone, top=2)
+        items = query_curated_media(category=category, query=query, tone=tone, top=2, palette=colors)
         if category == "chapter" and textures and items and items[0].get("fallback"):
             # Choose neutral textures by palette, never by pretending a subject match.
             items = []
@@ -252,6 +252,36 @@ USAGE = {
 }
 
 
+def _field_shape(value, depth=0):
+    """Describe the structure of a real example without copying its story or numbers."""
+    if isinstance(value, list):
+        return "[" + (_field_shape(value[0], depth) if value else "") + "]"
+    if isinstance(value, dict) and depth < 2:
+        return "{" + ",".join(k + _field_shape(v, depth + 1) for k, v in value.items()) + "}"
+    return ""
+
+
+def _quick_guide(choices):
+    skip = {"macro", "slug", "title", "section", "kicker", "subtitle", "variant", "source", "dark"}
+    guide = {}
+    for name, use in USAGE.items():
+        if name in ("layout", "canvas") or name not in choices:
+            continue
+        slide = choices[name][3]
+        keys = [k + _field_shape(v) for k, v in slide.items() if k not in skip]
+        guide[name] = use + " · " + " ".join(keys)
+    return {
+        "guide": guide,
+        "syntax": "蓝图根 theme_id、slides。每页 slug、title、macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
+        "layouts": {
+            "图与图注": {"title": "图名", "layout": {"elementType": "image", "src": "原图.png", "caption": "图注可省"}},
+            "双栏": {"layout": {"type": "row", "children": [
+                {"flex": 2, "title": "主张", "body": "依据"}, {"flex": 3, "elementType": "image", "src": "原图.png"}]}},
+            "目录与层级": "example bilingual_index layered_view。超容量用 col、row 或 grid 组合，省略 bounds。",
+        },
+    }
+
+
 def example_result(root: Path, names: list[str]) -> dict:
     choices = _choices(root)
     from .layout_variants import ALLOWED_VARIANTS
@@ -266,6 +296,8 @@ def example_result(root: Path, names: list[str]) -> dict:
             {"number": i, "id": key, "name": data["name"]}
             for i, (key, data) in enumerate(load_themes().items(), 1)
         ]}
+    quick = "quick" in names
+    names = [n for n in names if n != "quick"]
     unknown = [n for n in dict.fromkeys(names) if n not in choices]
     examples = {}
     for name in dict.fromkeys(names):
@@ -274,6 +306,8 @@ def example_result(root: Path, names: list[str]) -> dict:
         _, source, data, slide = choices[name]
         examples[name] = {"source": source, "blueprint": {**data, "slides": [slide]}}
     result = {"ok": not unknown, "examples": examples}
+    if quick:
+        result.update(_quick_guide(choices))
     macros = list(dict.fromkeys(s.get("macro", "layout" if "layout" in s else "canvas")
                                for e in examples.values() for s in e["blueprint"]["slides"]))
     usage = {m: USAGE[m] for m in macros if m in USAGE}
@@ -283,6 +317,8 @@ def example_result(root: Path, names: list[str]) -> dict:
     if variants:
         result["variants"] = variants
     if unknown:
+        from difflib import get_close_matches
+        result["suggestions"] = {n: get_close_matches(n, sorted(choices), n=3) for n in unknown}
         result.update(unknown=unknown, available=sorted(choices), error_type="UnknownExample",
                       error=f"No example for {unknown}. Available examples listed separately. Use --spec for fields.")
     return result
@@ -308,12 +344,20 @@ def lookup_fields(root: Path, names: list[str], *, full=False, examples=()) -> d
     hits, missing, omitted = {}, [], {}
     context = {f"- `{key}`" for key in examples}
     declaration = re.compile(r"^(?:- |\d+\. )`([^`]+)`")
+    corrections = {}
     for name in dict.fromkeys(names):
         pattern = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", re.I | re.ASCII)
         matches = [i for i, line in enumerate(lines, 1) if pattern.search(line)]
+        if not matches and re.fullmatch(r"[A-Za-z_]\w*(?:\[\d*\])?(?:\.[A-Za-z_]\w*(?:\[\d*\])?)+", name):
+            # Look up the leaf; do not claim to have validated a nested path.
+            leaf = name.split(".")[-1].split("[")[0]
+            field = re.compile(r"(?<![\w-])" + re.escape(leaf) + r"(?![\w-])", re.I | re.ASCII)
+            matches = [i for i, line in enumerate(lines, 1) if field.search(line)]
+            if matches:
+                corrections[name] = leaf
         if not matches:
             missing.append(name)
-        if not full and len(matches) > 3:
+        if not full and len(matches) > 1:
             def priority(i):
                 line = lines[i - 1].strip()
                 heading = declaration.match(line)
@@ -321,11 +365,22 @@ def lookup_fields(root: Path, names: list[str], *, full=False, examples=()) -> d
                         not any(line.startswith(key) for key in context),
                         not line.startswith("> "), f"`{name}`" not in line,
                         not bool(heading), i)
-            omitted[name] = len(matches) - 3
-            matches = sorted(matches, key=priority)[:3]
+            ordered = sorted(matches, key=priority)
+            matches = [ordered[0]]
+            if sum(len(lines[i-1]) for i in ordered[:2]) <= 420:
+                matches.append(ordered[1])
+            if len(ordered) > len(matches):
+                omitted[name] = len(ordered) - len(matches)
         for i in matches:
             hits[i] = lines[i - 1].strip()
+    hints = {}
+    if missing:
+        from difflib import get_close_matches
+        fields = sorted(set(re.findall(r"\b[a-zA-Z][a-zA-Z0-9_]{2,}\b", "\n".join(lines))) | set(USAGE))
+        hints = {n: get_close_matches(n, fields, n=3, cutoff=.68) for n in missing}
     return {"ok": not missing, "source": source, "lines": dict(sorted(hits.items())),
+            **({"suggestions": hints} if hints else {}),
+            **({"leaf_only": corrections} if corrections else {}),
             **({"omitted": omitted, "expand": "--full"} if omitted else {}),
             "matched_fields": [n for n in dict.fromkeys(names) if n not in missing],
             "unknown": missing, **({"error_type": "UnknownField"} if missing else {})}

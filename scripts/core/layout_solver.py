@@ -213,19 +213,20 @@ def _box_padding(node):
     return (10., 12., 10., 12.) if painted else (6., 0., 6., 0.)
 
 
-def _row_type_scale(children: list[dict], widths: list[float], height: float) -> float:
+def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> tuple[list[dict], float]:
     """Fit peer boxes together so the wordiest column constrains the shared type scale."""
     scale = 1.35
+    spare, metric_limit = height, float('inf')
     for child, width in zip(children, widths):
         if ("elementType" in child or child.get("type", "box") != "box"
                 or any(k in child for k in ("title_size", "body_size", "metric_size", "valign"))
                 or not (child.get("body") or child.get("items"))):
-            return 1.
+            return children, 1.
         pt, pr, pb, pl = _box_padding(child)
         w, h = width - pl - pr, height - pt - pb
         scale = min(scale, w / 185, h / 195)
         if scale <= 1:
-            return 1.
+            return children, 1.
         title = str(child.get("title") or "")
         metric = str(child.get("metric") or "")
         body = "\n".join(filter(None, [str(child.get("body") or ""),
@@ -235,7 +236,8 @@ def _row_type_scale(children: list[dict], widths: list[float], height: float) ->
             tw -= min(tw * .42, max(40, _est_text_w(str(child["badge"]), 9.5) + 14)) + 6
         # Keep one-line headings on one line where possible. Budget for browser font differences.
         if metric:
-            scale = min(scale, w * .92 / _est_text_w(metric, 26))
+            metric_limit = min(metric_limit, w * .92 / _est_text_w(metric, 1))
+            scale = min(scale, metric_limit / 26)
         if title and _est_text_w(title, 13) <= tw * .9:
             scale = min(scale, tw * .9 / _est_text_w(title, 13))
         while scale > 1:
@@ -246,7 +248,23 @@ def _row_type_scale(children: list[dict], widths: list[float], height: float) ->
             if used <= h * .88:
                 break
             scale -= .05
-    return max(1., math.floor(scale * 20) / 20)
+
+        if scale <= 1:
+            return children, 1.
+        spare = min(spare, h - used)
+    scale = math.floor(scale * 20) / 20
+    if len(children) < 2 or scale <= 1 or any(not c.get("metric") or "padding" in c for c in children):
+        return children, scale
+    # The tightest column bounds the shared metric size and optical top margin.
+    # Keep most of the free area for breathing room and real-font wrapping.
+    size = 26 * scale
+    growth = max(0, min(metric_limit - size, size * .55, spare / 4))
+    offset = (spare - 1.25 * growth) / 3
+    result = []
+    for c in children:
+        pt, pr, pb, pl = _box_padding(c)
+        result.append(dict(c, metric_size=_r1(size + growth), padding=[pt + offset, pr, pb, pl]))
+    return result, scale
 
 
 def estimate_block_height(text: str, width: float, size: float, leading: float) -> float:
@@ -416,6 +434,58 @@ def _fit_text_rows(children, width, sizes, *, equal=False):
     return children, sizes
 
 
+def fit_figure_chrome(spec, header, title_style, body):
+    """Recover height for a single captioned exhibit. Preserve custom geometry and long titles."""
+    node = spec.get("layout") or {}
+    if (node.get("elementType") != "image" or not node.get("caption") or node.get("bounds")
+            or any(spec.get(k) for k in ("elements", "subtitle", "tags", "connectors", "so_what"))
+            or body[1] + body[3] < 490):
+        return body
+    fields = {el["elementId"]: el for el in header}
+    title, kicker = fields.get("action_title"), fields.get("kicker")
+    if not title or title["bounds"][3] > 36:
+        return body
+    title_text = title["content"]["text"]
+    label = kicker["content"]["text"] if kicker else ""
+    width = 864 - (_est_text_w(label, 12) + 48 if label else 0)
+    size = float(title_style.get("fontSize", 24))
+    if "\n" in title_text + label or _est_text_w(title_text, size) * 1.12 > width:
+        return body
+    title["bounds"] = [48, 16, width, 36]
+    if kicker:
+        kicker["bounds"] = [48+width+18, 24, 864-width-18, 18]
+        kicker["content"]["align"] = ["right", "middle"]
+    header[:] = [e for e in header if e["elementId"] not in ("motif_bar", "header_rule")]
+    # Let the figure extend half a gutter beyond the text column. Keep sources in their original slot.
+    if "footer_left" in fields:
+        return [24, 56, 912, 442]
+    fields["footer_rule"]["bounds"][1] = 514
+    fields["footer_page"]["bounds"][1] = 517
+    return [24, 54, 912, 456]
+
+
+def _align_text_columns(columns, widths, height):
+    """Share the row pitch of adjacent unframed text lists if every entry fits."""
+    if len(columns) < 2 or any(c.get("type") != "col" or not isinstance(c.get("children"), list) or not c["children"] or
+            any(c.get(k) for k in ("fill", "surface", "padding", "border", "title", "accent_bar"))
+            for c in columns):
+        return columns
+    gaps = {float(c.get("gap", 12)) for c in columns}
+    if len(gaps) != 1:
+        return columns
+    count = max(len(c["children"]) for c in columns)
+    gap = gaps.pop()
+    step = (height + gap) / count - gap
+    entries = [e for c in columns for e in c["children"]]
+    if any(not isinstance(e, dict) or e.get("surface") or e.get("fill") or e.get("border") for e in entries):
+        return columns
+    fitted, _ = _fit_text_rows(entries, min(widths), [step] * len(entries), equal=True)
+    if fitted is entries:
+        return columns
+    rows = iter(fitted)
+    return [dict(c, children=[dict(next(rows), height=step) for _ in c["children"]]) for c in columns]
+
+
 class LayoutSolver:
     """Recursively solves row/col/grid layout trees into standard atomic elements."""
 
@@ -423,9 +493,11 @@ class LayoutSolver:
         self,
         is_dark: bool = False,
         localize_image: Callable[[Any], str] | None = None,
+        image_ratio: Callable[[str], float | None] | None = None,
     ) -> None:
         self.is_dark = is_dark
         self.localize_image = localize_image or (lambda s: str(s or ""))
+        self.image_ratio = image_ratio
         self.elements: list[dict[str, Any]] = []
         self.anchors: dict[str, list[float]] = {}
         self._seq = 0
@@ -440,6 +512,20 @@ class LayoutSolver:
             b = el.get("bounds")
             if eid and isinstance(b, list) and len(b) == 4:
                 self.anchors[eid] = [float(v) for v in b]
+
+    def fit_figure_footer(self, header, body):
+        """Reserve the vacant footer for short captions on height-constrained figures."""
+        if len(self.elements) != 2 or any(e["elementId"] in ("footer_left", "header_rule") for e in header):
+            return
+        label, picture = self.elements
+        text = label["content"]["text"]
+        if picture["bounds"][1] != body[1] or "\n" in text or _est_text_w(text, 11) >= 640:
+            return
+        picture["bounds"] = list(body)
+        label.update(elementId="footer_left", bounds=[48, 517, 720, 18])
+        label.pop("layoutBounds", None)
+        label["content"]["align"] = ["left", "middle"]
+        header.append(self.elements.pop(0))
 
     def solve_node(self, node: dict[str, Any], bounds: list[float], parent_dark: bool | None = None, *, type_scale: float = 1.) -> None:
         start = len(self.elements)
@@ -478,6 +564,30 @@ class LayoutSolver:
             ]
             if el.get("elementType") == "image" and el.get("src"):
                 el["src"] = self.localize_image(el["src"])
+                el.setdefault("fit", {"mode": "contain"})
+                caption = str(el.pop("caption", "") or "").strip()
+                if caption:
+                    x, y, w, h = el["bounds"]
+                    cap_h = estimate_block_height(caption, w * .93, 11, 15) + 4
+                    available = h - cap_h - 8
+                    if available < 24:
+                        raise ValueError(f"{el['elementId']}: not enough room for image and caption")
+                    ratio = None
+                    if (self.image_ratio and (el.get("fit") or {}).get("mode") == "contain"
+                            and not any(el.get(k) for k in ("crop", "cropShape", "rotation", "border"))
+                            and not el["fit"].get("position")):
+                        ratio = self.image_ratio(el["src"])
+                    # Keep the caption next to the actual figure, including wide panoramas.
+                    painted = min(available, w / ratio) if ratio else available
+                    start = y + (available - painted) / 2
+                    el["bounds"] = [x, _r1(start), w, _r1(painted)]
+                    self.elements.append({
+                        "elementId": el["elementId"] + "_caption", "elementType": "text",
+                        "bounds": [x, _r1(start + painted + 8), w, cap_h],
+                        "content": {"style": "$caption", "fontSize": 11, "lineHeight": 1.35,
+                                    "text": caption, "align": ["center", "top"],
+                                    "color": "$darkMuted" if eff_parent_dark else "$muted"},
+                    })
             self.anchors[str(el["elementId"])] = list(el["bounds"])
             self.elements.append(el)
             return
@@ -565,7 +675,8 @@ class LayoutSolver:
             if ntype == "row":
                 gap = float(node.get("gap", 14.0))
                 widths = _distribute_sizes(iw, children, gap, "width")
-                scale = _row_type_scale(children, widths, ih)
+                children = _align_text_columns(children, widths, ih)
+                children, scale = _fit_peer_row(children, widths, ih)
                 cx = ix
                 for ch, cw in zip(children, widths):
                     self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark, type_scale=scale)
