@@ -218,13 +218,13 @@ def candidate_sheet(root: Path, options: dict, output: Path, board=None) -> None
 
 # Short hints only. Do not route the author's pages by keyword or item count.
 USAGE = {
-    "cover_editorial": "文字或透明主体封面",
-    "cover_split_image": "场景照片封面",
-    "chapter_divider": "章节转场",
+    "cover_editorial": "透明主体 cutout 或全宽文字封面，dark 控制深浅",
+    "cover_split_image": "场景封面，split_overlay 全幅叠字",
+    "chapter_divider": "章节转场，场景图 bottom_band 或深底 classic_line",
     "toc_editorial": "目录 ≤6 项",
-    "closing_loop": "收束与行动 ≤3 项",
-    "quote_manifesto": "引语或核心主张",
-    "asymmetric_3_7": "一项主张配 ≤5 条要点",
+    "closing_loop": "呼应封面 banner_echo、致谢 center_signoff 或行动 ≤3 项",
+    "quote_manifesto": "宣言式收尾或引语",
+    "asymmetric_3_7": "总结，一项主张配 ≤5 条依据",
     "two_col_compare": "对照两方，每侧 ≤5 项",
     "bento_asymmetric": "主次分组 ≤4 块",
     "architecture_layers": "平面分层 ≤4 层",

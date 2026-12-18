@@ -32,6 +32,10 @@ from .layout_variants import (
     expand_chapter_variant,
     expand_closing_variant,
     expand_cover_variant,
+    compose_cover,
+    fit_display_title,
+    _make_dark_stage_background,
+    _stage_text,
     expand_timeline_variant,
     expand_toc_variant,
     image_points_layout,
@@ -124,7 +128,7 @@ def _format_metric_unit_html(raw_val: Any, base_fs: float) -> str:
 def _balance_display_title(raw_title: Any, font_size: float, box_w: float) -> str:
     """Insert a single semantically balanced line break into 2-line display titles to prevent 1~3 char widows & split compounds."""
     s = str(raw_title or "").strip()
-    if not s or "\n" in s or "<" in s or float(font_size) < 30 or float(box_w) <= 120:
+    if not s or "\n" in s or "<" in s or float(box_w) <= 120:
         return s
     fs = float(font_size)
     bw = float(box_w)
@@ -321,21 +325,6 @@ def _surface_field_fill(deck_meta: dict[str, Any], elevated: bool = True) -> dic
 def _surface_field_border(deck_meta: dict[str, Any], elevated: bool = True) -> dict[str, Any]:
     """Crisp 0.6pt optical hairline border preventing white fields from washing out on conference room projectors."""
     return {"style": "solid", "width": 0.6 if elevated else 0.5, "color": "$line"}
-
-
-def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
-    """135-degree Apple Keynote micro-luminance native OOXML gradient background bound to theme tokens."""
-    _ = deck_meta
-    return {
-        "type": "gradient",
-        "gradientType": "linear",
-        "angle": 45,
-        "stops": [
-            {"position": 0.0, "color": "$darkBgLight"},
-            {"position": 0.56, "color": "$darkBg"},
-            {"position": 1.0, "color": "$darkBgDeep"},
-        ],
-    }
 
 
 def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> list[dict[str, Any]]:
@@ -565,281 +554,49 @@ def _header_and_footer(
 
 
 def _expand_cover_editorial(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
-    els: list[dict[str, Any]] = []
-    img = spec.get("image")
-    cutout = spec.get("cutout")
-    dark = bool(spec.get("dark", False))
-
-    if img:
-        # Delegate 16:9 cover photography directly to full-bleed cover layout (no awkward 42% right-slice crop)
-        return _expand_cover_split_image(spec, deck_meta)
-    elif cutout:
-        # Clean floating 3D transparent hero cutout on right (zero redundant background circles or detached ovals)
-        els.append({
-            "elementId": "cover_cutout",
-            "elementType": "image",
-            "bounds": [568, 76, 344, 388],
-            "src": cutout,
-            "fit": {"mode": "contain"},
-        })
-    else:
-        # Swiss geometric right color panel
-        els.append({
-            "elementId": "cover_panel",
-            "elementType": "shape",
-            "bounds": [640, 0, 320, 540],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$primary"},
-        })
-        els.append({
-            "elementId": "cover_panel_bar",
-            "elementType": "shape",
-            "bounds": [640, 380, 320, 6],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$accent"},
-        })
-
-    # Optional brand logo top-left
-    logo_rel = deck_meta.get("brand_logo_dark" if dark else "brand_logo_light")
-    if logo_rel:
-        logo_bounds = deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30]
-        els.append({
-            "elementId": "cover_logo",
-            "elementType": "image",
-            "bounds": list(logo_bounds),
-            "src": logo_rel,
-            "fit": {"mode": "contain"},
-        })
-
-    kicker = str(spec.get("kicker") or spec.get("tag") or "").strip()
-    if kicker:
-        els.append({
-            "elementId": "cover_kicker",
-            "elementType": "text",
-            "bounds": [56, 118, 460, 22],
-            "content": {
-                "style": "$kicker",
-                "fontSize": 11,
-                "color": "$darkAccent" if dark else "$primary",
-                "text": kicker.upper(),
-                "align": ["left", "middle"],
-            },
-        })
-
-    c_title_fs = int(spec.get("title_size", 40))
-    els.append({
-        "elementId": "cover_title",
-        "elementType": "text",
-        "bounds": [56, 152, 472, 148],
-        "content": {
-            "style": "$coverTitle",
-            "fontSize": c_title_fs,
-            "color": "$darkText" if dark else "$text",
-            "text": _balance_display_title(spec.get("title") or "演示文稿标题", c_title_fs, 472.0),
-            "align": ["left", "top"],
-        },
-    })
-
-    if spec.get("subtitle"):
-        els.append({
-            "elementId": "cover_sub",
-            "elementType": "text",
-            "bounds": [56, 312, 464, 66],
-            "content": {
-                "style": "$coverSub",
-                "color": "$darkMuted" if dark else "$muted",
-                "text": str(spec["subtitle"]),
-                "align": ["left", "top"],
-            },
-        })
-
-    # Core status line (Kimi management-report signature)
-    if spec.get("status_line"):
-        status_w = 486 if cutout else 548
-        els.append({
-            "elementId": "status_bar",
-            "elementType": "shape",
-            "bounds": [56, 396, 4, 34],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$darkAccent" if dark else "$accent"},
-        })
-        els.append({
-            "elementId": "status_text",
-            "elementType": "text",
-            "bounds": [70, 396, status_w, 36],
-            "content": {
-                "style": "$heading",
-                "fontSize": 12.5,
-                "color": "$darkText" if dark else "$primary",
-                "text": str(spec["status_line"]),
-                "align": ["left", "middle"],
-            },
-        })
-
-    # Bottom metadata line (org / author / date)
-    meta_parts = [str(spec.get(k)).strip() for k in ("org", "author", "date") if spec.get(k)]
-    if meta_parts:
-        els.append({
-            "elementId": "cover_rule",
-            "elementType": "line",
-            "bounds": [56, 458, 450, 1],
-            "viewBox": [450, 1],
-            "points": "0,0 450,0",
-            "border": {"style": "solid", "width": 0.75, "color": "$darkAccent" if dark else "$line"},
-        })
-        els.append({
-            "elementId": "cover_meta",
-            "elementType": "text",
-            "bounds": [56, 470, 456, 24],
-            "content": {
-                "style": "$muted",
-                "fontSize": 11,
-                "color": "$darkMuted" if dark else "$muted",
-                "text": "   |   ".join(meta_parts),
-                "align": ["left", "middle"],
-            },
-        })
-
-    return {
-        "pageType": "cover",
-        "background": _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"},
-        "elements": els,
-    }
+    if spec.get("image"):
+        return _expand_cover_split_image(dict(spec, variant="split_overlay"), deck_meta)
+    dark = bool(spec.get("dark", deck_meta.get("is_dark_theme")))
+    bg = _make_dark_stage_background(deck_meta) if dark else {
+        "type": "solid", "color": "$bg" if spec.get("cutout") else "$surface"}
+    return compose_cover(spec, deck_meta, _balance_display_title, bg, dark, [])
 
 
 def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Full-bleed 16:9 curated cover image (designed with left 55% negative space) + crisp editorial typography."""
     variant = resolve_macro_variant("cover_split_image", spec, deck_meta)
+    if not spec.get("image") and variant != "center_poster":
+        return _expand_cover_editorial(spec, deck_meta)
     alt = expand_cover_variant(variant, spec, deck_meta, _balance_display_title)
     if alt is not None:
         return alt
     els: list[dict[str, Any]] = []
-    dark = bool(spec.get("dark", False))
+    dark = bool(spec.get("dark", deck_meta.get("is_dark_theme")))
     img = spec.get("image")
-    bg: dict[str, Any] = {"type": "solid", "color": "$darkBg" if dark else "$bg"}
-    if img:
-        bg = {"type": "image", "src": img, "fit": make_image_fit("cover", spec.get("image_position"))}
-        # Subtle left scrim derived from exact theme bg/darkBg for seamless WCAG contrast
-        t_cols = deck_meta.get("theme_colors") or {}
-        base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0B0D12" if dark else "#F2F5FA")
-        base_hex6 = base_hex[:7] if isinstance(base_hex, str) and base_hex.startswith("#") and len(base_hex) >= 7 else ("#0B0D12" if dark else "#F2F5FA")
-        scrim_c = f"{base_hex6}D9" if dark else f"{base_hex6}E2"
-        scrim_end = f"{base_hex6}00"
-        els.append({
-            "elementId": "cover_scrim",
-            "elementType": "shape",
-            "bounds": [0, 0, 620, 540],
-            "shapeName": "rect",
-            "fill": {
-                "type": "gradient",
-                "gradientType": "linear",
-                "angle": 0,
-                "stops": [
-                    {"position": 0.0, "color": scrim_c},
-                    {"position": 0.72, "color": scrim_c},
-                    {"position": 1.0, "color": scrim_end},
-                ],
-            },
-        })
-
-    logo_rel = deck_meta.get("brand_logo_dark" if dark else "brand_logo_light")
-    if logo_rel:
-        logo_bounds = deck_meta.get("brand_logo_bounds") or [808, 32, 104, 30]
-        els.append({
-            "elementId": "cover_logo",
-            "elementType": "image",
-            "bounds": list(logo_bounds),
-            "src": logo_rel,
-            "fit": {"mode": "contain"},
-        })
-
-    kicker_txt = str(spec.get("kicker") or spec.get("tag") or "").strip()
-    if kicker_txt:
-        els.append({
-            "elementId": "cover_kicker",
-            "elementType": "text",
-            "bounds": [56, 120, 480, 22],
-            "content": {
-                "style": "$kicker",
-                "fontSize": 11,
-                "color": "$darkAccent" if dark else "$primary",
-                "text": kicker_txt.upper(),
-                "align": ["left", "middle"],
-            },
-        })
-
-    cs_title_fs = int(spec.get("title_size", 42))
+    bg = {"type": "image", "src": img, "fit": make_image_fit("cover", spec.get("image_position"))}
+    # Subtle left scrim derived from exact theme bg/darkBg for seamless WCAG contrast
+    t_cols = deck_meta.get("theme_colors") or {}
+    base_hex = (t_cols.get("darkBg") if dark else t_cols.get("bg")) or ("#0B0D12" if dark else "#F2F5FA")
+    base_hex6 = base_hex[:7] if isinstance(base_hex, str) and base_hex.startswith("#") and len(base_hex) >= 7 else ("#0B0D12" if dark else "#F2F5FA")
+    scrim_c = f"{base_hex6}D9" if dark else f"{base_hex6}E2"
+    scrim_end = f"{base_hex6}00"
     els.append({
-        "elementId": "cover_title",
-        "elementType": "text",
-        "bounds": [56, 154, 496, 152],
-        "content": {
-            "style": "$coverTitle",
-            "fontSize": cs_title_fs,
-            "color": "$darkText" if dark else "$text",
-            "text": _balance_display_title(spec.get("title") or "演示文稿标题", cs_title_fs, 496.0),
-            "align": ["left", "top"],
+        "elementId": "cover_scrim",
+        "elementType": "shape",
+        "bounds": [0, 0, 620, 540],
+        "shapeName": "rect",
+        "fill": {
+            "type": "gradient",
+            "gradientType": "linear",
+            "angle": 0,
+            "stops": [
+                {"position": 0.0, "color": scrim_c},
+                {"position": 0.72, "color": scrim_c},
+                {"position": 1.0, "color": scrim_end},
+            ],
         },
     })
-
-    if spec.get("subtitle"):
-        els.append({
-            "elementId": "cover_sub",
-            "elementType": "text",
-            "bounds": [56, 316, 480, 62],
-            "content": {
-                "style": "$coverSub",
-                "color": "$darkMuted" if dark else "$muted",
-                "text": str(spec["subtitle"]),
-                "align": ["left", "top"],
-            },
-        })
-
-    if spec.get("status_line"):
-        els.append({
-            "elementId": "status_bar",
-            "elementType": "shape",
-            "bounds": [56, 392, 4, 34],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": "$darkAccent" if dark else "$primary"},
-        })
-        els.append({
-            "elementId": "status_text",
-            "elementType": "text",
-            "bounds": [68, 392, 492, 34],
-            "content": {
-                "style": "$heading",
-                "fontSize": 12.5,
-                "color": "$darkText" if dark else "$primary",
-                "text": str(spec["status_line"]),
-                "align": ["left", "middle"],
-            },
-        })
-
-    meta_parts = [str(spec.get(k)).strip() for k in ("org", "author", "date") if spec.get(k)]
-    if meta_parts:
-        els.append({
-            "elementId": "cover_rule",
-            "elementType": "line",
-            "bounds": [56, 446, 420, 1],
-            "viewBox": [420, 1],
-            "points": "0,0 420,0",
-            "border": {"style": "solid", "width": 1.0, "color": "$accent" if dark else "$primary"},
-        })
-        els.append({
-            "elementId": "cover_meta",
-            "elementType": "text",
-            "bounds": [56, 458, 460, 24],
-            "content": {
-                "style": "$muted",
-                "fontSize": 11,
-                "color": "$darkMuted" if dark else "$muted",
-                "text": "   |   ".join(meta_parts),
-                "align": ["left", "middle"],
-            },
-        })
-
-    return {"pageType": "cover", "background": bg, "elements": els}
+    return compose_cover(spec, deck_meta, _balance_display_title, bg, dark, els)
 
 
 def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
@@ -887,16 +644,17 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
         "points": f"0,0 {rule_w},0",
         "border": {"style": "solid", "width": 1.0, "color": "$darkAccent"},
     })
-    ch_title_balanced = _balance_display_title(spec.get("title") or "章节标题", 36.0, float(txt_w))
-    ch_is_multiline = ("\n" in ch_title_balanced) or (_estimate_text_width_pt(ch_title_balanced, 36.0) > txt_w * 0.96)
-    ch_title_h = 92 if ch_is_multiline else 68
+    ch_title_balanced, ch_size, ch_title_h = fit_display_title(
+        spec.get("title") or "章节标题", txt_w, 126 if spec.get("subtitle") else 198,
+        38, None, _balance_display_title)
     els.append({
         "elementId": "chapter_title",
         "elementType": "text",
         "bounds": [64, 270, txt_w, ch_title_h],
         "content": {
             "style": "$coverTitle",
-            "fontSize": 36,
+            "fontSize": ch_size,
+            "lineHeight": 1.16,
             "color": "$darkText",
             "text": ch_title_balanced,
             "align": ["left", "top"],
@@ -906,7 +664,7 @@ def _expand_chapter_divider(spec: dict[str, Any], page_num: int, total_pages: in
         els.append({
             "elementId": "chapter_sub",
             "elementType": "text",
-            "bounds": [64, 368 if ch_is_multiline else 348, sub_w, 54],
+            "bounds": [64, 286 + ch_title_h, sub_w, 64],
             "content": {
                 "style": "$coverSub",
                 "fontSize": 15,
@@ -1031,7 +789,7 @@ def _point_rows(points, top, bottom, width, size, offset, deck_meta):
 def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Editorial 3:7 split: Left tonal surface thesis field + Right hairline-separated structured items."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 126 if spec.get("subtitle") else 112
+    top_y = reserve_title_space(els, deck_meta, 126 if spec.get("subtitle") else 112)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 492
     field_h = bot_y - top_y
@@ -1053,89 +811,65 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
         "fill": {"type": "solid", "color": "$primary"},
     })
 
-    # Left 30% thesis column (with optional bottom-left 3D transparent cutout anchor)
+    # Keep thesis, supporting text and optional artwork inside the same available field.
     cutout = spec.get("cutout")
-    lx = 64
-    lw = 232
-    if spec.get("left_metric"):
-        els.append({
-            "elementId": "left_metric",
-            "elementType": "text",
-            "bounds": [lx, top_y + 14, lw, 58],
-            "content": {"style": "$bigNum", "fontSize": 48, "text": _format_metric_unit_html(spec["left_metric"], 48), "align": ["left", "top"], "wrap": False},
-        })
-    thesis_y = top_y + 78 if spec.get("left_metric") else top_y + 18
-    thesis_h = 68 if cutout else 112
-    els.append({
-        "elementId": "left_thesis",
-        "elementType": "text",
-        "bounds": [lx, thesis_y, lw, thesis_h],
-        "content": {
-            "style": "$heading",
-            "fontSize": 17.5,
-            "color": "$primary",
-            "lineHeight": 1.38,
-            "text": str(spec.get("left_heading") or ""),
-            "align": ["left", "top"],
-        },
-    })
-    if spec.get("left_body"):
-        body_y = thesis_y + (72 if cutout else 118)
-        body_h = max(48, (64 if cutout else (bot_y - body_y - 16)))
-        els.append({
-            "elementId": "left_body",
-            "elementType": "text",
-            "bounds": [lx, body_y, lw, body_h],
-            "content": {"style": "$body", "color": "$muted", "text": str(spec["left_body"]), "align": ["left", "top"]},
-        })
+    metric = str(spec.get("left_metric") or "").strip()
+    thesis = _balance_display_title(spec.get("left_heading"), 18, 232)
+    body = str(spec.get("left_body") or "").strip()
+    leading = deck_meta["body_leading"]
+    thesis_h = estimate_block_height(thesis, 226, 18, 24) + 4 if thesis else 0
+    body_h = estimate_block_height(body, 216, 13, 13 * leading) + 4 if body else 0
+    used = (68 if metric else 0) + thesis_h + (body_h + 10 if body else 0)
+    y = top_y + (18 if cutout else max(12, (field_h - used) / 2))
+    if metric:
+        els.append(_stage_text("left_metric", [64, y, 232, 58], _format_metric_unit_html(metric, 48),
+                               "$bigNum", 48, "$primary", leading=1))
+        els[-1]["content"]["wrap"] = False
+        y += 68
+    if thesis:
+        els.append(_stage_text("left_thesis", [64, y, 232, thesis_h], thesis,
+                               "$heading", 18, "$primary", leading=1.33))
+        y += thesis_h
+    if body:
+        # Let natural line breaks use slack. Reserve real height for supplied artwork.
+        free = bot_y - y - 24
+        body_h = max(20, min(body_h + 12, free - 84) if cutout else free)
+        els.append(_stage_text("left_body", [64, y + 10, 232, body_h], body,
+                               "$body", 13, "$muted", leading=leading, valign="top"))
+        y += body_h + 10
     if cutout:
-        cut_y = max(top_y + 184, (thesis_y + 146) if spec.get("left_body") else (thesis_y + 78))
-        cut_h = max(92, bot_y - cut_y - 10)
-        els.append({
-            "elementId": "left_cutout",
-            "elementType": "image",
-            "bounds": [70, cut_y, 220, cut_h],
-            "src": cutout,
-            "fit": {"mode": "contain"},
-        })
+        els.append({"elementId": "left_cutout", "elementType": "image",
+                    "bounds": [70, y + 10, 220, max(64, bot_y - y - 20)],
+                    "src": cutout, "fit": {"mode": "contain"}})
 
-    # Right 64% hairline-separated evidence points
+    # Centre each heading with its own evidence. A long point can borrow spare height.
     points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "asymmetric_3_7", "points")
-    n = len(points)
-    for i, pt, y, row_h in _point_rows(points, top_y, bot_y, 486, 12.5, 32, deck_meta):
-        p_head = pt.get("heading", "") if isinstance(pt, dict) else str(pt)
-        p_body = pt.get("body", "") if isinstance(pt, dict) else ""
-        p_tag = pt.get("tag", f"{i+1:02d}") if isinstance(pt, dict) else f"{i+1:02d}"
-        tag_str = str(p_tag)
-        tag_fs = 15 if len(tag_str) > 3 else 18
-        els.append({
-            "elementId": f"pt_num_{i+1}",
-            "elementType": "text",
-            "bounds": [342, y + 6, 76, 28],
-            "content": {"style": "$heading", "fontSize": tag_fs, "color": "$accent", "text": tag_str, "align": ["left", "top"], "wrap": False},
-        })
-        els.append({
-            "elementId": f"pt_head_{i+1}",
-            "elementType": "text",
-            "bounds": [426, y + 6, 486, 24],
-            "content": {"style": "$heading", "fontSize": 15, "text": p_head, "align": ["left", "top"]},
-        })
-        if p_body:
-            els.append({
-                "elementId": f"pt_body_{i+1}",
-                "elementType": "text",
-                "bounds": [426, y + 32, 486, max(24, row_h - 40)],
-                "content": {"style": "$body", "fontSize": 12.5, "color": "$muted", "text": p_body, "align": ["left", "top"]},
-            })
-        if i < n - 1:
-            els.append({
-                "elementId": f"pt_rule_{i+1}",
-                "elementType": "line",
-                "bounds": [342, y + row_h - 6, 570, 1],
-                "viewBox": [570, 1],
-                "points": "0,0 570,0",
-                "border": {"style": "solid", "width": 0.75, "color": "$line"},
-            })
+    rows = []
+    for i, point in enumerate(points, 1):
+        pt = point if isinstance(point, dict) else {"heading": point}
+        head = str(pt.get("heading") or "")
+        detail = str(pt.get("body") or "")
+        head_h = estimate_block_height(head, 480, 16, 21) + 3 if head else 0
+        detail_h = estimate_block_height(detail, 480, 12.5, 12.5 * leading) + 2 if detail else 0
+        rows.append((str(pt.get("tag", f"{i:02d}")), head, detail, head_h, detail_h))
+    heights = fit_rows(field_h, [max(26, h + d + 4) + 12 for *_, h, d in rows])
+    y = top_y
+    for i, ((tag, head, detail, head_h, detail_h), row_h) in enumerate(zip(rows, heights), 1):
+        start = y + max(0, (row_h - head_h - detail_h - (4 if head and detail else 0)) / 2)
+        els.append(_stage_text(f"pt_num_{i}", [342, start, 76, 24], tag,
+                               "$heading", 15 if len(tag) > 3 else 18, "$accent"))
+        if head:
+            els.append(_stage_text(f"pt_head_{i}", [426, start, 486, head_h], head,
+                                   "$heading", 16, "$text", leading=1.3))
+        if detail:
+            body_y = start + head_h + (4 if head else 0)
+            els.append(_stage_text(f"pt_body_{i}", [426, body_y, 486, max(20, y + row_h - body_y - 5)],
+                                   detail, "$body", 12.5, "$muted", leading=leading, valign="top"))
+        y += row_h
+        if i < len(rows):
+            els.append({"elementId": f"pt_rule_{i}", "elementType": "line",
+                        "bounds": [342, y, 570, 1], "viewBox": [570, 1], "points": "0,0 570,0",
+                        "border": {"style": "solid", "width": .75, "color": "$line"}})
 
     els.extend(synth_els)
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
@@ -1928,7 +1662,8 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
     dark = bool(spec.get("dark", True))
     acc_col = "$darkAccent" if dark else "$accent"
     q_text = str(spec.get("quote") or spec.get("title") or "")
-    q_fs = int(spec.get("font_size", 34))
+    q_text, q_fs, _ = fit_display_title(q_text, 816, 210, 34, spec.get("font_size"),
+                                        _balance_display_title, leading=1.38)
     els: list[dict[str, Any]] = [
         {
             "elementId": "manifesto_bar",
@@ -1956,7 +1691,7 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
         els.append({
             "elementId": "manifesto_attr",
             "elementType": "text",
-            "bounds": [72, 406, 680, 28],
+            "bounds": [72, 392, 816, 56],
             "content": {
                 "style": "$muted",
                 "fontSize": 13,
@@ -1981,70 +1716,8 @@ def _expand_quote_manifesto(spec: dict[str, Any], page_num: int, total_pages: in
 def _expand_closing_loop(spec: dict[str, Any], deck_meta: dict[str, Any]) -> dict[str, Any]:
     actions = _cap_items(list(spec.get("next_steps") or []), 3, deck_meta, int(deck_meta.get("_cur_page") or 0), "closing_loop", "next_steps")
     variant = resolve_macro_variant("closing_loop", spec, deck_meta)
-    alt = expand_closing_variant(variant, spec, actions, deck_meta, _balance_display_title, _strip_leading_index)
-    if alt is not None:
-        return alt
-    dark = bool(spec.get("dark", True))
-    acc_col = "$darkAccent" if dark else "$accent"
-    els: list[dict[str, Any]] = [
-        {
-            "elementId": "close_bar",
-            "elementType": "shape",
-            "bounds": [64, 136, 56, 4],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": acc_col},
-        },
-        {
-            "elementId": "close_title",
-            "elementType": "text",
-            "bounds": [64, 152, 720, 96],
-            "content": {
-                "style": "$coverTitle",
-                "fontSize": float(spec.get("title_size") or 36),
-                "color": "$darkText" if dark else "$text",
-                "text": _balance_display_title(spec.get("title") or "感谢聆听 · 敬请指正", float(spec.get("title_size") or 36), 720.0),
-                "align": ["left", "top"],
-            },
-        },
-    ]
-    if spec.get("subtitle"):
-        els.append({
-            "elementId": "close_sub",
-            "elementType": "text",
-            "bounds": [64, 258, 640, 56],
-            "content": {"style": "$coverSub", "color": "$darkMuted" if dark else "$muted", "text": str(spec["subtitle"]), "align": ["left", "top"]},
-        })
-
-    for i, act in enumerate(actions):
-        y = 324 + i * 38
-        clean_act = _strip_leading_index(act)
-        els.append({
-            "elementId": f"close_act_{i+1}",
-            "elementType": "text",
-            "bounds": [64, y, 680, 30],
-            "content": {
-                "style": "$body",
-                "fontSize": 13.5,
-                "color": "$darkText" if dark else "$text",
-                "text": f"<p><span style=\"color:{acc_col};\"><strong>0{i+1}</strong></span>   {clean_act}</p>",
-                "align": ["left", "middle"],
-            },
-        })
-
-    meta_parts = [str(spec.get(k)).strip() for k in ("org", "contact", "date") if spec.get(k)]
-    if meta_parts:
-        els.append({
-            "elementId": "close_meta",
-            "elementType": "text",
-            "bounds": [64, 474, 720, 24],
-            "content": {"style": "$muted", "fontSize": 11, "color": "$darkMuted" if dark else "$muted", "text": "   |   ".join(meta_parts), "align": ["left", "middle"]},
-        })
-
-    return {
-        "pageType": "final",
-        "background": _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"},
-        "elements": els,
-    }
+    steps = [_strip_leading_index(item) for item in actions] if variant == "action_list" else []
+    return expand_closing_variant(variant, spec, steps, deck_meta, _balance_display_title)
 
 
 def _bento_tile_fill(tone: str, default_color: str = "$surface", default_alpha: float | None = None) -> tuple[dict[str, Any], bool]:
@@ -3123,6 +2796,7 @@ MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
 }
 
 VARIANT_UNCONSUMED_FIELDS: dict[tuple[str, str], frozenset[str]] = {
+    ("cover_editorial", "split_overlay"): frozenset({"cutout"}),
     ("cover_split_image", "top_bottom_editorial"): frozenset({"status_line"}),
     ("cover_split_image", "center_poster"): frozenset({"status_line"}),
     ("chapter_divider", "classic_line"): frozenset({"items"}),

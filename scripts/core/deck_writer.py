@@ -45,9 +45,6 @@ def compose_slide_page(
     if macro and macro in macro_registry:
         deck_meta.pop("_last_variant", None)
         page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
-        if macro == "cover_editorial" and not spec_copy.get("image") and not spec_copy.get("effects"):
-            from .layout_variants import balance_cover_title
-            balance_cover_title(page_obj["elements"])
         warn_unconsumed_fn(
             macro,
             deck_meta.get("_last_variant"),

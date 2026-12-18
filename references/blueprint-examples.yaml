@@ -20,7 +20,7 @@ slides:
     org: "研发效能专项组"
     date: "2026.12"
 
-  # 2. 封面 cover_editorial（左巨字+状态条，右 3D 透明主体 cutout 或几何色块；若传 image 则自动走全幅封面）
+  # 2. 封面 cover_editorial（无图时用全宽标题，dark 控制深浅。cutout 放透明主体，image 走全幅封面）
   - slug: cover_cutout
     macro: cover_editorial
     kicker: "PLATFORM ARCHITECTURE"

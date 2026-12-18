@@ -64,7 +64,7 @@ effects:
 ### 14 套基础编辑级骨架宏（精确字段、容量上限与变体边界速查）
 > 通用内容页均支持 `section / kicker / title / subtitle / source / notes / tags / badge`（**注**：封面、`chapter_divider`、`quote_manifesto`、`closing_loop` 不使用通用内容页眉，不消费 `section`）；以下列出各宏专属字段与硬上限（完整嵌套结构直接看 `references/blueprint-examples.yaml`）：
 - `cover_split_image`：**战略汇报/方案评审/大赛策划/年度总结首选**；支持 3 种构图 `variant: split_overlay（默认蒙版）| top_bottom_editorial（上留白大字+下 864×274 宽横幅图）| center_poster（居中双框海报）`；字段：`title, subtitle, kicker, status_line(仅 split_overlay), image, image_position(top|center|bottom|"50% 80%"), variant, dark, title_size, org, author, date`（横幅构图如主体靠底/靠顶，传 `image_position: bottom / top` 保主体）
-- `cover_editorial`：技术架构/硬件产品/数据看板可选；左 62% 巨型标题+状态条 + 右 38% 色块或 3D 透明主体展台（若传 `image` 自动转全幅封面）；字段：`title, subtitle, kicker, tag, status_line, image, image_position, cutout, dark, title_size, org, author, date`
+- `cover_editorial`：无图用全宽标题，默认跟随主题明暗。浅色主题可用 `dark: false` 选淡底，`dark: true` 选深色渐变。透明主体用 `cutout` 完整置于右侧，场景用 `image` 全幅叠字，二选一；字段：`title, subtitle, kicker, tag, status_line, image, image_position, cutout, dark, title_size, org, author, date`
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
 - `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，左栏可放 image，右栏 items 与 cutout 二选一）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
@@ -131,7 +131,7 @@ effects:
   - {type: breakout, target: main_image, backdrop: circle, color: "$accent"}
 ```
 - `quote_manifesto`：高张力定调金句页（不消费 `section/kicker`）；字段：`quote, attribution, dark, font_size`
-- `closing_loop`：收尾封底页（不消费 `section/kicker`），支持 3 种构图 `variant: action_list（深底行动清单，消费 next_steps≤3，不消费 image）| center_signoff（居中双框金句，不消费 next_steps）| banner_echo（上 960×316 宽幅图+下通栏 Q&A，不消费 next_steps，缺省自动复用封面图及其 image_position）`；字段：`title, title_size, subtitle, next_steps: [str], image, image_position, variant, dark, org, contact, date`
+- `closing_loop`：收尾封底页（不消费 `section/kicker`），支持 3 种构图 `variant: action_list（深底行动清单，消费 next_steps≤3，不消费 image）| center_signoff（简洁居中致谢，可指定背景图，不消费 next_steps）| banner_echo（上 960×316 宽幅图，下面放原文，不消费 next_steps，缺省自动复用封面图及其 image_position）`；字段：`title, title_size, subtitle, next_steps: [str], image, image_position, variant, dark, org, contact, date`
 
 ### 6 套高阶视觉与原生矢量信息图宏（100% 原生可编辑）
 - `bento_asymmetric`：无边框非对称 Bento 拼图（仅主从结构使用，支持 `so_what`）；字段：`hero`（左竖主块，支持 `cutout` 3D 悬浮主体）+ `top_right`（右上横块）+ `bottom_left / bottom_right`（右下两小块，也可用 4 项 `tiles` 列表替代），每块支持 `{tag, icon, value, delta, title, body, tone: primary|accent|surface|dark}`（`value` 自动拆分数字与单位字号）

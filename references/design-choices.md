@@ -30,6 +30,13 @@
 
 关系或容量超出宏时用 `layout`。双语目录、四条原则配五层架构看 `bilingual_index`、`layered_view`。两个事实配待决问题看 `decision`。连线看 `arch_canvas`。明确字号会保留，同级文字按最紧一栏共同放大。只有需要精确定位时用 `canvas`，绝对坐标不会随标题移动。
 
+## 封面、章节和收尾
+
+- 能点明主题且留有文字空间的场景图优先用 `split_overlay`。产品或角色的透明 PNG 用 `cover_editorial.cutout`。两者都不贴题时用同一宏只写标题和必要信息。浅色主题下 `dark: false` 用淡色底，`dark: true` 与深色金句页共用渐变。不要拿无关图填空。
+- 章节有场景用 `bottom_band`，深色转场用 `classic_line`，章号和导览用 `split_panel`。短稿可省略章节。
+- 总结保留结论、依据和适用条件。主次分明用 `asymmetric_3_7`，主指标和佐证用 `hero`，同级观点用弹性行列。
+- 分享可以一句核心观点落幕，用 `quote_manifesto`。要呼应封面照片用 `banner_echo`，简洁致谢用 `center_signoff`。有明确下一步则直接用 `action_list` 结束。无需把总结、金句、致谢各做一页。用户指定的末页和原模板优先。
+
 ## 让图片承担信息
 
 - 现场或环境用 `cover_split_image` 的 image。全幅叠字、上下分区、居中海报对照 `split_overlay`、`top_bottom_editorial`、`center_poster`。根据主体位置选留白。需要 status_line 时用 split_overlay。

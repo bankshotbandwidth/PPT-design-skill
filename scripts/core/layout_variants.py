@@ -23,23 +23,90 @@ def image_points_layout(spec, header, deck_meta, variant):
     return image_x, points_x, reserve_title_space(header, deck_meta, top)
 
 
-def balance_cover_title(elements):
-    """Keep the kicker and subtitle beside the actual title, even when the title fits one line."""
-    fields = {e["elementId"]: e for e in elements}
-    title = fields.get("cover_title")
-    if not title:
-        return
-    _, _, width, height = title["bounds"]
-    size = title["content"]["fontSize"]
-    used = estimate_block_height(title["content"]["text"], width * .94, size, size * 1.2)
-    # Preserve the group centre and a little headroom for Office's font metrics.
-    shift = max(0, (height - used - size * .25) / 2)
-    if not shift:
-        return
-    title["bounds"][3] = height - 2 * shift
-    for key in ("cover_kicker", "cover_title", "cover_sub"):
-        if key in fields:
-            fields[key]["bounds"][1] += -shift if key == "cover_sub" else shift
+def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
+    """Use the same native gradient on dark title, chapter and closing pages."""
+    _ = deck_meta
+    return {
+        "type": "gradient",
+        "gradientType": "linear",
+        "angle": 45,
+        "stops": [
+            {"position": 0.0, "color": "$darkBgLight"},
+            {"position": 0.56, "color": "$darkBg"},
+            {"position": 1.0, "color": "$darkBgDeep"},
+        ],
+    }
+
+
+def fit_display_title(text, width, height, default_size, requested_size, balance_title, leading=1.16):
+    """Fit the actual lines, respecting author breaks and explicit sizes. Never truncate."""
+    size = float(requested_size or default_size)
+    while True:
+        title = balance_title(text, size, width)
+        used = estimate_block_height(title, width * .95, size, size * leading) + 4
+        if requested_size or used <= height or size <= 28:
+            return title, size, min(used, height)
+        size -= 2
+
+
+def _stage_text(key, bounds, text, style, size, color, align="left", leading=1.25, *, valign="middle"):
+    return {"elementId": key, "elementType": "text", "bounds": bounds,
+            "content": {"style": style, "fontSize": size, "color": color, "text": text,
+                        "align": [align, valign], "lineHeight": leading}}
+
+
+def compose_cover(spec, meta, balance_title, bg, dark, elements):
+    """One editable title block. Give the right side to an actual subject, or to type."""
+    cutout = spec.get("cutout") if not spec.get("image") else None
+    illustrated = bool(cutout or spec.get("image"))
+    ink = "$darkText" if dark else "$text"
+    # Small type over a semi-transparent scrim needs more contrast than a solid page.
+    accent = ink if spec.get("image") else ("$darkAccent" if dark else "$primary")
+    muted = "$darkMuted" if dark else "$muted"
+    width = 496 if illustrated else 848
+    kicker = str(spec.get("kicker") or spec.get("tag") or "").strip()
+    subtitle = str(spec.get("subtitle") or "").strip()
+    status = str(spec.get("status_line") or "").strip()
+    byline = "   |   ".join(str(spec[k]).strip() for k in ("org", "author", "date") if spec.get(k))
+    if cutout:
+        elements.append({"elementId": "cover_cutout", "elementType": "image",
+                         "bounds": [568, 76, 344, 388], "src": cutout, "fit": {"mode": "contain"}})
+    _append_cover_logo(elements, meta, on_dark_corner=dark)
+
+    sub_size = 16 if illustrated else 20
+    subtitle = balance_title(subtitle, sub_size, width)
+    sub_h = estimate_block_height(subtitle, width * .96, sub_size, sub_size * 1.4) + 4 if subtitle else 0
+    kicker_h = 34 if kicker else 0
+    gap = (12 if illustrated else 22) if subtitle else 0
+    top = 84
+    bottom = 374 if status else (428 if byline else 456)
+    room = max(60, bottom - top - kicker_h - gap - sub_h)
+    title, size, height = fit_display_title(
+        spec.get("title") or "演示文稿标题", width, room, 40 if illustrated else 74,
+        spec.get("title_size"), balance_title)
+    y = top + (room - height) / 2
+    if kicker:
+        elements.append(_stage_text("cover_kicker", [56, y, width, 24], kicker.upper(),
+                                    "$kicker", 11 if illustrated else 12, accent))
+    y += kicker_h
+    elements.append(_stage_text("cover_title", [56, y, width, height], title,
+                                "$coverTitle", size, ink, leading=1.16))
+    if subtitle:
+        elements.append(_stage_text("cover_sub", [56, y + height + gap, width, sub_h],
+                                    subtitle, "$coverSub", sub_size, muted, leading=1.4))
+    if status:
+        elements.append({"elementId": "status_bar", "elementType": "shape", "shapeName": "rect",
+                         "bounds": [56, 396, 4, 34],
+                         "fill": {"type": "solid", "color": "$darkAccent" if dark else "$accent"}})
+        elements.append(_stage_text("status_text", [70, 394, width - 14, 38], status,
+                                    "$heading", 12.5 if illustrated else 14, accent))
+    if byline:
+        elements.append({"elementId": "cover_rule", "elementType": "line",
+                         "bounds": [56, 454, width, 1], "viewBox": [width, 1],
+                         "points": f"0,0 {width},0", "border": {
+                             "style": "solid", "width": .75, "color": "$darkAccent" if dark else "$line"}})
+        elements.append(_stage_text("cover_meta", [56, 464, width, 32], byline, "$muted", 11, muted))
+    return {"pageType": "cover", "background": bg, "elements": elements}
 
 
 def reserve_title_space(header, deck_meta, top):
@@ -149,20 +216,26 @@ def resolve_macro_variant(
         elif macro_name == "chapter_divider":
             if spec.get("items"):
                 chosen = "split_panel"
-            elif spec.get("cutout") and not spec.get("image"):
+            elif spec.get("cutout"):
                 chosen = "classic_line"
             elif spec.get("image") and chosen in ("split_panel", "center_minimal"):
                 chosen = "bottom_band"
         elif macro_name == "closing_loop":
-            if spec.get("next_steps") and chosen in ("center_signoff", "banner_echo"):
+            if spec.get("next_steps"):
                 chosen = "action_list"
+            elif spec.get("image"):
+                chosen = "banner_echo"
+            elif chosen == "action_list":
+                chosen = "center_signoff"
 
     # Resolve capability fallbacks up front so resolved_variants always reports the actual rendered variant.
     if macro_name == "kpi_editorial_row" and (chosen == "row") != (spec.get("hero") is None):
         deck_meta["style_warnings"].append(
             f"P{deck_meta['_cur_page']} KPI: {chosen} conflicts with hero input, using {default_v}")
         chosen = default_v
-    if macro_name == "chapter_divider" and chosen == "bottom_band" and not spec.get("image"):
+    if macro_name == "cover_split_image" and chosen == "top_bottom_editorial" and not spec.get("image"):
+        chosen = "split_overlay"
+    elif macro_name == "chapter_divider" and chosen == "bottom_band" and not spec.get("image"):
         chosen = "split_panel"
     elif macro_name == "toc_editorial" and chosen == "columns" and len(spec.get("items") or []) > 5:
         chosen = "grid_cards"
@@ -360,22 +433,13 @@ def expand_cover_variant(
             "points": "0,1 864,1",
             "border": {"style": "solid", "width": 1.0, "color": "$line"},
         })
-        if img:
-            els.append({
-                "elementId": "cover_banner",
-                "elementType": "image",
-                "bounds": [48, 224, 864, 274],
-                "src": img,
-                "fit": make_image_fit("cover", spec.get("image_position")),
-            })
-        else:
-            els.append({
-                "elementId": "cover_banner_placeholder",
-                "elementType": "shape",
-                "bounds": [48, 224, 864, 274],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$surface"},
-            })
+        els.append({
+            "elementId": "cover_banner",
+            "elementType": "image",
+            "bounds": [48, 224, 864, 274],
+            "src": img,
+            "fit": make_image_fit("cover", spec.get("image_position")),
+        })
         if meta_str and has_logo:
             els.append({
                 "elementId": "cover_meta",
@@ -528,19 +592,6 @@ def expand_chapter_variant(
                 "fill": {"type": "solid", "color": "$darkBg"},
             },
             {
-                "elementId": "chapter_kicker",
-                "elementType": "text",
-                "bounds": [48, 72, 240, 22],
-                "content": {
-                    "style": "$kicker",
-                    "fontSize": 11,
-                    "color": "$darkAccent",
-                    "letterSpacing": 1.5,
-                    "text": f"CHAPTER {num}",
-                    "align": ["left", "middle"],
-                },
-            },
-            {
                 "elementId": "chapter_num",
                 "elementType": "text",
                 "bounds": [44, 148, 248, 152],
@@ -588,25 +639,15 @@ def expand_chapter_variant(
                     "align": ["left", "top"],
                 },
             })
+        label, size, height = fit_display_title(title_txt, 512, 110 if has_right_detail else 184,
+                                                34, None, balance_title)
+        sub_h = estimate_block_height(sub_txt, 500, 16, 23) + 4 if sub_txt else 0
+        rule_y = 248 if has_right_detail else 270 + (height - sub_h) / 2
+        els.append(_stage_text("chapter_title", [392, rule_y - 20 - height, 512, height],
+                               label, "$coverTitle", size, txt_col, leading=1.16))
         els.append({
-            "elementId": "chapter_title",
-            "elementType": "text",
-            "bounds": [392, 136, 512, 96],
-            "content": {
-                "style": "$coverTitle",
-                "fontSize": 32,
-                "color": txt_col,
-                "lineHeight": 1.24,
-                "text": balance_title(title_txt, 32.0, 512.0),
-                "align": ["left", "top"],
-            },
-        })
-        els.append({
-            "elementId": "chapter_rule",
-            "elementType": "line",
-            "bounds": [392, 248, 512, 2],
-            "viewBox": [512, 2],
-            "points": "0,1 512,1",
+            "elementId": "chapter_rule", "elementType": "line",
+            "bounds": [392, rule_y, 512, 2], "viewBox": [512, 2], "points": "0,1 512,1",
             "border": {"style": "solid", "width": 1.0, "color": "$line"},
         })
         if guide_items:
@@ -639,12 +680,8 @@ def expand_chapter_variant(
                 "fit": {"mode": "contain"},
             })
         elif sub_txt:
-            els.append({
-                "elementId": "chapter_sub",
-                "elementType": "text",
-                "bounds": [392, 274, 512, 84],
-                "content": {"style": "$coverSub", "fontSize": 15, "color": mut_col, "lineHeight": 1.5, "text": sub_txt, "align": ["left", "top"]},
-            })
+            els.append(_stage_text("chapter_sub", [392, rule_y + 20, 512, sub_h],
+                                   sub_txt, "$coverSub", 16, mut_col, leading=1.43))
         els.append({
             "elementId": "footer_page",
             "elementType": "text",
@@ -686,22 +723,9 @@ def expand_chapter_variant(
                 "border": {"style": "solid", "width": 1.2, "color": pri_col},
             },
             {
-                "elementId": "chapter_kicker",
-                "elementType": "text",
-                "bounds": [220, 198, 520, 26],
-                "content": {
-                    "style": "$kicker",
-                    "fontSize": 13,
-                    "color": pri_col,
-                    "letterSpacing": 2.4,
-                    "text": f"CHAPTER {num}",
-                    "align": ["center", "middle"],
-                },
-            },
-            {
                 "elementId": "chapter_title",
                 "elementType": "text",
-                "bounds": [110, 238, 740, 92],
+                "bounds": [110, 218, 740, 102],
                 "content": {
                     "style": "$coverTitle",
                     "fontSize": 36,
@@ -730,12 +754,15 @@ def expand_chapter_variant(
             els.append({
                 "elementId": "chapter_sub",
                 "elementType": "text",
-                "bounds": [180, 338, 600, 44],
+                "bounds": [180, 326, 600, 58],
                 "content": {"style": "$coverSub", "fontSize": 15, "color": mut_col, "lineHeight": 1.45, "text": sub_txt, "align": ["center", "middle"]},
             })
         return {"pageType": "chapter", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
     if variant == "bottom_band":
+        sub_h = min(62, estimate_block_height(sub_txt, 650, 14.5, 21) + 4) if sub_txt else 0
+        title, size, height = fit_display_title(title_txt, 680, 128 - sub_h, 30, None, balance_title)
+        y = 427 - (height + sub_h + (10 if sub_txt else 0)) / 2
         els = [
             {
                 "elementId": "chapter_hero_img",
@@ -779,19 +806,8 @@ def expand_chapter_variant(
                 "shapeName": "rect",
                 "fill": {"type": "solid", "color": "#FFFFFF33"},
             },
-            {
-                "elementId": "chapter_title",
-                "elementType": "text",
-                "bounds": [224, 378, 680, 56],
-                "content": {
-                    "style": "$coverTitle",
-                    "fontSize": 28,
-                    "color": "$darkText",
-                    "lineHeight": 1.2,
-                    "text": title_txt,
-                    "align": ["left", "middle"],
-                },
-            },
+            _stage_text("chapter_title", [224, y, 680, height], title, "$coverTitle", size,
+                        "$darkText", leading=1.16),
             {
                 "elementId": "footer_page",
                 "elementType": "text",
@@ -800,12 +816,8 @@ def expand_chapter_variant(
             },
         ]
         if sub_txt:
-            els.append({
-                "elementId": "chapter_sub",
-                "elementType": "text",
-                "bounds": [224, 440, 660, 42],
-                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "$darkMuted", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
-            })
+            els.append(_stage_text("chapter_sub", [224, y + height + 10, 680, sub_h],
+                                   sub_txt, "$coverSub", 14.5, "$darkMuted", leading=1.44))
         return {"pageType": "chapter", "background": {"type": "solid", "color": "$darkBg"}, "elements": els}
 
     return None
@@ -1203,184 +1215,62 @@ def expand_timeline_variant(
 # 5. CLOSING VARIANTS (center_signoff | banner_echo)
 # =============================================================================
 
-def expand_closing_variant(
-    variant: str,
-    spec: dict[str, Any],
-    actions: list[str],
-    deck_meta: dict[str, Any],
-    balance_title: Callable[[str, float, float], str],
-    strip_index: Callable[[str], str],
-) -> dict[str, Any] | None:
-    if variant == "action_list":
-        return None
+def expand_closing_variant(variant, spec, steps, deck_meta, balance_title):
+    """Reserve the actual action lines before centring the closing statement."""
+    banner = variant == "banner_echo"
+    centered = variant == "center_signoff"
+    dark = bool(spec.get("dark", True))
+    bg = _make_dark_stage_background(deck_meta) if dark else {"type": "solid", "color": "$bg"}
+    accent = "$darkAccent" if dark else "$primary"
+    ink = "$darkText" if dark else "$text"
+    muted = "$darkMuted" if dark else "$muted"
+    image = spec.get("image")
+    position = spec.get("image_position")
+    els = []
+    if banner:
+        if not image:
+            image = deck_meta["cover_image"]
+            if position is None:
+                position = deck_meta.get("cover_image_position")
+        els.append({"elementId": "close_hero_img", "elementType": "image",
+                    "bounds": [0, 0, 960, 316], "src": image, "fit": make_image_fit("cover", position)})
+    elif centered and image:
+        bg = {"type": "image", "src": image, "fit": make_image_fit("cover", position)}
+        els.append({"elementId": "close_wash", "elementType": "shape", "bounds": [0, 0, 960, 540],
+                    "shapeName": "rect", "fill": {"type": "solid", "alpha": .87,
+                                                  "color": "$darkBg" if dark else "$bg"}})
 
-    echo_img = spec.get("image") or deck_meta.get("cover_image")
-    echo_pos = spec.get("image_position") if spec.get("image_position") is not None else (
-        None if spec.get("image") else deck_meta.get("cover_image_position")
-    )
-    if variant == "banner_echo" and not echo_img:
-        if actions:
-            return None
-        variant = "center_signoff"
-
-    title_txt = str(spec.get("title") or "感谢聆听 · 敬请指正")
-    sub_txt = str(spec.get("subtitle") or "").strip()
-    meta_parts = [str(spec.get(k)).strip() for k in ("org", "contact", "date") if spec.get(k)]
-    meta_str = "   |   ".join(meta_parts)
-    is_dark = bool(spec["dark"]) if "dark" in spec else bool(deck_meta.get("is_dark_theme", False))
-    txt_col = "$darkText" if is_dark else "$text"
-    pri_col = "$darkAccent" if is_dark else "$primary"
-    mut_col = "$darkMuted" if is_dark else "$muted"
-
-    if variant == "center_signoff":
-        bg_col = "$darkBg" if is_dark else "$bg"
-        bg: dict[str, Any] = {"type": "image", "src": echo_img, "fit": make_image_fit("cover", echo_pos)} if echo_img else {"type": "solid", "color": bg_col}
-        els: list[dict[str, Any]] = []
-        if echo_img:
-            els.append({
-                "elementId": "close_wash",
-                "elementType": "shape",
-                "bounds": [0, 0, 960, 540],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": bg_col, "alpha": 0.87},
-            })
-        els.extend([
-            {
-                "elementId": "close_frame_outer",
-                "elementType": "shape",
-                "bounds": [36, 32, 888, 476],
-                "shapeName": "rect",
-                "fill": {"type": "none"},
-                "border": {"style": "solid", "width": 1.2, "color": pri_col},
-            },
-            {
-                "elementId": "close_frame_inner",
-                "elementType": "shape",
-                "bounds": [44, 40, 872, 460],
-                "shapeName": "rect",
-                "fill": {"type": "none"},
-                "border": {"style": "solid", "width": 0.5, "color": "$line"},
-            },
-            {
-                "elementId": "close_kicker",
-                "elementType": "text",
-                "bounds": [200, 118, 560, 24],
-                "content": {
-                    "style": "$kicker",
-                    "fontSize": 11.5,
-                    "color": pri_col,
-                    "letterSpacing": 2.2,
-                    "text": "—  CLOSING · 结语  —",
-                    "align": ["center", "middle"],
-                },
-            },
-            {
-                "elementId": "close_title",
-                "elementType": "text",
-                "bounds": [110, 164, 740, 120],
-                "content": {
-                    "style": "$coverTitle",
-                    "fontSize": min(40, float(spec.get("title_size") or 38)),
-                    "color": txt_col,
-                    "lineHeight": 1.26,
-                    "text": balance_title(title_txt, min(40.0, float(spec.get("title_size") or 38)), 740.0),
-                    "align": ["center", "middle"],
-                },
-            },
-            {
-                "elementId": "close_bar",
-                "elementType": "shape",
-                "bounds": [444, 304, 72, 3],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": pri_col},
-            },
-        ])
-        if sub_txt:
-            els.append({
-                "elementId": "close_sub",
-                "elementType": "text",
-                "bounds": [170, 326, 620, 44],
-                "content": {"style": "$coverSub", "fontSize": 15, "color": mut_col, "lineHeight": 1.45, "text": sub_txt, "align": ["center", "middle"]},
-            })
-        signoff = meta_str or "感谢聆听 · 欢迎交流 / Q&A"
-        els.append({
-            "elementId": "close_meta",
-            "elementType": "text",
-            "bounds": [160, 424, 640, 28],
-            "content": {"style": "$heading", "fontSize": 12, "color": pri_col, "text": signoff, "align": ["center", "middle"]},
-        })
-        return {"pageType": "final", "background": bg, "elements": els}
-
-    if variant == "banner_echo":
-        els = [
-            {
-                "elementId": "close_hero_img",
-                "elementType": "image",
-                "bounds": [0, 0, 960, 316],
-                "src": echo_img,
-                "fit": make_image_fit("cover", echo_pos),
-            },
-            {
-                "elementId": "close_band",
-                "elementType": "shape",
-                "bounds": [0, 316, 960, 224],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$darkBg"},
-            },
-            {
-                "elementId": "close_bar",
-                "elementType": "shape",
-                "bounds": [0, 316, 960, 4],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "$darkAccent"},
-            },
-            {
-                "elementId": "close_title",
-                "elementType": "text",
-                "bounds": [48, 350, 620, 52],
-                "content": {
-                    "style": "$coverTitle",
-                    "fontSize": min(32, float(spec.get("title_size") or 30)),
-                    "color": "$darkText",
-                    "lineHeight": 1.2,
-                    "text": title_txt,
-                    "align": ["left", "middle"],
-                },
-            },
-            {
-                "elementId": "close_vsep",
-                "elementType": "shape",
-                "bounds": [704, 356, 1.5, 132],
-                "shapeName": "rect",
-                "fill": {"type": "solid", "color": "#FFFFFF33"},
-            },
-            {
-                "elementId": "close_qa_big",
-                "elementType": "text",
-                "bounds": [732, 368, 180, 56],
-                "content": {"style": "$bigNum", "fontSize": 38, "color": "$darkAccent", "lineHeight": 1.0, "text": "Q & A", "align": ["left", "top"], "wrap": False},
-            },
-            {
-                "elementId": "close_qa_sub",
-                "elementType": "text",
-                "bounds": [732, 434, 180, 44],
-                "content": {"style": "$body", "fontSize": 13.5, "color": "$darkText", "lineHeight": 1.5, "text": "感谢聆听<br/>欢迎交流与探讨", "align": ["left", "top"]},
-            },
-        ]
-        if sub_txt:
-            els.append({
-                "elementId": "close_sub",
-                "elementType": "text",
-                "bounds": [48, 410, 620, 40],
-                "content": {"style": "$coverSub", "fontSize": 14.5, "color": "$darkMuted", "lineHeight": 1.45, "text": sub_txt, "align": ["left", "top"]},
-            })
-        if meta_str:
-            els.append({
-                "elementId": "close_meta",
-                "elementType": "text",
-                "bounds": [48, 474, 620, 24],
-                "content": {"style": "$muted", "fontSize": 11.5, "color": "$darkMuted", "text": meta_str, "align": ["left", "middle"]},
-            })
-        return {"pageType": "final", "background": {"type": "solid", "color": "$darkBg"}, "elements": els}
-
-    return None
+    subtitle = str(spec.get("subtitle") or "").strip()
+    byline = "   |   ".join(str(spec[k]).strip() for k in ("org", "contact", "date") if spec.get(k))
+    align = "center" if centered else "left"
+    x = 80 if centered else 56
+    width = 960 - 2 * x
+    subtitle = balance_title(subtitle, 16, width)
+    sub_h = estimate_block_height(subtitle, width * .96, 16, 22) + 4 if subtitle else 0
+    gap = (10 if banner else 20) if subtitle else 0
+    step_heights = [estimate_block_height(step, width - 56, 15, 21) + 16 for step in steps]
+    top = 334 if banner else 86
+    bottom = (465 if banner else 424) if byline else (516 if banner else 454)
+    room = max(46, bottom - top - sub_h - gap - sum(step_heights) - (30 if steps else 0))
+    title, size, height = fit_display_title(
+        spec.get("title") or ("下一步" if steps else "谢谢"), width, room,
+        50 if centered else 34, spec.get("title_size"), balance_title)
+    y = top + (room - height) / 2
+    bar_x = 448 if centered else x
+    els.append({"elementId": "close_bar", "elementType": "shape", "shapeName": "rect",
+                "bounds": [bar_x, 316 if banner else y - 30, 64, 4],
+                "fill": {"type": "solid", "color": accent}})
+    els.append(_stage_text("close_title", [x, y, width, height], title, "$coverTitle", size, ink, align, 1.16))
+    if subtitle:
+        els.append(_stage_text("close_sub", [x, y + height + gap, width, sub_h],
+                               subtitle, "$coverSub", 16, muted, align, 1.36))
+    step_y = y + height + gap + sub_h + 30
+    for i, (step, h) in enumerate(zip(steps, step_heights), 1):
+        text = f'<p><span style="color:{accent};"><strong>{i:02d}</strong></span>   {step}</p>'
+        els.append(_stage_text(f"close_act_{i}", [x, step_y, width, h], text,
+                               "$body", 15, ink, leading=1.4))
+        step_y += h
+    if byline:
+        els.append(_stage_text("close_meta", [x, 474 if banner else 438, width, 36],
+                               byline, "$muted", 12, accent, align))
+    return {"pageType": "final", "background": bg, "elements": els}

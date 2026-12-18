@@ -28,12 +28,13 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain，代码或密集图分开放大。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
 
-先用原件作证据。封面和转场优先找能点明主题的场景或主体，配合正文图解。用 visual_options 的 file，或借 slide_fragments 并替换示例事实。related 要核对主体，fallback 只参考纹理。示意图不能作实证。无合适图片可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
+先用原件作证据。选能点明主题的场景或主体。用 visual_options 的 file，或借 slide_fragments 并替换示例事实。related 要核对主体，fallback 只参考纹理。示意图不能作实证。无合适图片可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
 
 **一页一个视觉重心。** 让读者一眼找到主数字、对比或待决事项。并列才等分，留白围绕重点。标题基线统一，比较页保持同构，转场换节奏。标题讲清了就省掉重复结论条。短句优先用无框行列，避免等高大卡片空一半。奇数项允许留空，勿凑数。
 
 **能用宏就用宏，关系或容量不合适用弹性布局。** 指定原版式优先。蓝图用 theme_id 和 slides，每页独立 slug。宏名写 macro。短稿一次写完，长稿分段追加。日期和含逗号的文本加引号。
-- 封面场景用 cover_split_image.image，透明主体用 cover_editorial.cutout。后者无图时右侧纯色。
+- 封面优先用贴题场景图全幅叠字（cover_split_image，variant 为 split_overlay），或用 cover_editorial.cutout 放透明主体。无合适素材用 cover_editorial 全宽大字，dark 选深色渐变或浅色。章节用 chapter_divider，场景图、深色转场或大章号随内容选。
+- 总结用 asymmetric_3_7 讲结论和依据，有主指标用 kpi_editorial_row.hero。分享可用 quote_manifesto 以一句主张收尾。呼应封面用 closing_loop 的 banner_echo，简短致谢用 center_signoff，有行动才用 action_list。讲完即止，按需取舍。
 - 按关系查 guide。趋势用 chart_left_insights，查数用 table_three_line，前后对照用 before_after。variant 换主次。
 - 单图配要点用 image_left_points，2–4 图总览用 image_series。单图附录写短标题和 `layout: {elementType: image, src: 原图.png}`，自动放大。仅需补充业务含义或出处时加 caption。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
 - 弹性页用 chrome + layout，省略 bounds。仅复杂连线、精确复刻或特殊构图局部加 connectors 或 elements，图片写 elementType 和 src。宏与画布分开。难以选版时才查 references/design-choices.md。

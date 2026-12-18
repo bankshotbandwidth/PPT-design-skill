@@ -76,13 +76,86 @@ class LayoutRegression(unittest.TestCase):
         mixed = [dict(p) for p in items]
         mixed[2]["body"] = "示例团队完成资料整理并按计划开展复核，后续将依据结果优化协同流程。" * 2 + "下一步建立操作手册及月度复盘机制。"
         short, varied = self.build(dict(base, points=items), dict(base, points=mixed))
-        self.assertEqual([short[f"pt_body_{i}"]["bounds"][3] for i in range(1,5)], [51.5]*4)
+        # Measure row boundaries, since a short paragraph need not fill the whole row.
+        def row_heights(page):
+            edges = [126] + [page[f"pt_rule_{i}"]["bounds"][1] for i in range(1, 4)] + [492]
+            for i, (top, bottom) in enumerate(zip(edges, edges[1:]), 1):
+                head, body = (page[f"pt_{name}_{i}"]["bounds"] for name in ("head", "body"))
+                self.assertGreaterEqual(head[1], top)
+                self.assertLessEqual(head[1] + head[3], body[1])
+                self.assertLessEqual(body[1] + body[3], bottom)
+            return [bottom - top for top, bottom in zip(edges, edges[1:])]
+
+        self.assertEqual(row_heights(short), [91.5] * 4)
         self.assertGreater(varied["pt_body_3"]["bounds"][3], 3 * 18.75)
         self.assertEqual(varied["pt_body_3"]["content"]["text"], mixed[2]["body"])
-        self.assertAlmostEqual(sum(varied[f"pt_body_{i}"]["bounds"][3] + 40 for i in range(1,5)), 366)
+        tall = row_heights(varied)
+        self.assertGreater(tall[2], tall[0])
+        self.assertAlmostEqual(sum(tall), 366)
         check = check_deck_full(self.deck)
         self.assertTrue(check["ok"], check["lines"])
         self.assertFalse(any(i["type"] == "TextOverflow" for i in check["issues"]), check["lines"])
+
+    def test_full_width_type_and_illustrated_covers(self):
+        cutout = "cutouts_png/cut_31_ai_agent.png"
+        photo = "covers_16x9/cov_02_tech_02.jpg"
+        cover = dict(macro="cover_editorial", title="AI Agent 上下文工程实战",
+                     kicker="技术分享", subtitle="保留证据，按需取用", status_line="示例", date="2026")
+        pages = self.build(cover, dict(cover, dark=True), dict(cover, cutout=cutout),
+                           dict(cover, image=photo), dict(cover, macro="cover_split_image"),
+                           dict(cover, title="第一行\n第二行", title_size=42),
+                           dict(macro="quote_manifesto", quote="留住关键事实"))
+        backgrounds = [yaml.safe_load(p.read_text("utf8"))["background"] for p in self.pages]
+        self.assertEqual(backgrounds[0]["color"], "$surface")
+        self.assertEqual(backgrounds[1], backgrounds[-1])
+        self.assertEqual(backgrounds[1]["type"], "gradient")
+        self.assertEqual(backgrounds[3]["type"], "image")
+        self.assertEqual(pages[3]["cover_scrim"]["fill"]["type"], "gradient")
+        self.assertEqual(pages[2]["cover_cutout"]["fit"]["mode"], "contain")
+        for i, fields in enumerate(pages[:-1]):
+            self.assertTrue({"cover_panel", "cover_panel_bar", "cover_banner_placeholder"}.isdisjoint(fields))
+            self.assertEqual(fields["cover_title"]["bounds"][2] > 800, i not in (2, 3))
+            boxes = [fields[key]["bounds"] for key in ("cover_kicker", "cover_title", "cover_sub",
+                                                       "status_text", "cover_meta")]
+            for left, right in zip(boxes, boxes[1:]):
+                self.assertLessEqual(left[1] + left[3], right[1])
+        self.assertEqual(pages[5]["cover_title"]["content"]["text"], "第一行\n第二行")
+        self.assertEqual(pages[5]["cover_title"]["content"]["fontSize"], 42)
+        self.assertTrue(check_deck_full(self.deck)["ok"])
+
+    def test_chapter_assets_signoff_and_actions(self):
+        photo = "covers_16x9/cov_02_tech_02.jpg"
+        cutout = "cutouts_png/cut_31_ai_agent.png"
+        pages = self.build(
+            dict(macro="cover_split_image", variant="split_overlay", image=photo, image_position="top"),
+            dict(macro="chapter_divider", title="工作原理", number="02", image=photo, cutout=cutout),
+            dict(macro="closing_loop", variant="banner_echo", title="让工具提供证据"),
+            dict(macro="closing_loop", title="谢谢", subtitle="欢迎交流"),
+            dict(macro="closing_loop", title="下一步", next_steps=["核对数据", "确认日期"]))
+        self.assertIn("chapter_cutout", pages[1])
+        self.assertIn("chapter_overlay", pages[1])
+        self.assertIn("top", str(pages[2]["close_hero_img"]["fit"]))
+        for i, expected in [(2, ["让工具提供证据"]), (3, ["谢谢", "欢迎交流"])]:
+            self.assertEqual([e["content"]["text"] for e in pages[i].values()
+                              if e["elementType"] == "text"], expected)
+        self.assertNotIn("close_frame_outer", pages[3])
+        self.assertIn("核对数据", pages[4]["close_act_1"]["content"]["text"])
+        self.assertIn("确认日期", pages[4]["close_act_2"]["content"]["text"])
+
+    def test_summary_reserves_artwork_and_conclusion(self):
+        summary, = self.build(dict(
+            macro="asymmetric_3_7", title="减少上下文噪声", subtitle="要点回顾",
+            left_metric="3 步", left_heading="让模型看到下一步需要的事实",
+            left_body="保留原始记录，按任务取用。", cutout="cutouts_png/cut_31_ai_agent.png",
+            points=[dict(heading="回到原文", body="核对数字和口径。") for _ in range(5)],
+            so_what="只带回下一步需要的信息。"))
+        self.assertIn("\n", summary["left_thesis"]["content"]["text"])
+        keys = ("left_metric", "left_thesis", "left_body", "left_cutout", "so_what_bg")
+        for before, after in zip(keys, keys[1:]):
+            box = summary[before]["bounds"]
+            self.assertLessEqual(box[1] + box[3], summary[after]["bounds"][1])
+        self.assertGreater(summary["left_cutout"]["bounds"][3], 60)
+        self.assertTrue(check_deck_full(self.deck)["ok"])
 
     def test_boundary_errors(self):
         # Simulate a late text/position patch without recompiling the layout.

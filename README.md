@@ -1,6 +1,8 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.5.1）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.5.2）
 
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
+
+V4.5.2 优化封面、章节、总结和收尾。无图封面提供浅色和深色全宽标题，移除空侧栏。场景图、透明主体与行动项仍按内容选版，延续 29 个宏和 16 套主题。固定 67 份历史蓝图的 281 张关键页进行离线回放，63 张宏封面中的空侧栏由 15 张降至 0 张。真实模型对照仍以 V4.5.1 为基准。详见[验证记录和已知问题](docs/ISSUE_FIX_LOG.md)。
 
 V4.5.1 支持用 `probe-media 图片目录 -o originals.jpg` 在写稿前浏览多张附件。编译时可提前核对数字和表格，单图页可省略图注，弹性行列为连线标签留出位置。品牌局改同步明暗色板。见 [DeerFlow 与 DeepSeek 1017 实跑对照](docs/EVAL-v4.5.1.md) 和 [问题清单](docs/ISSUE_FIX_LOG.md)。
 

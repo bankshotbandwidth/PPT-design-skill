@@ -211,14 +211,14 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
                     imgs.append([eid[:64], mode, bool(el.get("crop"))])
                 else:
                     row["more_images"] = row.get("more_images", 0) + 1
-        if n == 1 and row.get("title") and any(
-                e.get("elementId") == "cover_panel" for e in page.get("elements", []) if isinstance(e, dict)):
-            # A literal color panel is intentional and valid. Surface alternatives only as evidence.
+        if (n == 1 and page.get("pageType") == "cover" and row.get("title")
+                and not row.get("background_image") and not any(
+                    item[0] != "cover_logo" for item in row.get("images", []))):
+            # Only direct matches are useful here. A type-only cover is already complete.
             from ..shared.media_tools import query_curated_media
             topic = " ".join(str(e["content"].get("text", "")) for e in page["elements"]
                              if isinstance(e, dict) and e.get("elementId") in ("cover_kicker", "cover_title", "cover_sub")
                              and isinstance(e.get("content"), dict))
-            row["cover_panel"] = "右侧为纯色，可保留。可选素材仅供示意，核对题意后选其一。"
             for field, category in (("cutout", "cutout"), ("image", "cover")):
                 try:
                     items = query_curated_media(category=category, query=topic, top=1)
