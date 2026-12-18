@@ -328,12 +328,15 @@ def _run(args, emit) -> int:
                     and args.output.samefile(args.source)):
                 raise ValueError("Keep the original source separate from the exported PPTX")
         with deck_write_lock(entry.parent, action="verified_export" if args.verify else "export"):
-            checked_version = None
+            checked_version = snapshot = None
             if args.verify:
                 check_blueprint_version(entry.parent)
                 checked_version = compute_deck_fingerprint(entry.parent)
                 from scripts.core.checker import check_deck_full
-                checked = check_deck_full(args.deck, preview_dir=args.verify)
+                from scripts.core.schema import validate_deck_static
+                # One validated snapshot inside the lock. Fingerprint again before publishing.
+                snapshot = validate_deck_static(entry)
+                checked = check_deck_full(args.deck, preview_dir=args.verify, snapshot=snapshot)
                 if not checked["ok"]:
                     # JSON issues already carry the details. Avoid duplicating the entire failure.
                     checked.pop("lines", None)
@@ -344,7 +347,7 @@ def _run(args, emit) -> int:
                 report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
-                checked_version=checked_version,
+                checked_version=checked_version, snapshot=snapshot,
             )
             if args.source:
                 # Optional evidence is separate from layout verification. A reader
@@ -365,7 +368,7 @@ def _run(args, emit) -> int:
         receipt = {"ok": True, "pptx": str(out), "layout_status": report.get("layout_status"),
                    "layout_verified": report.get("layout_verified"), "pages": report.get("pages")}
         if report.get("layout_status") == "ready":
-            receipt["next_step"] = ("已生成并核验。内容无误即可交付当前文件。留白和图片尺寸仅供参考。"
+            receipt["next_step"] = ("已核验。内容无误即可交付。"
                                     "如需复看，用现有 preview.contact_sheets。核数可直接 audit 当前成品。")
         elif report.get("review_pages"):
             receipt["review_pages"] = report["review_pages"]

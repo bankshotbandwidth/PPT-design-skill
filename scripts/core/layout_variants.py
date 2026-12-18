@@ -12,15 +12,30 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from .layout_solver import estimate_block_height
+from .layout_solver import _est_text_w, estimate_block_height, fit_rows
 from .schema import cap_items_with_feedback, make_image_fit
 
 
-def image_points_layout(spec, header, deck_meta, variant):
-    """Resolve column origins and reserve additional wrapped title lines before body layout."""
-    image_x, points_x = (516, 48) if variant == "image_right" else (48, 472)
-    top = 124 if spec.get("subtitle") else 110
-    return image_x, points_x, reserve_title_space(header, deck_meta, top)
+def image_points_layout(variant, ratio, image_height, available, points, heading_size, size, offset, leading):
+    """Fit a contained figure to its real aspect ratio using only spare column width."""
+    # 864 pt body minus the 28 pt gutter and the 40 pt number column.
+    usable = 796
+    width = 400
+
+    def row_heights(w):
+        return [offset + estimate_block_height(body, w, size, size * leading) + 14
+                for _, body in points]
+
+    if points and ratio and ratio * image_height > usable - width:
+        # Keep at least one third for the text and never squeeze a single-line heading.
+        heading = max(_est_text_w(title, heading_size) for title, _ in points)
+        proposed = round(max(usable / 3, usable - ratio * image_height, heading * 1.12))
+        if proposed < width and sum(row_heights(proposed)) <= available:
+            width = proposed
+
+    image_width = usable - width
+    image_x, points_x = (912 - image_width, 48) if variant == "image_right" else (48, 912 - width - 40)
+    return image_x, points_x, image_width, width, fit_rows(available, row_heights(width))
 
 
 def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
@@ -124,6 +139,15 @@ def reserve_title_space(header, deck_meta, top):
                 if key in fields:
                     fields[key]["bounds"][1] += extra
             top += extra
+    sub = fields.get("page_subtitle")
+    if sub:
+        box = sub["bounds"]
+        needed = estimate_block_height(sub["content"]["text"], box[2], 12, 17)
+        extra = max(0, needed + 3 - box[3])
+        box[3] += extra
+        if "header_rule" in fields:
+            fields["header_rule"]["bounds"][1] += extra
+        top += extra
     return top
 
 # 5 transparent theme layout profiles (each theme declares its default in themes.json;
@@ -167,6 +191,7 @@ LAYOUT_PROFILES: dict[str, dict[str, str]] = {
 }
 
 ALLOWED_VARIANTS: dict[str, tuple[str, ...]] = {
+    "funnel_pyramid": ("funnel", "pyramid"),
     "feature_image": ("split", "panorama", "type_overlay"),
     "image_series": ("alternating", "magazine", "storyboard"),
     "image_left_points": ("image_left", "image_right", "contour"),
@@ -251,7 +276,6 @@ def resolve_macro_variant(
 
 def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, format_metric):
     """The author supplies one conclusion and its evidence. Never infer a result from the row."""
-    from .layout_solver import _est_text_w
 
     result = []
     height = bottom - top

@@ -116,18 +116,17 @@ def _is_meaningful_residue_text(txt: str) -> bool:
     return True
 
 
+def _key_number(match: re.Match) -> str:
+    """Keep one-digit quantities with units, skip bare list indices."""
+    raw = re.sub(r"\s+", "", match.group(1)).strip(".,")
+    quantity = re.match(r"\s*(?:年|个月|家|台|项|次|人|套|件|天|条|个|辆|小时|分钟|秒|座|组)", match.string[match.end():])
+    if quantity or len(re.sub(r"\D", "", raw)) >= 2 or re.search(r"[%‰.,¥$€万亿元倍xX×A-Za-z]", raw):
+        return raw
+    return ""
+
+
 def _extract_key_numbers(text: str) -> list[str]:
-    """Extract objective numeric/metric tokens while skipping bare 1-digit list indices like '1'."""
-    out: list[str] = []
-    for m in _KEY_NUM_RE.finditer(text or ""):
-        raw = re.sub(r"\s+", "", m.group(1)).strip(".,")
-        if not raw:
-            continue
-        digits = re.sub(r"\D", "", raw)
-        has_unit_or_punct = bool(re.search(r"[%‰.,¥$€万亿元倍xX×A-Za-z]", raw))
-        if len(digits) >= 2 or has_unit_or_punct:
-            out.append(raw)
-    return out
+    return [raw for m in _KEY_NUM_RE.finditer(text or "") if (raw := _key_number(m))]
 
 
 def _norm_label(text: str) -> str:
@@ -380,15 +379,8 @@ def _extract_prose_bindings(text: str, page: int, rect: tuple[int, ...]) -> list
         clause_s = clause.strip()
         if not clause_s:
             continue
-        matches = []
-        for m in _KEY_NUM_RE.finditer(clause_s):
-            raw = re.sub(r"\s+", "", m.group(1)).strip(".,")
-            if not raw:
-                continue
-            digits = re.sub(r"\D", "", raw)
-            has_unit_or_punct = bool(re.search(r"[%‰.,¥$€万亿元倍xX×A-Za-z]", raw))
-            if len(digits) >= 2 or has_unit_or_punct:
-                matches.append((m.start(), m.end(), raw))
+        matches = [(m.start(), m.end(), raw) for m in _KEY_NUM_RE.finditer(clause_s)
+                   if (raw := _key_number(m))]
         if not matches:
             continue
         # Identify year prefixes (e.g. '2024年' before '120万元') so they act as labels rather than bare metrics.
@@ -867,6 +859,9 @@ def _source_number_review(path: Path, pages, limit):
     coverage = _number_coverage(source, pages, limit=limit)
     lines, truncated = _cap_list(coverage.pop("missing_pages"), limit)
     coverage["missing_rows"] = lines
+    if not coverage["source_unique"]:
+        coverage["note"] = "未提取到可核对的来源数字，请另核原文、单位和图片。"
+
     if truncated:
         coverage["rows_truncated"] = True
     return {"number_coverage": coverage,
@@ -1434,8 +1429,10 @@ def audit_pptx(
             {
                 "page": i,
                 **_describe(p, anchor_limit=anchor_limit),
-                "texts": _cap_list(p["texts"], item_limit)[0],
-                "numbers": _cap_list(p["numbers"], item_limit)[0],
+                **({} if outline else {
+                    "texts": _cap_list(p["texts"], item_limit)[0],
+                    "numbers": _cap_list(p["numbers"], item_limit)[0],
+                }),
             }
             for i, p in enumerate(pages, 1)
         ]

@@ -82,7 +82,7 @@ def _solid(node, scheme: dict[str, str]) -> dict[str, Any] | None:
     if node is None:
         return None
     ref_tags = {qn("p:bgRef"), qn("a:fillRef"), qn("a:lnRef"), qn("a:fontRef")}
-    if node.tag in ref_tags:
+    if node.tag in ref_tags or node.tag == qn("a:gs"):
         if node.tag in (qn("a:fillRef"), qn("a:lnRef")) and int(node.get("idx", "0") or 0) <= 0:
             return None
         fill = node
@@ -134,6 +134,24 @@ def _solid(node, scheme: dict[str, str]) -> dict[str, Any] | None:
             rgb = tuple(min(1.0, max(0.0, 1.0 - (1.0 - c) * val)) for c in rgb)
     result["color"] = "#" + "".join(f"{round(v * 255):02X}" for v in rgb)
     return result
+
+
+def _gradient(node, scheme):
+    grad = node.find(qn("a:gradFill")) if node is not None else None
+    if grad is None:
+        return None
+    stops = []
+    for stop in grad.iter(qn("a:gs")):
+        fill = _solid(stop, scheme)
+        if not fill:
+            return None
+        fill.pop("type")
+        stops.append({"position": float(stop.get("pos", 0)) / 100000, **fill})
+    if len(stops) < 2:
+        return None
+    line = grad.find(qn("a:lin"))
+    return {"type": "gradient", "gradientType": "linear" if line is not None else "radial",
+            "angle": float(line.get("ang", 0)) / 60000 if line is not None else 0, "stops": stops}
 
 
 def _extract_line_border(ln_node, style_node, scheme: dict[str, str]) -> dict[str, Any] | None:
@@ -243,7 +261,15 @@ def _extract_text_content(
                 "italic": False,
                 "underline": False,
             })
-        for r in raw_runs:
+        run_iter = iter(raw_runs)
+        for child in p._p if raw_runs else ():
+            if child.tag == qn("a:br"):
+                p_runs.append({"text": "\n", "fs": None, "col": None, "alpha": 1.,
+                               "bold": False, "italic": False, "underline": False})
+                continue
+            if child.tag != qn("a:r"):
+                continue
+            r = next(run_iter)
             txt = r.text or ""
             r_fs = round(r.font.size.pt, 1) if r.font.size else def_fs
             r_col_d = _solid(r._r.find(qn("a:rPr")), scheme) or def_col_d
@@ -261,7 +287,10 @@ def _extract_text_content(
                     opacity = r_alpha
                 first_bold = r_bold
                 first_italic = r_italic
-                if r.font.name:
+                ea = r._r.find(qn("a:rPr") + "/" + qn("a:ea"))
+                if ea is not None and ea.get("typeface"):
+                    first_font = {"latin": r.font.name or "Arial", "ea": ea.get("typeface")}
+                elif r.font.name:
                     first_font = r.font.name
             p_runs.append({
                 "text": txt,
@@ -496,6 +525,52 @@ def _build_media_contact_sheet(media_dir: Path, media_index: list[dict[str, Any]
     return out_file
 
 
+def _value_axis_formats(chart):
+    """Map the value axes by XML identity, independent of the order of the plots."""
+    axes = {}
+    for axis in chart._element.iter(qn("c:valAx")):
+        ident, pos = axis.find(qn("c:axId")), axis.find(qn("c:axPos"))
+        if ident is None or pos is None:
+            continue
+        fmt = axis.find(qn("c:numFmt"))
+        code = fmt.get("formatCode", "") if fmt is not None else ""
+        unit = "percent" if '"%"' in code or r"\%" in code else "ratio" if "%" in code else "number"
+        axes[ident.get("val")] = (int(pos.get("val") == "r"), unit)
+    return axes
+
+
+def _chart_groups(chart):
+    axes = _value_axis_formats(chart)
+    for plot in chart.plots:
+        kind = plot._element.tag.split("}")[-1]
+        axis = next((axes[k.get("val")] for k in plot._element.findall(qn("c:axId"))
+                     if k.get("val") in axes), (0, "number"))
+        yield plot, kind, axis
+
+
+def _xy_data(plot, kind):
+    bubble = kind == "bubbleChart"
+    names, vectors, series = [], [], []
+    for i, item in enumerate(plot.series, 1):
+        enc = {}
+        for channel, field in (("x", "xVal"), ("y", "yVal"), ("size", "bubbleSize")):
+            if channel == "size" and not bubble:
+                continue
+            source = item._element.find(qn("c:" + field))
+            if source is None:
+                raise ValueError("Missing XY channel")
+            values = {int(pt.get("idx")): float(pt.findtext(qn("c:v"))) for pt in source.iter(qn("c:pt"))}
+            if not values or set(values) != set(range(len(values))):
+                raise ValueError("Missing or sparse XY values")
+            vectors.append([values[k] for k in range(len(values))])
+            enc[channel] = f"{channel}_{i}"
+            names.append(enc[channel])
+        series.append({"name": str(item.name or f"Series{i}"), "type": "bubble" if bubble else "scatter", "encode": enc})
+    if len({len(v) for v in vectors}) != 1:
+        raise ValueError("Unequal XY channel lengths")
+    return {"cols": names, "rows": [list(r) for r in zip(*vectors)]}, series
+
+
 def convert_pptx_to_pptd(
     pptx_path: Path,
     out_dir: Path | None = None,
@@ -582,7 +657,8 @@ def _convert_to_stage(pptx_path: Path, target_dir: Path, report: dict, content_o
                     if blip_fill.find(qn("a:tile")) is not None or blip_fill.find(qn("a:srcRect")) is not None:
                         losses.append([s_idx, 0, "background crop or tile"])
             else:
-                bg_fill = (_solid(bg.find(qn("p:bgPr")), scheme)
+                bg_fill = (_gradient(bg.find(qn("p:bgPr")), scheme)
+                           or _solid(bg.find(qn("p:bgPr")), scheme)
                            or _solid(bg.find(qn("p:bgRef")), scheme))
                 if not bg_fill:
                     losses.append([s_idx, "background"])
@@ -717,50 +793,72 @@ def _convert_to_stage(pptx_path: Path, target_dir: Path, report: dict, content_o
             elif shp.has_chart:
                 try:
                     chart = shp.chart
-                    plot = chart.plots[0]
-                    cats = [str(c) for c in plot.categories]
+                    groups = list(_chart_groups(chart))
                     kind = chart.chart_type.name
                     charts.append([s_idx, kind])
-                    if len(chart.plots) > 1 or not kind.startswith(("COLUMN", "BAR", "PIE", "DOUGHNUT", "LINE", "AREA", "RADAR")):
-                        losses.append([s_idx, el_counter, "chart type or additional plots"])
+                    kinds = {k for _, k, _ in groups}
+                    title = ({"title": str(chart.chart_title.text_frame.text)}
+                             if chart.has_title and chart.chart_title.has_text_frame else {})
+                    if len(groups) == 1 and kinds <= {"scatterChart", "bubbleChart"}:
+                        data, series = _xy_data(groups[0][0], groups[0][1])
+                        elements.append({"elementId": f"chart_{el_counter}", "elementType": "chart",
+                                         "bounds": bounds, "data": data, "series": series, "legend": chart.has_legend, **title})
+                        continue
+                    supported = {"barChart": "bar", "lineChart": "line", "areaChart": "area",
+                                 "pieChart": "pie", "doughnutChart": "pie", "radarChart": "radar"}
+                    if not kinds <= supported.keys() or (len(groups) > 1 and not kinds <= {"barChart", "lineChart"}):
+                        losses.append([s_idx, el_counter, "Unsupported chart plots", sorted(kinds)])
+                        continue
+                    cats = [str(c) for c in groups[0][0].categories]
                     cols = ["category"]
-                    s_defs = []
-                    s_vals = []
-                    for si, ser in enumerate(plot.series):
-                        sname = str(ser.name or f"Series{si+1}")
-                        column = sname if sname not in cols else f"{sname}_{si+1}"
-                        while column in cols:
-                            column += "_"
-                        cols.append(column)
-                        s_vals.append([v for v in ser.values])
-                        st = kind.split("_")[0].lower()
-                        st = {"column": "bar", "doughnut": "pie"}.get(st, st)
-                        if st not in ("pie", "line", "area", "radar"):
-                            st = "bar"
-                        definition = {"type": st, "name": sname, "encode": {"x": "category", "y": column}}
-                        if "STACKED" in kind and st in ("bar", "area"):
-                            definition["stack"] = "percent" if "100" in kind else "value"
-                        fill = _solid(ser._element.find(qn("c:spPr")), scheme)
-                        if st == "pie":
-                            definition["encode"] = {"category": "category", "value": column}
-                            if kind.startswith("DOUGHNUT"):
-                                holes = chart._element.xpath(".//c:holeSize/@val")
-                                definition["innerRadius"] = int(holes[0]) / 100 if holes else 0.5
-                            colors = [fill["color"] if fill else None] * len(cats)
-                            for point in ser._element.findall(qn("c:dPt")):
-                                idx = int(point.find(qn("c:idx")).get("val"))
-                                color = _solid(point.find(qn("c:spPr")), scheme)
-                                if color and 0 <= idx < len(colors):
-                                    colors[idx] = color["color"]
-                            if any(colors) and not all(colors):
-                                losses.append([s_idx, el_counter, "partial chart colors"])
-                            if colors and all(colors):
-                                definition["fill"] = colors
-                                palette.extend(colors)
-                        elif fill:
-                            definition["fill"] = fill["color"]
-                            palette.append(fill["color"])
-                        s_defs.append(definition)
+                    s_defs, s_vals = [], []
+                    for plot, plot_kind, (axis_index, unit) in groups:
+                        labels = [str(c) for c in plot.categories]
+                        if labels and labels != cats:
+                            raise ValueError("Different category axes")
+                        if len(groups) > 1 and plot_kind == "barChart" and axis_index:
+                            raise ValueError("Secondary column group")
+                        for ser in plot.series:
+                            si = len(s_defs)
+                            sname = str(ser.name or f"Series{si+1}")
+                            column = sname if sname not in cols else f"{sname}_{si+1}"
+                            while column in cols:
+                                column += "_"
+                            cols.append(column)
+                            s_vals.append([v for v in ser.values])
+                            st = supported[plot_kind]
+                            definition = {"type": st, "name": sname, "encode": {"x": "category", "y": column}}
+                            if st == "line":
+                                definition["yAxisIndex"] = axis_index
+                                if axis_index:
+                                    definition["valueFormat"] = unit
+                            if "STACKED" in kind and st in ("bar", "area"):
+                                definition["stack"] = "percent" if "100" in kind else "value"
+                            style = ser._element.find(qn("c:spPr"))
+                            line = style.find(qn("a:ln")) if style is not None else None
+                            fill = _solid(line, scheme) if st in ("line", "radar") else _solid(style, scheme)
+                            if st == "pie":
+                                definition["encode"] = {"category": "category", "value": column}
+                                if kind.startswith("DOUGHNUT"):
+                                    holes = chart._element.xpath(".//c:holeSize/@val")
+                                    definition["innerRadius"] = int(holes[0]) / 100 if holes else 0.5
+                                colors = [fill["color"] if fill else None] * len(cats)
+                                for point in ser._element.findall(qn("c:dPt")):
+                                    idx = int(point.find(qn("c:idx")).get("val"))
+                                    color = _solid(point.find(qn("c:spPr")), scheme)
+                                    if color and 0 <= idx < len(colors):
+                                        colors[idx] = color["color"]
+                                if any(colors) and not all(colors):
+                                    losses.append([s_idx, el_counter, "partial chart colors"])
+                                if colors and all(colors):
+                                    definition["fill"] = colors
+                                    palette.extend(colors)
+                            elif fill:
+                                definition["fill"] = fill["color"]
+                                palette.append(fill["color"])
+                            s_defs.append(definition)
+                    if not cats or any(len(v) != len(cats) for v in s_vals):
+                        raise ValueError("Incomplete series cache")
                     rows_c = []
                     for ci, cat in enumerate(cats):
                         row = [cat] + [sv[ci] if ci < len(sv) else None for sv in s_vals]
@@ -772,10 +870,11 @@ def _convert_to_stage(pptx_path: Path, target_dir: Path, report: dict, content_o
                         "data": {"cols": cols, "rows": rows_c},
                         "series": s_defs,
                         "legend": chart.has_legend,
+                        **title,
                         **({"yAxis": {"type": "category"}} if kind.startswith("BAR") else {}),
                     })
                 except Exception as exc:
-                    losses.append([s_idx, el_counter, "chart", type(exc).__name__])
+                    losses.append([s_idx, el_counter, "chart", type(exc).__name__, str(exc)[:100]])
 
             elif shp.shape_type == MSO_SHAPE_TYPE.LINE or prst_name in ("line", "straightConnector1"):
                 ln_node = sp.find(qn("a:ln")) if sp is not None else None
@@ -817,7 +916,9 @@ def _convert_to_stage(pptx_path: Path, target_dir: Path, report: dict, content_o
                                 or any(n.attrib for n in picture.iter(qn("a:fillRect")))):
                             losses.append([s_idx, el_counter, "picture fill crop/tile"])
                 elif sp is not None and sp.find(qn("a:gradFill")) is not None:
-                    losses.append([s_idx, el_counter, "non-solid fill"])
+                    fill_d = _gradient(sp, scheme)
+                    if not fill_d:
+                        losses.append([s_idx, el_counter, "non-solid fill"])
                 elif not has_no_fill:
                     fill_d = _solid(sp, scheme)
                     if fill_d is None and style_el is not None:

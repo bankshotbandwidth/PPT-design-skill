@@ -78,14 +78,14 @@ def apply_fill_ooxml(spPr: etree._Element, fill: Any, theme_colors: dict[str, st
         etree.SubElement(etree.SubElement(picture, qn("a:stretch")), qn("a:fillRect"))
     elif ftype == "solid":
         sf = etree.SubElement(spPr, qn("a:solidFill"))
-        sf.append(make_srgb_clr(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF", alpha_override=fill.get("alpha")))
+        sf.append(make_srgb_clr(fill.get("color", "#FFFFFF"), theme_colors, "#FFFFFF", alpha_override=opacity if fill.get("alpha") is None else float(fill["alpha"]) * opacity))
     elif ftype == "gradient":
         gf = etree.SubElement(spPr, qn("a:gradFill"))
         gsLst = etree.SubElement(gf, qn("a:gsLst"))
         for stop in fill.get("stops") or []:
             pos = int(round(max(0.0, min(1.0, float(stop.get("position", 0)))) * 100000))
             gs = etree.SubElement(gsLst, qn("a:gs"), pos=str(pos))
-            gs.append(make_srgb_clr(stop.get("color", "#000000"), theme_colors, alpha_override=stop.get("alpha")))
+            gs.append(make_srgb_clr(stop.get("color", "#000000"), theme_colors, alpha_override=opacity if stop.get("alpha") is None else float(stop["alpha"]) * opacity))
         if fill.get("gradientType") == "radial":
             path = etree.SubElement(gf, qn("a:path"), path="circle")
             etree.SubElement(path, qn("a:fillToRect"), l="50000", t="50000", r="50000", b="50000")
@@ -101,6 +101,7 @@ def apply_border_ooxml(
     border: Any,
     theme_colors: dict[str, str],
     arrow: list[str | None] | None = None,
+    opacity: float = 1.0,
 ) -> None:
     _clear_children(spPr, ("a:ln",))
     if not isinstance(border, dict):
@@ -116,7 +117,7 @@ def apply_border_ooxml(
         ln_attrs["cap"] = cap_val
     ln = etree.SubElement(spPr, qn("a:ln"), **ln_attrs)
     sf = etree.SubElement(ln, qn("a:solidFill"))
-    sf.append(make_srgb_clr(border.get("color", "#000000"), theme_colors))
+    sf.append(make_srgb_clr(border.get("color", "#000000"), theme_colors, alpha_override=opacity))
     dash = DASH_MAP.get(str(border.get("style", "solid")), "solid")
     etree.SubElement(ln, qn("a:prstDash"), val=dash)
     join_val = str(border.get("join") or "").strip().lower()
@@ -426,16 +427,17 @@ def apply_cell_borders_ooxml(tc_el: etree._Element, border_spec: Any, theme_colo
         return
 
     tag_map = [("a:lnL", sides[3]), ("a:lnR", sides[1]), ("a:lnT", sides[0]), ("a:lnB", sides[2])]
-    for tag, bcfg in tag_map:
+    for index, (tag, bcfg) in enumerate(tag_map):
         for old in tcPr.findall(qn(tag)):
             tcPr.remove(old)
         if not isinstance(bcfg, dict):
-            ln = etree.SubElement(tcPr, qn(tag), w="0")
+            ln = etree.Element(qn(tag), w="0")
             etree.SubElement(ln, qn("a:noFill"))
         else:
             w_emu = pt_to_emu(float(bcfg.get("width", 0.75)))
-            ln = etree.SubElement(tcPr, qn(tag), w=str(max(1270, w_emu)), cap="flat", cmpd="sng", algn="ctr")
+            ln = etree.Element(qn(tag), w=str(max(1270, w_emu)), cap="flat", cmpd="sng", algn="ctr")
             sf = etree.SubElement(ln, qn("a:solidFill"))
             sf.append(make_srgb_clr(bcfg.get("color", "#D6D0C0"), theme_colors))
             dash = DASH_MAP.get(str(bcfg.get("style", "solid")), "solid")
             etree.SubElement(ln, qn("a:prstDash"), val=dash)
+        tcPr.insert(index, ln)

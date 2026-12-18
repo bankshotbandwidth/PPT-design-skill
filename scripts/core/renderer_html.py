@@ -31,7 +31,7 @@ from ..shared.browser_engine import (
 )
 from ..shared.icons import get_icon_svg
 from .schema import (
-    DEFAULT_CHART_PALETTE,
+    DEFAULT_CHART_PALETTE, RICH_TEXT, cell_attributes, text_attributes, chart_order, waterfall_geometry,
     chart_hole_percent,
     chart_series_color,
     lower_line_labels,
@@ -146,7 +146,7 @@ def _resolve_rich_text_html(raw_text: str, theme_colors: dict[str, str]) -> str:
         return m.group(0)
 
     s = re.sub(r"\$([a-zA-Z_][a-zA-Z0-9_]*)", _repl_token, s)
-    if not re.search(r"<(p|ul|ol|div|span|strong|em|u|a|sup|sub|br|h[1-6])\b", s, re.IGNORECASE):
+    if not RICH_TEXT.search(s):
         lines = s.split("\n")
         return "".join(f"<p>{html_lib.escape(ln)}</p>" for ln in lines)
     return s
@@ -159,14 +159,7 @@ def _render_text_el(el: dict[str, Any], theme: dict[str, Any]) -> str:
     tstyles = theme.get("textStyles") or {}
     content = el.get("content") or {}
 
-    base: dict[str, Any] = {}
-    st_ref = content.get("style")
-    if isinstance(st_ref, str) and st_ref.startswith("$"):
-        base.update(tstyles.get(st_ref[1:], {}))
-    for k in ("color", "fontSize", "fontFamily", "bold", "italic", "backgroundColor", "lineHeight", "lineHeightPx", "letterSpacing", "marginTop"):
-        if k in content and content[k] is not None:
-            base[k] = content[k]
-
+    base = text_attributes(content, tstyles)
     color = _hex_to_css(base.get("color", "#000000"), tc)
     fsize = float(base.get("fontSize", 18))
     ff = _font_family_css(base.get("fontFamily"))
@@ -595,25 +588,7 @@ def _render_table_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
         for ci, cell in enumerate(row):
             if not isinstance(cell, dict):
                 cell = {"text": str(cell)}
-            # Merge style priority: cellStyle -> bodyStyles -> row/col overrides -> cell inline
-            merged: dict[str, Any] = {}
-            merged.update(tstyle_cfg.get("cellStyle") or {})
-            body_st = tstyle_cfg.get("bodyStyles") or []
-            if body_st and 0 < ri < nrows - 1:
-                merged.update(body_st[(ri - 1) % len(body_st)])
-            if ri == 0 and tstyle_cfg.get("firstRowStyle"):
-                merged.update(tstyle_cfg["firstRowStyle"])
-            if ri == nrows - 1 and nrows > 1 and tstyle_cfg.get("lastRowStyle"):
-                merged.update(tstyle_cfg["lastRowStyle"])
-            if ci == 0 and tstyle_cfg.get("firstColumnStyle"):
-                if not tstyle_cfg.get("rowOverColumn", True) or (ri != 0 and ri != nrows - 1):
-                    merged.update(tstyle_cfg["firstColumnStyle"])
-            if cell.get("textStyle") and str(cell["textStyle"]).startswith("$"):
-                merged.update(txt_styles.get(str(cell["textStyle"])[1:], {}))
-            for k, v in cell.items():
-                if k not in ("text", "rowSpan", "colSpan", "textStyle") and v is not None:
-                    merged[k] = v
-
+            merged = cell_attributes(cell, tstyle_cfg, txt_styles, ri, ci, nrows)
             col = _hex_to_css(merged.get("color", "#000000"), tc)
             fs = float(merged.get("fontSize", 12))
             ff = _font_family_css(merged.get("fontFamily"))
@@ -652,6 +627,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
     muted_col = _hex_to_css("$muted", tc, "#5C6863")
     grid_col = _hex_to_css("$line", tc, "#D6D0C0")
 
+    el = chart_order(el)
     data = el.get("data") or {}
     cols = list(data.get("cols") or [])
     rows = list(data.get("rows") or [])
@@ -901,7 +877,9 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             gh = slot_h * 0.64
             bh_i = gh / nb
             for ci, r in enumerate(rows):
-                val = _safe_float(r[vi]) if vi < len(r) else 0.0
+                if vi >= len(r) or r[vi] is None:
+                    continue
+                val = _safe_float(r[vi])
                 cat_name = cats[ci] if ci < len(cats) else ""
                 y0 = top_pad + ci * slot_h + (slot_h - gh) / 2.0 + s_idx * bh_i
                 bar_w = max(2.0, (max(0.0, val) / vmax_h) * h_plot_w)
@@ -984,6 +962,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             except (ValueError, TypeError):
                 pass
         vmin, vmax = (0.0, 100.0) if stack_mode == "percent" else chart_range(pri_vals)
+        if first_type == "waterfall":
+            wf_bars, vmin, vmax = waterfall_geometry(el)
         axis = secondary_scale(el) if sec_vals else None
         svmin, svmax = (axis.low, axis.high) if axis else (vmin, vmax)
 
@@ -1032,6 +1012,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             if stype == "bar" and is_stacked_bar:
                 group_w = slot_w * 0.58
                 for ci, r in enumerate(rows):
+                    if r[yi] is None:
+                        continue
                     raw_v = max(0.0, float(r[yi] or 0))
                     val = (raw_v / max(1e-6, stack_totals[ci]) * 100.0) if stack_mode == "percent" else raw_v
                     lo_v = stack_cum[ci]
@@ -1051,6 +1033,8 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                 bw_i = group_w / nbars
                 show_values = not mixed or show_combo_values([str(float(row[yi] or 0)) for row in rows])
                 for ci, r in enumerate(rows):
+                    if r[yi] is None:
+                        continue
                     val = float(r[yi] or 0)
                     cat_name = cats[ci] if ci < len(cats) else ""
                     x0 = left_pad + ci * slot_w + (slot_w - group_w) / 2.0 + bar_idx * bw_i
@@ -1090,33 +1074,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                 bar_idx += 1
             elif stype == "waterfall":
                 # 1:1 mirror of chart_builder._add_native_waterfall (cumulative floating bars)
-                ti = col_idx.get((s.get("encode") or {}).get("isTotal")) if (s.get("encode") or {}).get("isTotal") else None
                 inc_col = _hex_to_css((s.get("increaseBars") or {}).get("fill") or "$success", tc, "#1E6B52")
                 dec_col = _hex_to_css((s.get("decreaseBars") or {}).get("fill") or "$danger", tc, "#B83B3B")
                 tot_col = _hex_to_css((s.get("totalBars") or {}).get("fill") or "$primary", tc, col)
-                wf_bars = []
-                running = 0.0
-                for ci, r in enumerate(rows):
-                    val = float(r[yi] or 0)
-                    is_tot = bool(r[ti]) if ti is not None and r[ti] is not None else False
-                    if is_tot:
-                        lo, hi = min(0.0, val), max(0.0, val)
-                        running = val
-                        bcol = tot_col
-                    else:
-                        lo, hi = min(running, running + val), max(running, running + val)
-                        running += val
-                        bcol = inc_col if val >= 0 else dec_col
-                    wf_bars.append((ci, val, lo, hi, bcol, is_tot))
-                wf_min = min(0.0, min(b[2] for b in wf_bars)) if wf_bars else 0.0
-                wf_max = max(b[3] for b in wf_bars) * 1.18 if wf_bars else 10.0
-                if wf_max == wf_min:
-                    wf_max = wf_min + 10.0
-                for ci, val, lo, hi, bcol, is_tot in wf_bars:
+                for ci, val, lo, hi, is_tot in wf_bars:
+                    bcol = tot_col if is_tot else inc_col if val >= 0 else dec_col
                     x0 = left_pad + ci * slot_w + slot_w * 0.18
                     w0 = slot_w * 0.64
-                    yt = top_pad + plot_h - ((hi - wf_min) / (wf_max - wf_min)) * plot_h
-                    yb = top_pad + plot_h - ((lo - wf_min) / (wf_max - wf_min)) * plot_h
+                    yt, yb = _y_pos(hi), _y_pos(lo)
                     bh_i = max(3.0, yb - yt)
                     parts.append(f'<rect x="{x0:.1f}" y="{yt:.1f}" width="{w0:.1f}" height="{bh_i:.1f}" rx="3" fill="{bcol}"/>')
                     lbl_v = f"{val:g}" if is_tot else f"{val:+g}"
@@ -1135,11 +1100,14 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     point_ids.append(ci)
                     pts.append((cx, cy, float(r[yi])))
                 if pts:
-                    if stype == "area":
-                        area_d = f"M {pts[0][0]:.1f},{base_y:.1f} " + " ".join(f"L {x:.1f},{y:.1f}" for x, y, _ in pts) + f" L {pts[-1][0]:.1f},{base_y:.1f} Z"
-                        parts.append(f'<path d="{area_d}" fill="{col}" fill-opacity="0.16"/>')
-                    d = "M " + " L ".join(f"{x:.1f},{y:.1f}" for x, y, _ in pts)
-                    parts.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2.2"/>')
+                    starts = [0] + [i for i in range(1, len(pts)) if point_ids[i] != point_ids[i-1] + 1]
+                    for start, end in zip(starts, starts[1:] + [len(pts)]):
+                        segment = pts[start:end]
+                        coords = " L ".join(f"{x:.1f},{y:.1f}" for x, y, _ in segment)
+                        if stype == "area":
+                            area_d = f"M {segment[0][0]:.1f},{base_y:.1f} L {coords} L {segment[-1][0]:.1f},{base_y:.1f} Z"
+                            parts.append(f'<path d="{area_d}" fill="{col}" fill-opacity="0.16"/>')
+                        parts.append(f'<path d="M {coords}" fill="none" stroke="{col}" stroke-width="2.2"/>')
                     for ci, (x, y, val) in zip(point_ids, pts):
                         label_y = y + 15 if (s_idx, ci) in lower_labels else y - 8
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
@@ -1297,7 +1265,7 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, 
         draw.rectangle([x, y + hdr_h, x + thumb_w, y + hdr_h + thumb_h], outline=(180, 185, 195), width=2)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(out_path, quality=92)
+    canvas.save(out_path, **({"compress_level": 2} if out_path.suffix.lower() == ".png" else {"quality": 92}))
     return out_path
 
 
@@ -1392,10 +1360,11 @@ class CheckedFrames:
     def __init__(self, out, temp, root):
         self.out, self.temp, self.root = Path(out), Path(temp), root
         self.cached = _preview_cache(out)
-        self.files, self.frames = {}, {}
+        self.files, self.frames, self.html = {}, {}, {}
         self.engine = _engine_stamp(get_browser_launch_args())
 
     def capture(self, page, number, html):
+        self.html[number] = html
         key = _preview_key(html, self.scale, self.engine, self.files, self.root)
         if not key or _cached_image(self.cached.get(str(number)), key, self.out / "pages" / f"page-{number}.png"):
             return
@@ -1414,10 +1383,13 @@ def render_deck_screenshots(
     make_sheet: bool = True,
     refresh: bool = False,
     update_sheet: bool = False,
-    *, browser=None, checked_frames=None,
+    *, browser=None, checked_frames=None, checked_deck=None,
 ) -> dict[str, Any]:
     """Render selected pages of a .pptd deck to PNGs and optional contact_sheet.png."""
-    pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
+    if checked_deck is not None and page_spec is None:
+        pptd, loaded_pages = checked_deck
+    else:
+        pptd, loaded_pages, _ = validate_deck_static(deck_dir, page_spec=page_spec)
     if pptd is None:
         raise RuntimeError(f"Cannot load .pptd in {deck_dir}")
     all_pages_for_overview = loaded_pages
@@ -1441,7 +1413,9 @@ def render_deck_screenshots(
     with ExitStack() as stack:
         page = None
         for pnum, _rel, pdata in loaded_pages:
-            html_str = build_page_html(pptd, pdata, deck_root)
+            html_str = checked_frames.html.get(pnum) if checked_frames and checked_deck else None
+            if html_str is None:
+                html_str = build_page_html(pptd, pdata, deck_root)
             key = _preview_key(html_str, scale, engine, files, deck_root)
             png_path = pages_out / f"page-{pnum}.png"
             saved_paths.append(png_path)

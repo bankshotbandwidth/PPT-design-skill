@@ -39,7 +39,7 @@ from .schema import (
     deck_write_lock,
     format_css_object_position,
     image_fill_fit,
-    find_pptd_entry,
+    find_pptd_entry, RICH_TEXT, text_attributes, cell_attributes,
     parse_fit_position,
     parse_hex_rgba,
     record_deck_export,
@@ -106,10 +106,7 @@ def _set_run_fonts(run, latin_font: str, ea_font: str, letter_spacing_pt: float 
     rPr = run._r.get_or_add_rPr()
     for old in rPr.findall(qn("a:ea")):
         rPr.remove(old)
-    etree.SubElement(rPr, qn("a:ea"), typeface=ea_font)
-    for old in rPr.findall(qn("a:latin")):
-        rPr.remove(old)
-    etree.SubElement(rPr, qn("a:latin"), typeface=latin_font)
+    rPr.find(qn("a:latin")).addnext(etree.Element(qn("a:ea"), typeface=ea_font))
     if letter_spacing_pt:
         rPr.set("spc", str(int(round(letter_spacing_pt * 100))))
 
@@ -123,6 +120,7 @@ class _RichTextParser(HTMLParser):
         self._cur_p: dict[str, Any] | None = None
         self._style_stack: list[dict[str, Any]] = []
         self._list_stack: list[str] = []
+        self._list_counts: list[int] = []
 
     def _ensure_p(self, p_style: dict[str, Any] | None = None, is_li: bool = False) -> None:
         if self._cur_p is None:
@@ -150,9 +148,13 @@ class _RichTextParser(HTMLParser):
         st = self._parse_style_attr(ad.get("style", ""))
         if t in ("ul", "ol"):
             self._list_stack.append(t)
-        elif t in ("p", "li"):
+            self._list_counts.append(0)
+        elif t in ("p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6"):
             self._cur_p = None
             self._ensure_p(st, is_li=(t == "li"))
+            if t == "li" and self._list_counts:
+                self._list_counts[-1] += 1
+                self._cur_p["number"] = self._list_counts[-1]
         elif t == "br":
             self._ensure_p()
             self._cur_p["runs"].append({"text": "\n", "style": self._merged_style()})
@@ -182,7 +184,8 @@ class _RichTextParser(HTMLParser):
         t = tag.lower()
         if t in ("ul", "ol") and self._list_stack:
             self._list_stack.pop()
-        elif t in ("p", "li"):
+            self._list_counts.pop()
+        elif t in ("p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6"):
             self._cur_p = None
         elif t not in ("br",) and self._style_stack:
             self._style_stack.pop()
@@ -276,7 +279,7 @@ def _write_rich_text_frame(
     tf.vertical_anchor = V_ALIGN_MAP.get(align[1], MSO_ANCHOR.TOP)
 
     s = str(raw_text or "")
-    plain = not re.search(r"<(p|ul|ol|span|strong|em|u|a|sup|sub|br)\b", s, re.IGNORECASE)
+    plain = not RICH_TEXT.search(s)
     if plain:
         lines = s.split("\n")
         parsed_paras = [{"runs": [{"text": ln, "style": {}}], "align": None, "line_height": None, "list_marker": None} for ln in lines]
@@ -310,9 +313,12 @@ def _write_rich_text_frame(
         if pi > 0:
             p.space_before = Pt(base_fs * .25 if exact else 3)
 
-        prefix = "•  " if pinfo.get("list_marker") == "ul" else (f"{pi+1}.  " if pinfo.get("list_marker") == "ol" else "")
+        prefix = "•  " if pinfo.get("list_marker") == "ul" else (f"{pinfo['number']}.  " if pinfo.get("list_marker") == "ol" else "")
         runs = pinfo["runs"] or [{"text": "", "style": {}}]
         for ri, rinfo in enumerate(runs):
+            if rinfo["text"] == "\n":
+                p.add_line_break()
+                continue
             run = p.add_run()
             run.text = (prefix if ri == 0 else "") + rinfo["text"]
             rst = rinfo["style"]
@@ -352,14 +358,32 @@ def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
     return None
 
 
+def _png_picture_bytes(path):
+    """Remove text chunks without resampling the pixels or changing colour management."""
+    raw = path.read_bytes()
+    cursor, start, keep = 8, 0, []
+    while cursor + 12 <= len(raw):
+        end = cursor + 12 + int.from_bytes(raw[cursor:cursor+4], "big")
+        if end > len(raw):
+            raise ValueError("Incomplete PNG chunk")
+        kind = raw[cursor+4:cursor+8]
+        if kind in (b"tEXt", b"iTXt", b"zTXt"):
+            keep.append(raw[start:cursor])
+            start = end
+        if kind == b"IEND":
+            return b"".join([*keep, raw[start:end]])
+        cursor = end
+    raise ValueError("Missing PNG end chunk")
+
+
 def _native_png_placement(path, bounds, position, mask=None):
     """Return the painted rectangle and optional native mask, or None for raster clipping."""
     if path.suffix.lower() != ".png":
         return None
     with Image.open(path) as im:
-        # Keep the existing raster path for animation, metadata and uncommon color modes.
+        # Keep the existing raster path for animation, non-text metadata and uncommon color modes.
         if (im.format != "PNG" or im.mode not in ("RGB", "RGBA") or im.is_animated
-                or set(im.info) - {"dpi", "srgb", "gamma", "chromaticity"}):
+                or set(im.info) - set(im.text) - {"dpi", "srgb", "gamma", "chromaticity"}):
             return None
         iw, ih = im.size
     x, y, w, h = bounds
@@ -569,17 +593,18 @@ def _layout_status(report, pages, verification):
 
 
 def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: dict | None,
-                  *, checked_version: str | None = None) -> Path:
+                  *, checked_version: str | None = None, snapshot: tuple | None = None) -> Path:
     """Caller owns the deck lock for the entire verification/export sequence."""
     deck_root = entry.parent
     source_status = check_blueprint_version(deck_root)
     if report is not None:
         report["blueprint_status"] = source_status
-    pptd, loaded_pages, issues = validate_deck_static(entry)
+    pptd, loaded_pages, issues = snapshot if checked_version and snapshot else validate_deck_static(entry)
     # Plain export skips the browser, never the structural integrity checks.
     for issue in issues:
         if issue.severity == "Error" and issue.issue_type in {
             "FileReadError", "PageNotFound", "YamlParseError", "MissingField", "InvalidType",
+            "UnsupportedChart", "SeriesMixError", "AxisUnitError", "UnknownColumnError", "NonNumericValueError",
             "TableGridError", "TargetAxisError", "SrcNotFound", "ExternalUrlBlocked",
             "DuplicateTextSlot", "ChromeCollision", "LayoutOverflow",
         }:
@@ -617,25 +642,23 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
             fill = slide.background.fill
             fill.solid()
             fill.fore_color.rgb = _rgb(bg.get("color", "#FFFFFF"), tc, "#FFFFFF")
-        elif bg_type == "gradient":
-            # slide.background._element is <p:cSld>; must obtain <p:bg> placed before <p:spTree>
-            cSld = slide.background._element
-            bg_el = cSld.get_or_add_bg()
-            for tag_rm in ("p:bgPr", "p:bgRef"):
-                for old_ch in bg_el.findall(qn(tag_rm)):
-                    bg_el.remove(old_ch)
-            bg_pr = etree.SubElement(bg_el, qn("p:bgPr"))
-            apply_fill_ooxml(bg_pr, bg, tc)
-            etree.SubElement(bg_pr, qn("a:effectLst"))
-        elif bg_type == "image" and bg.get("src"):
-            img_p = _resolve_safe_image_path(deck_root, str(bg["src"]))
-            if img_p is not None:
+        elif bg_type in ("gradient", "image"):
+            image_rid = None
+            if bg_type == "image":
+                img_p = _resolve_safe_image_path(deck_root, str(bg.get("src") or ""))
+                if img_p is None:
+                    raise ValueError("Missing slide background image")
                 bg_fit, bg_pos = image_fill_fit(bg)
-                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, fit_position=bg_pos, scale=2, svg_pool=svg_pool)
-                slide.shapes.add_picture(stream, Pt(0), Pt(0), Pt(w_pt), Pt(h_pt))
+                stream = _prepare_image_bytes(img_p, w_pt, h_pt, fit_mode=bg_fit, fit_position=bg_pos,
+                                              scale=2, svg_pool=svg_pool)
+                _, image_rid = slide.part.get_or_add_image_part(stream)
                 media_count += 1
-            else:
-                skipped_images.append(str(bg["src"]))
+            bg_el = slide.background._element.get_or_add_bg()
+            for child in list(bg_el):
+                bg_el.remove(child)
+            bg_pr = etree.SubElement(bg_el, qn("p:bgPr"))
+            apply_fill_ooxml(bg_pr, bg, tc, image_rid=image_rid)
+            etree.SubElement(bg_pr, qn("a:effectLst"))
 
         # Speaker notes
         if pdata.get("notes"):
@@ -655,19 +678,19 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
 
             if et == "text":
                 content = el.get("content") or {}
-                base: dict[str, Any] = {}
+                base = text_attributes(content, tstyles)
                 st_ref = content.get("style")
-                if isinstance(st_ref, str) and st_ref.startswith("$"):
-                    base.update(tstyles.get(st_ref[1:], {}))
-                for k in ("color", "fontSize", "fontFamily", "bold", "italic", "lineHeight", "lineHeightPx", "letterSpacing"):
-                    if k in content and content[k] is not None:
-                        base[k] = content[k]
                 if st_ref == "$body" and content.get("wrap", True) and float(base.get("lineHeight") or 0) >= 1.3:
                     base.setdefault("lineHeightPx", float(base.get("fontSize", 14)) * float(base["lineHeight"]))
                 tb = slide.shapes.add_textbox(Pt(bx), Pt(by), Pt(bw), Pt(bh))
                 _apply_morph_anchor_name(tb, el)
                 if el.get("rotation"):
                     tb.rotation = float(el["rotation"])
+                if base.get("backgroundColor"):
+                    tb.fill.solid()
+                    tb.fill.fore_color.rgb = _rgb(base["backgroundColor"], tc)
+                if base.get("textDirection") == "vertical":
+                    tb.text_frame._txBody.bodyPr.set("vert", "eaVert")
                 lat_f, ea_f = _split_font_family(base.get("fontFamily"), safe_office_fonts=safe_office_fonts)
                 used_fonts.update(f for f in (lat_f, ea_f) if f)
                 _write_rich_text_frame(
@@ -704,7 +727,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                     _, image_rid = slide.part.get_or_add_image_part(stream)
                     media_count += 1
                 apply_fill_ooxml(spPr, fill, tc, image_rid=image_rid, opacity=float(el.get("opacity", 1)))
-                apply_border_ooxml(spPr, el.get("border"), tc)
+                apply_border_ooxml(spPr, el.get("border"), tc, opacity=float(el.get("opacity", 1)))
                 apply_shadow_ooxml(spPr, el.get("shadow"), tc)
                 if el.get("rotation"):
                     shp.rotation = float(el["rotation"])
@@ -772,7 +795,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                     # original and an Office source rectangle per window instead of baking pixels.
                     if placement:
                         painted, mask = placement
-                        pic = slide.shapes.add_picture(io.BytesIO(img_p.read_bytes()), *map(Pt, painted))
+                        pic = slide.shapes.add_picture(io.BytesIO(_png_picture_bytes(img_p)), *map(Pt, painted))
                         if mask:
                             adj = [(mask.get("adjustments") or [15000])[0]] if mask["shapeName"] == "roundRect" else None
                             set_preset_geometry(pic._element.spPr, mask["shapeName"], adj)
@@ -788,9 +811,15 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                         )
                         pic = slide.shapes.add_picture(stream, Pt(bx), Pt(by), Pt(bw), Pt(bh))
                     _apply_morph_anchor_name(pic, el)
+                    opacity = float(el.get("opacity", 1))
+                    if opacity < 1:
+                        blip = pic._element.find(".//" + qn("a:blip"))
+                        etree.SubElement(blip, qn("a:alphaModFix"), amt=str(round(max(0, opacity) * 100000)))
+                    if el.get("shadow"):
+                        apply_shadow_ooxml(pic._element.spPr, el["shadow"], tc)
                     if isinstance(el.get("border"), dict):
                         clear_default_effects_ooxml(pic._element)
-                        apply_border_ooxml(pic._element.spPr, el["border"], tc)
+                        apply_border_ooxml(pic._element.spPr, el["border"], tc, opacity=opacity)
                     if el.get("rotation"):
                         pic.rotation = float(el["rotation"])
                     media_count += 1
@@ -873,19 +902,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                         else:
                             occupied.add((ri, ci))
 
-                        merged: dict[str, Any] = {}
-                        merged.update(tstyle_cfg.get("cellStyle") or {})
-                        body_st = tstyle_cfg.get("bodyStyles") or []
-                        if body_st and 0 < ri < nrows - 1:
-                            merged.update(body_st[(ri - 1) % len(body_st)])
-                        if ri == 0 and tstyle_cfg.get("firstRowStyle"):
-                            merged.update(tstyle_cfg["firstRowStyle"])
-                        if ri == nrows - 1 and nrows > 1 and tstyle_cfg.get("lastRowStyle"):
-                            merged.update(tstyle_cfg["lastRowStyle"])
-                        for k, v in cell_spec.items():
-                            if k not in ("text", "rowSpan", "colSpan", "textStyle") and v is not None:
-                                merged[k] = v
-
+                        merged = cell_attributes(cell_spec, tstyle_cfg, tstyles, ri, ci, nrows)
                         if merged.get("fill") and isinstance(merged["fill"], dict) and merged["fill"].get("type") == "solid":
                             cell.fill.solid()
                             cell.fill.fore_color.rgb = _rgb(merged["fill"].get("color", "#FFFFFF"), tc)
@@ -922,6 +939,13 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
 
             elif et == "chart":
                 export_chart_to_slide(slide, el, theme)
+
+        # CT_ShapeProperties places effects after geometry, fill and stroke. Chart
+        # annotations and outlined pictures can add a stroke after clearing effects.
+        for props in slide._element.iter(qn("p:spPr")):
+            effects = props.find(qn("a:effectLst"))
+            if effects is not None and effects.getnext() is not None:
+                props.append(effects)
     finally:
         svg_pool.close()
 

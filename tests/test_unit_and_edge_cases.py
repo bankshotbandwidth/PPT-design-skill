@@ -2490,7 +2490,7 @@ slides:
     assert r_exp.returncode == 0, f"export failed: {r_exp.stderr}"
     prs = Presentation(str(out_pptx))
     all_txt = "\n".join(shp.text_frame.text for sl in prs.slides for shp in sl.shapes if shp.has_text_frame)
-    assert "<br" not in all_txt and "第一行\n第二行" in all_txt, f"Unexpected <br/> handling in PPTX: {all_txt!r}"
+    assert "<br" not in all_txt and "第一行\v第二行" in all_txt, f"Unexpected <br/> handling in PPTX: {all_txt!r}"
 
     print("  [ISS-032 Desktop Regressions: Zero-@ Docs + Dot Anchors + <br/> Parity + Scrim Alpha-Blend + Float Scale]: PASS")
 

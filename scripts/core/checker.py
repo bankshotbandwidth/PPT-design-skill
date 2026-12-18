@@ -65,6 +65,13 @@ SLIDE_DOM_INSPECTOR_JS = """
     return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), m[4] !== undefined ? parseFloat(m[4]) : 1.0];
   }
 
+  function opaqueSurface(cs) {
+    if (Number(cs.opacity) < 0.99) return false;
+    if (parseRgba(cs.backgroundColor)[3] >= 0.99) return true;
+    const stops = cs.backgroundImage.includes('gradient(') && cs.backgroundImage.match(/rgba?\\([^)]+\\)/g);
+    return stops && stops.length >= 2 && stops.every(stop => parseRgba(stop)[3] >= 0.99);
+  }
+
   function blendOver(fg, bg) {
     const a = Math.max(0, Math.min(1, fg[3]));
     return [
@@ -150,7 +157,10 @@ SLIDE_DOM_INSPECTOR_JS = """
             const box = painted[elId] || [Infinity, Infinity, -Infinity, -Infinity];
             painted[elId] = [Math.min(box[0], r.left-canvasLeft), Math.min(box[1], r.top-canvasTop),
                              Math.max(box[2], r.right-canvasLeft), Math.max(box[3], r.bottom-canvasTop)];
-            if (boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < canvas.clientWidth / 2) {
+            // Count text entirely on one side. A central label is not a column.
+            const mid = canvas.clientWidth / 2;
+            if (boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < mid &&
+                (boxX + boxW <= mid || boxX >= mid)) {
               density[Number(boxX + boxW/2 >= canvas.clientWidth/2)] += r.width * r.height;
             }
           }
@@ -378,7 +388,7 @@ SLIDE_DOM_INSPECTOR_JS = """
       const top = allEls[j];
       if (top.dataset.type !== 'shape') continue;
       const cs = getComputedStyle(top);
-      if (cs.transform !== 'none' || parseRgba(cs.backgroundColor)[3] * Number(cs.opacity) < 0.99) continue;
+      if (cs.transform !== 'none' || !opaqueSurface(cs)) continue;
       const b = top.getBoundingClientRect();
       const dx = Math.min(x + w, b.right) - Math.max(x, b.left);
       const dy = Math.min(y + h, b.bottom) - Math.max(y, b.top);
@@ -410,7 +420,7 @@ SLIDE_DOM_INSPECTOR_JS = """
       const idB = b.getAttribute('data-id') || '';
       if (bType === 'line' || idB.startsWith('watermark_')) continue;
       const csB = window.getComputedStyle(b);
-      if (bType === 'shape' && (csB.backgroundColor === 'rgba(0, 0, 0, 0)' || csB.backgroundColor === 'transparent')) continue;
+      if (bType === 'shape' && !opaqueSurface(csB)) continue;
       const rb0 = b.getBoundingClientRect();
       const innerB = bType === 'text' ? (b.querySelector('.ppt-text-inner') || b) : b;
       const effWB = (bType === 'text' && csB.whiteSpace === 'nowrap') ? Math.max(rb0.width, innerB.scrollWidth) : rb0.width;
@@ -840,7 +850,7 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         return "image_left_points"
     if "fw_arc_1" in body_ids:
         return "flywheel_cycle"
-    if "fn_tier_1" in body_ids:
+    if {"fp_trap_1", "fn_tier_1"} & body_ids:
         return "funnel_pyramid"
     if "manifesto_text" in body_ids:
         return "quote_manifesto"
@@ -855,7 +865,7 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
                    el.get("elementType") in ("image", "text") and len(el.get("bounds") or []) == 4}
         if len(regions) >= 3:
             return "layout:" + str(sorted(regions))
-    return None  # Free-canvas image layouts vary widely; do not false-warn on raw:image (D3).
+    return pdata.get("macro")  # Legacy and free-canvas pages may have no macro.
 
 
 def _check_header_alignment(pages, issues, height):
@@ -942,6 +952,27 @@ def _body_text_end(page, painted):
                 and (rect := painted.get(el["elementId"])) and y <= rect[1] < y+h), default=0)
 
 
+def _column_imbalance(page, painted, columns):
+    """Compare text columns only where the two sides are not joined by a graphic."""
+    if not page.get("bodyBounds") or min(columns) <= 0:
+        return None
+    x, y, w, h = page["bodyBounds"]
+    mid = x + w / 2
+    for el in page["elements"]:
+        kind = el.get("elementType")
+        if kind in ("image", "chart", "table", "icon") or (kind == "line" and any(el.get("arrow") or [])):
+            return None
+        if kind == "shape" and el.get("bounds"):
+            left, top, width, height = el["bounds"]
+            # Editable bars can carry the visual weight between two short labels.
+            if y <= top < y + h and left < mid < left + width and width < w and height > 4:
+                return None
+    end = _body_text_end(page, painted)
+    if max(columns) > 3 * min(columns) or 0 < end < y + h / 2:
+        return end
+    return None
+
+
 def _mixed_space(page, painted):
     """Report only substantial empty outer strips in the shared body, never block export."""
     if not page.get("bodyBounds"):
@@ -980,10 +1011,15 @@ def check_deck_full(
     auto_fix: bool = False,
     dom_check: bool = True,
     preview_dir: Path | None = None,
+    *, snapshot: tuple | None = None,
 ) -> dict[str, Any]:
     """Run Layer 1 static & geometry checks + Layer 2 real-font headless Edge DOM checks."""
     started = perf_counter()
-    pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
+    if snapshot is not None and page_spec is None and not auto_fix:
+        pptd, loaded_pages, static_issues = snapshot
+        issues = list(static_issues)
+    else:
+        pptd, loaded_pages, issues = validate_deck_static(deck_dir, page_spec=page_spec, auto_fix=auto_fix)
     truncated = (pptd or {}).get("truncatedPages")
     if preview_dir is not None and truncated:
         raise ValueError(f"第 {truncated} 页存在宏截断。请查看 truncated_details，改用 layout 或拆页并重新编译。")
@@ -1025,6 +1061,7 @@ def check_deck_full(
                 blocked = []
                 ctx.route("**/*", make_intranet_route_blocker(blocked))
                 page = ctx.new_page()
+                capture_enabled = True
                 for pnum, rel, pdata in loaded_pages:
                     try:
                         stage = "render"
@@ -1047,10 +1084,8 @@ def check_deck_full(
                                     small = min(pictures, key=lambda p: p["scale"])
                                     small_images.append(dict(page=pnum, count=len(pictures), **small))
                                 columns = readings.get("density") or [0, 0]
-                                end = _body_text_end(pdata, readings.get("painted", {}))
-                                if (pdata.get("bodyBounds") and min(columns) > 0 and
-                                        not any(e.get("elementType") in ("image", "chart", "table") for e in pdata["elements"])
-                                        and (max(columns) > 3 * min(columns) or 0 < end < h * .61)):
+                                end = _column_imbalance(pdata, readings.get("painted", {}), columns)
+                                if end is not None:
                                     issues.append(CheckIssue("Warning", "ColumnBalance", rel, "",
                                         f"左右正文行框面积约 {columns[0]:.0f} / {columns[1]:.0f}，"
                                         f"正文文字止于 {end:.0f} pt。检查局部拥挤和留白，有意不对称可保留。"))
@@ -1065,12 +1100,12 @@ def check_deck_full(
                             issues.append(CheckIssue(f.get("severity", "Warning"), f.get("type", "DomWarning"),
                                                      rel, f.get("elementId", ""), f.get("detail", "")))
                         checked.append(pnum)
-                        if frames and len(blocked) == blocked_before and not any(i.severity == "Error" for i in issues):
+                        if frames and capture_enabled and len(blocked) == blocked_before and not any(i.severity == "Error" for i in issues):
                             try:
                                 frames.capture(page, pnum, html)
                             except Exception:
                                 # Fall back once to the standalone renderer, without retrying every inspection.
-                                frames = None
+                                capture_enabled = False
                     except Exception as exc:
                         issues.append(CheckIssue("Warning", "DomCheckError", rel,
                                                  detail=f"{stage}: {str(exc)[:200]}"))
@@ -1086,7 +1121,8 @@ def check_deck_full(
                     try:
                         from .renderer_html import render_deck_screenshots
                         preview["preview"] = render_deck_screenshots(
-                            deck_dir, out_dir=preview_dir, browser=browser, checked_frames=frames)
+                            deck_dir, out_dir=preview_dir, browser=browser, checked_frames=frames,
+                            checked_deck=(pptd, loaded_pages) if page_spec is None else None)
                     except Exception as exc:
                         preview["preview_error"] = type(exc).__name__ + ": " + str(exc)[:200]
                 browser.close()

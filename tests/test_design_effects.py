@@ -143,16 +143,17 @@ class Composition(unittest.TestCase):
         self.assertEqual(original, pages)
         self.assertEqual([r["status"] for r in info["resolved_effects"]], ["skipped"] * len(samples))
 
-    def test_ambiguous_title_and_unsupported_effect_preserve_page(self):
+    def test_toc_action_title_takes_precedence_over_section_label(self):
         toc = {"macro": "toc_editorial", "variant": "split_list", "title": "试点目录",
                "toc_heading": "服务台", "items": ["成本", "响应时长"]}
         expected, _ = self.build([toc])
         effects = [COLOR, {"type": "not_registered", "target": "title"}]
         pages, info = self.build([dict(toc, effects=effects)], "ambiguous")
+        elements(expected[0])["action_title"]["content"]["color"] = COLOR["color"]
         self.assertEqual(pages, expected)
-        self.assertIn("found 2", info["resolved_effects"][0]["reason"])
+        self.assertEqual(info["resolved_effects"][0]["elementId"], "action_title")
         self.assertIn("not_registered", info["resolved_effects"][1]["reason"])
-        self.assertEqual(len(info["style_warnings"]), 2)
+        self.assertEqual(len(info["style_warnings"]), 1)
 
     def test_only_requested_properties_change(self):
         raw = dict(PHOTO, subtitle="副标题", notes="讲者备注", transition="fade")

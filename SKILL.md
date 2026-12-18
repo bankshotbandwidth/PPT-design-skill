@@ -17,7 +17,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 - 文档、PDF、表格、照片、截图默认只取内容、数据与素材，新建仍需选主题。已指定配色、设计参考或授权代选就直接制作。给出视觉方向并明确交由你设计也属授权。明确要自选时优先展示主题墙。
 - 附有 PPT 时按用户原话分清用途。套模板保留版式，借风格沿用视觉语言，局改或续写继承原稿。重新美化保留原意、有效素材和叙事顺序，仅作资料可重组。后两者按新建选主题。用途含糊才询问，风格未定时同轮附主题墙。允许留空处标 [待补充]。
 - 局改已有图纸直接 `ppt patch list "deck" -p 2,3` 查对象，再 patch 并导出。找不到对象请用户指认。后续各轮沿用该图纸直接 patch 和核验导出，勿重编、改写蓝图。
-- 优化旧稿先 `ppt convert "原稿.pptx" -o "source"` 看损失、未解析页和原图，已有图纸优先复用。重转另选目录。保留原生图表、表格、截图。只提内容可加 --content-only。
+- 优化旧稿先 `ppt convert "原稿.pptx" -o "source"` 看损失、未解析页和原图，已有图纸优先复用。重转另选目录。保留原生图表、表格、截图，逐组核对系列、主次轴和单位。只提内容可加 --content-only。
 - 参考 PPT 用 `ppt audit "模板.pptx" --outline`。仅借风格时，复用 design.blueprint，把本页内容放进宏或弹性布局。套模板以原页几何为准，按需 convert，已有页眉勿再叠加。清除示例、署名和备注。对照用 `ppt audit "成品.pptx" --reference "模板.pptx" --pairs 1:1,3:5`。style-dna 只接收参考图片。
 
 不默认署名或加品牌。仅明确要求时用 brand_id 和 use_brand_logo: true。中文用微软雅黑或思源黑体，英文数字用 Arial、Calibri 或 Segoe UI。文字、图表、表格保持原生可编辑。
@@ -26,7 +26,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 **一次选版和找图。** `ppt example quick --theme 2 --query "光伏 车间" -o choices.jpg`，换成已选编号与本题主体、场景。同次返回主题色、宏字段 guide、弹性写法 layouts 与本地图片。缺细节才批查 `ppt example image_right hero --spec image_fit`，无需通读规格、主题库和样例。信息够就写稿。
 
-多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain，代码或密集图分开放大。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
+多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain。要读代码、节点名或小字时，优先单图通栏，用标题讲结论。可另取局部放大，保留原图。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
 
 先用原件作证据。选能点明主题的场景或主体。用 visual_options 的 file，或借 slide_fragments 并替换示例事实。related 要核对主体，fallback 只参考纹理。示意图不能作实证。无合适图片可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
 
@@ -36,7 +36,7 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 - 封面优先用贴题场景图全幅叠字（cover_split_image，variant 为 split_overlay），或用 cover_editorial.cutout 放透明主体。无合适素材用 cover_editorial 全宽大字，dark 选深色渐变或浅色。章节用 chapter_divider，场景图、深色转场或大章号随内容选。
 - 总结用 asymmetric_3_7 讲结论和依据，有主指标用 kpi_editorial_row.hero。分享可用 quote_manifesto 以一句主张收尾。呼应封面用 closing_loop 的 banner_echo，简短致谢用 center_signoff，有行动才用 action_list。讲完即止，按需取舍。
 - 按关系查 guide。趋势用 chart_left_insights，查数用 table_three_line，前后对照用 before_after。variant 换主次。
-- 单图配要点用 image_left_points，2–4 图总览用 image_series。单图附录写短标题和 `layout: {elementType: image, src: 原图.png}`，自动放大。仅需补充业务含义或出处时加 caption。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
+- 单图配要点用 image_left_points，2–4 图总览用 image_series。通栏大图和单图附录写短标题和 `layout: {elementType: image, src: 原图.png}`，自动放大。仅需补充业务含义或出处时加 caption。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
 - 弹性页用 chrome + layout，省略 bounds。仅复杂连线、精确复刻或特殊构图局部加 connectors 或 elements，图片写 elementType 和 src。宏与画布分开。难以选版时才查 references/design-choices.md。
 
 ## 核验后交付

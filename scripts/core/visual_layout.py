@@ -177,7 +177,7 @@ def expand_visual(spec, page, header, meta):
         else:
             if dark:
                 for el in header:
-                    if el["elementId"] in ("footer_left", "page_subtitle", "page_number"):
+                    if el["elementId"] in ("footer_left", "page_subtitle", "footer_page", "page_number"):
                         el["content"]["color"] = "$darkMuted"
             top = reserve_title_space(header, meta, 126 if spec.get("subtitle") else 111)
             if top > 260:

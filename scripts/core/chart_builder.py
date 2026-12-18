@@ -22,7 +22,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import DEFAULT_CHART_PALETTE as DEFAULT_PALETTE, chart_hole_percent, parse_hex_rgba, resolve_color
-from .schema import bar_label_color, chart_series_color, lower_line_labels, secondary_series, secondary_scale, show_combo_values
+from .schema import chart_order, waterfall_geometry, bar_label_color, chart_series_color, lower_line_labels, secondary_series, secondary_scale, show_combo_values
 from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
 
 def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
@@ -295,22 +295,18 @@ def _upgrade_to_dual_axis_combo_ooxml(
     plotArea = chart._chartSpace.chart.plotArea
     barChart = plotArea.find(_cq("barChart"))
     if barChart is None:
-        return
-
+        raise ValueError("组合图缺少柱形图组")
     all_sers = list(barChart.findall(_cq("ser")))
-    if len(all_sers) < 2:
-        return
-
-    line_indices = [i for i, s in enumerate(series) if secondary_series(s, True)]
-    if not line_indices or len(line_indices) == len(series):
-        return
-
-    # Find existing catAx & primary valAx IDs
+    line_indices = [i for i, s in enumerate(series) if s["type"] == "line"]
+    if len(all_sers) != len(series) or not 0 < len(line_indices) < len(series):
+        raise ValueError("组合图系列数量与源数据不一致")
     ax_ids = [el.get("val") for el in barChart.findall(_cq("axId"))]
     if len(ax_ids) < 2:
-        return
-    cat_ax_id = ax_ids[0]
-    sec_val_ax_id = "209900001"
+        raise ValueError("组合图缺少坐标轴")
+    cat_ax_id, sec_val_ax_id = ax_ids[:2]
+    right = {i for i in line_indices if secondary_series(series[i], True)}
+    if len(right) == len(line_indices):
+        sec_val_ax_id = "209900001"
 
     # Create <c:lineChart> right after <c:barChart>
     lineChart = etree.Element(_cq("lineChart"))
@@ -318,8 +314,6 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(lineChart, _cq("varyColors"), val="0")
 
     for idx in line_indices:
-        if idx >= len(all_sers):
-            continue
         ser_el = all_sers[idx]
         barChart.remove(ser_el)
         # Apply crisp line stroke + circle marker styling
@@ -449,12 +443,16 @@ def _upgrade_to_dual_axis_combo_ooxml(
     bar_pos = list(plotArea).index(barChart)
     plotArea.insert(bar_pos + 1, lineChart)
 
-    _right_axis(plotArea, cat_ax_id, sec_val_ax_id, tc)
+    if right and len(right) == len(line_indices):
+        _right_axis(plotArea, cat_ax_id, sec_val_ax_id, tc)
+    elif right:
+        _split_line_axes(chart, series, tc, set(), right=right)
 
 
-def _split_line_axes(chart, series, tc, lower_labels):
+def _split_line_axes(chart, series, tc, lower_labels, *, right=None):
     """Keep native series, formulas and formatting, splitting only the axis groups."""
-    right = {i for i, item in enumerate(series) if secondary_series(item, False)}
+    if right is None:
+        right = {i for i, item in enumerate(series) if secondary_series(item, False)}
     if not right or len(right) == len(series):
         return
     plot = chart._chartSpace.chart.plotArea
@@ -463,7 +461,8 @@ def _split_line_axes(chart, series, tc, lower_labels):
     axis_id = "209900001"
     for group, is_right in ((left_group, False), (right_group, True)):
         for i, item in enumerate(group.findall(qn("c:ser"))):
-            if (i in right) != is_right:
+            index = int(item.find(qn("c:idx")).get("val"))
+            if (index in right) != is_right:
                 group.remove(item)
         labels = group.find(qn("c:dLbls"))
         if labels is not None:
@@ -557,33 +556,11 @@ def _add_native_waterfall(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
     enc = s.get("encode") or {}
     cidx = {str(c): i for i, c in enumerate(cols)}
     xi = cidx.get(enc.get("x"), 0)
-    yi = cidx.get(enc.get("y"), 1)
-    ti = cidx.get(enc.get("isTotal")) if enc.get("isTotal") else None
-
     inc_col = (s.get("increaseBars") or {}).get("fill") or "$success"
     dec_col = (s.get("decreaseBars") or {}).get("fill") or "$danger"
     tot_col = (s.get("totalBars") or {}).get("fill") or "$primary"
 
-    bars = []
-    running = 0.0
-    for r_i, r in enumerate(rows):
-        lbl = str(r[xi])
-        val = float(r[yi] or 0)
-        is_tot = bool(r[ti]) if ti is not None and r[ti] is not None else False
-        if is_tot:
-            y0, y1 = 0.0, val
-            running = val
-            col = tot_col
-        else:
-            y0, y1 = running, running + val
-            running += val
-            col = inc_col if val >= 0 else dec_col
-        bars.append((lbl, val, min(y0, y1), max(y0, y1), col))
-
-    if not bars:
-        return
-    vmin = min(0.0, min(b[2] for b in bars))
-    vmax = max(b[3] for b in bars) * 1.18 or 10.0
+    bars, vmin, vmax = waterfall_geometry(el)
     top_p, bot_p, left_p = 28.0, 32.0, 12.0
     plot_h = max(40.0, bh - top_p - bot_p)
     plot_w = max(60.0, bw - left_p * 2)
@@ -592,7 +569,9 @@ def _add_native_waterfall(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
     def _ypos(v: float) -> float:
         return by + top_p + plot_h - ((v - vmin) / (vmax - vmin)) * plot_h
 
-    for i, (lbl, val, lo, hi, col) in enumerate(bars):
+    for i, val, lo, hi, is_total in bars:
+        lbl = str(rows[i][xi])
+        col = tot_col if is_total else inc_col if val >= 0 else dec_col
         x0 = bx + left_p + i * slot_w + slot_w * 0.18
         w0 = slot_w * 0.64
         yt = _ypos(hi)
@@ -637,6 +616,8 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         return
 
     cidx = {str(c): i for i, c in enumerate(cols)}
+    el = chart_order(el)
+    series = el["series"]
     first_type = str(series[0].get("type", "bar"))
 
     # Track 2: Advanced charts compiled to native editable shapes
@@ -723,7 +704,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             val_col = enc.get(val_key)
             vi = cidx.get(val_col, default_vi)
             sname = str(s.get("name") or val_col or f"Series {s_i+1}")
-            vals = [_safe_float(r[vi], 0.0) if vi < len(r) else 0.0 for r in rows]
+            vals = [float(r[vi]) if vi < len(r) and r[vi] is not None else None for r in rows]
             cdata.add_series(sname, vals)
 
         stack = series[0].get("stack")
@@ -854,7 +835,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
             # Clean data labels (disabled on radar charts so vertex numbers never collide with 5-axis category labels)
             if first_type == "radar":
                 plot.has_data_labels = False
-            else:
+            elif first_type not in ("scatter", "bubble"):
                 plot.has_data_labels = True
                 plot.data_labels.font.size = Pt(9)
                 plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
@@ -873,7 +854,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
 
         # Soften axes & gridlines
         is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
-        if hasattr(chart, "value_axis"):
+        if first_type != "pie" and hasattr(chart, "value_axis"):
             va = chart.value_axis
             va.tick_labels.font.size = Pt(9)
             va.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
@@ -917,7 +898,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                         va.maximum_scale = float(exp_max)
                     except (ValueError, TypeError):
                         pass
-        if hasattr(chart, "category_axis"):
+        if first_type not in ("pie", "scatter", "bubble") and hasattr(chart, "category_axis"):
             ca = chart.category_axis
             ca.tick_labels.font.size = Pt(9.5)
             ca.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
@@ -946,7 +927,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                     vals_p = [float(r[yi0]) for r in rows if yi0 < len(r) and r[yi0] is not None]
                     y_min = min(0.0, min(vals_p) if vals_p else 0.0)
                     y_max = max(max(vals_p) if vals_p else 10.0, t_val) * 1.15
-                    if hasattr(chart, "value_axis"):
+                    if first_type != "pie" and hasattr(chart, "value_axis"):
                         chart.value_axis.minimum_scale = y_min
                         chart.value_axis.maximum_scale = y_max
                     _add_chart_target_line(
@@ -993,8 +974,16 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                         str(gb_cfg2.get("color") or "$accent"),
                         tc,
                     )
-    except Exception:
-        pass
+    except (KeyError, AttributeError, TypeError, ValueError, IndexError) as exc:
+        raise ValueError(f"Chart {el.get('elementId', '')} ({first_type}) could not be formatted: {exc}") from exc
+
+    for name in ("a:rPr", "a:defRPr", "a:endParaRPr"):
+        for node in chart._element.iter(qn(name)):
+            for tag in ("a:latin", "a:ea"):
+                for child in node.findall(qn(tag)):
+                    node.remove(child)
+            etree.SubElement(node, qn("a:latin"), typeface="Arial")
+            etree.SubElement(node, qn("a:ea"), typeface="微软雅黑")
 
     # Axis fidelity is data, not optional styling. Fail before publishing a misleading chart.
     if first_type in ("bar", "line") and any(s.get("type") == "line" for s in series):

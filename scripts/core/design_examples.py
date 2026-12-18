@@ -1,4 +1,6 @@
 """Look up runnable single-page examples without selecting a layout for the author."""
+from __future__ import annotations
+
 from pathlib import Path
 
 import yaml
@@ -231,7 +233,7 @@ USAGE = {
     "nested_architecture": "入口、服务组与公共底座",
     "feature_image": "主视觉引入",
     "image_series": "2–4 幅图，密集截图可拆页",
-    "image_left_points": "单图配 ≤5 条要点",
+    "image_left_points": "单图配 ≤5 条要点，细节需看清时优先单图通栏",
     "image_detail": "细节放大或位置标注",
     "timeline_horizontal": "时间轴 ≤5 个阶段",
     "kpi_editorial_row": "主指标与 ≤4 项指标",
@@ -264,17 +266,26 @@ def _field_shape(value, depth=0):
 def _quick_guide(choices):
     skip = {"macro", "slug", "title", "section", "kicker", "subtitle", "variant", "source", "dark"}
     guide = {}
+    alternatives = {
+        "closing_loop": "行动用 next_steps[] 与图片二选一",
+        "kpi_editorial_row": "主指标可用 hero{value,label,note}",
+        "image_detail": "或 callouts[{at,heading,body,side}]",
+        "bento_asymmetric": "或 tiles[]",
+        "progress_bars_board": "对比用 items[].before/after",
+    }
     for name, use in USAGE.items():
         if name in ("layout", "canvas") or name not in choices:
             continue
         slide = choices[name][3]
         keys = [k + _field_shape(v) for k, v in slide.items() if k not in skip]
+        if name in alternatives:
+            keys.append(alternatives[name])
         guide[name] = use + " · " + " ".join(keys)
     return {
         "guide": guide,
         "syntax": "蓝图根 theme_id、slides。每页 slug、title、macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
         "layouts": {
-            "单图附录": {"title": "图名", "layout": {"elementType": "image", "src": "原图.png"}},
+            "单图附录": {"title": "图中最重要的发现", "layout": {"elementType": "image", "src": "原图.png"}},
             "双栏": {"layout": {"type": "row", "children": [
                 {"flex": 2, "title": "主张", "body": "依据"}, {"flex": 3, "elementType": "image", "src": "原图.png"}]}},
             "目录与层级": "example bilingual_index layered_view。超容量用 col、row 或 grid 组合，省略 bounds。",
@@ -319,8 +330,8 @@ def example_result(root: Path, names: list[str]) -> dict:
     if unknown:
         from difflib import get_close_matches
         result["suggestions"] = {n: get_close_matches(n, sorted(choices), n=3) for n in unknown}
-        result.update(unknown=unknown, available=sorted(choices), error_type="UnknownExample",
-                      error=f"No example for {unknown}. Available examples listed separately. Use example quick for macro fields or --spec for details.")
+        result.update(unknown=unknown, error_type="UnknownExample",
+                      error=f"No example for {unknown}. Available examples: run example or see suggestions. Use example quick for macro fields or --spec for details.")
     return result
 
 

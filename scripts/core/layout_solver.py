@@ -13,7 +13,7 @@ import math
 import re
 from typing import Any, Callable
 
-from .schema import VALID_ELEMENT_TYPES
+from .schema import VALID_ELEMENT_TYPES, contrast_ratio, resolve_color
 
 # Legitimate blueprint / slide / macro / layout / element keys that may validly carry an explicit YAML `null`.
 # Any non-string key or unknown key with value `None` is a strong signal of an unquoted ASCII comma
@@ -350,10 +350,16 @@ def _surface_fill(surface: Any, is_dark: bool) -> dict[str, Any] | None:
     return {"type": "solid", "color": "$surface"}
 
 
-def _is_dark_fill_cfg(fill_cfg: dict[str, Any] | None, parent_dark: bool) -> bool:
+def _is_dark_fill_cfg(fill_cfg: dict[str, Any] | None, parent_dark: bool, colors=None) -> bool:
     """Resolve effective background polarity: transparent inherits parent_dark; explicit fill overrides."""
     if not fill_cfg:
         return parent_dark
+    if colors:
+        if fill_cfg.get("alpha") is not None and float(fill_cfg["alpha"]) < 0.5:
+            return parent_dark
+        actual = resolve_color(fill_cfg.get("color"), colors, "")
+        if actual.startswith("#"):
+            return contrast_ratio(actual, "#FFFFFF") > contrast_ratio(actual, "#000000")
     col = str(fill_cfg.get("color") or "").strip().lower()
     if not col or col == "none":
         return parent_dark
@@ -554,7 +560,9 @@ class LayoutSolver:
         localize_image: Callable[[Any], str] | None = None,
         image_ratio: Callable[[str], float | None] | None = None,
         connectors: list[dict] | None = None,
+        colors: dict[str, str] | None = None,
     ) -> None:
+        self.colors = colors or {}
         self.is_dark = is_dark
         self.localize_image = localize_image or (lambda s: str(s or ""))
         self.image_ratio = image_ratio
@@ -562,6 +570,20 @@ class LayoutSolver:
         self.elements: list[dict[str, Any]] = []
         self.anchors: dict[str, list[float]] = {}
         self._seq = 0
+
+    def _ink(self, preferred, fill, dark):
+        """Keep theme tokens where legible. Never override an explicit text colour."""
+        if not self.colors:
+            return preferred
+        alpha = (fill or {}).get("alpha")
+        base = (fill or {}).get("color") if alpha is None or float(alpha) >= .5 else None
+        bg = resolve_color(base or ("$darkBg" if dark else "$bg"), self.colors)
+        if not base and dark != self.is_dark:
+            bg = "#101820" if dark else "#FFFFFF"
+        for ink in (preferred, "#FFFFFF" if dark else "#102038"):
+            if contrast_ratio(resolve_color(ink, self.colors), bg) >= 4.5:
+                return ink
+        return "#FFFFFF" if dark else "#000000"
 
     def _next_id(self, prefix: str = "ly") -> str:
         self._seq += 1
@@ -666,7 +688,7 @@ class LayoutSolver:
             # Optional container backdrop frame (swimlane / tonal zone / panel)
             fill_cfg = node.get("fill") or _surface_fill(node.get("surface"), eff_parent_dark)
             border_cfg = _surface_border(node, eff_parent_dark)
-            container_dark = _is_dark_fill_cfg(fill_cfg, eff_parent_dark)
+            container_dark = _is_dark_fill_cfg(fill_cfg, eff_parent_dark, self.colors)
             if fill_cfg or border_cfg:
                 sname = str(node.get("shapeName") or "rect")
                 frame_el: dict[str, Any] = {
@@ -686,7 +708,7 @@ class LayoutSolver:
             # Optional container accent bar (top or left 3pt strip)
             accent_bar = node.get("accent_bar")
             if accent_bar:
-                bar_col = str(node.get("accent_color") or ("$darkAccent" if container_dark else "$primary"))
+                bar_col = str(node.get("accent_color") or self._ink("$darkAccent" if container_dark else "$primary", fill_cfg, container_dark))
                 if accent_bar == "left":
                     bar_b = [_r1(bx), _r1(by), 3.0, _r1(bh)]
                 else:
@@ -709,7 +731,7 @@ class LayoutSolver:
             # Optional container header title (e.g. swimlane / layer label)
             ctitle = str(node.get("title") or "").strip()
             if ctitle:
-                t_col = str(node.get("title_color") or ("$darkAccent" if container_dark else "$primary"))
+                t_col = str(node.get("title_color") or self._ink("$darkAccent" if container_dark else "$primary", fill_cfg, container_dark))
                 t_fs = float(node.get("title_size") or 11.5)
                 t_h = max(18.0, t_fs + 7.0)
                 self.elements.append({
@@ -794,10 +816,10 @@ class LayoutSolver:
             self.elements.append(shape_el)
 
         # Determine text color polarity from effective fill (inheriting parent_dark when transparent)
-        dark_fill = _is_dark_fill_cfg(fill_cfg, parent_dark)
-        txt_col = str(node.get("text_color") or ("#FFFFFF" if dark_fill else "$text"))
-        muted_col = str(node.get("muted_color") or ("$darkMuted" if dark_fill else "$muted"))
-        accent_col = str(node.get("accent_color") or ("$darkAccent" if dark_fill else "$primary"))
+        dark_fill = _is_dark_fill_cfg(fill_cfg, parent_dark, self.colors)
+        txt_col = str(node.get("text_color") or self._ink("#FFFFFF" if dark_fill else "$text", fill_cfg, dark_fill))
+        muted_col = str(node.get("muted_color") or self._ink("$darkMuted" if dark_fill else "$muted", fill_cfg, dark_fill))
+        accent_col = str(node.get("accent_color") or self._ink("$darkAccent" if dark_fill else "$primary", fill_cfg, dark_fill))
 
         accent_bar = node.get("accent_bar")
         if accent_bar:
@@ -811,6 +833,16 @@ class LayoutSolver:
             })
 
         pt, pr, pb, pl = _box_padding(node)
+        # Single text fields in a compact stack can lend their default padding
+        # to the line box. Explicit insets and the assigned slot stay authoritative.
+        if (node.get("padding") is None and bool(node.get("title")) != bool(node.get("body"))
+                and not any(node.get(k) for k in ("metric", "icon", "badge", "items"))):
+            if node.get("title"):
+                size = float(node.get("title_size") or (13.0 * scale if bh >= 74 else 11.5))
+                line = max(18., size * 1.32)
+            else:
+                line = max(12., float(node.get("body_size") or 11.) * 1.35)
+            pt = pb = min(pt, max(0., (bh - line - 2.) / 2.))
         if accent_bar == "left":
             pl = max(pl, 14.0)
         ix, iy = bx + pl, by + pt

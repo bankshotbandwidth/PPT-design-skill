@@ -201,6 +201,8 @@ def apply_effects(requests: Any, page: dict, macro: str | None, page_no: int,
             if not isinstance(role, str) or role not in _ROLE_IDS:
                 raise _Skip(f"unknown target {role!r}")
             matches = [j for j, el in enumerate(elements) if el.get("elementId") in _ROLE_IDS[role]]
+            if role == "title" and {elements[j]["elementId"] for j in matches} == {"action_title", "toc_label"}:
+                matches = [j for j in matches if elements[j]["elementId"] == "action_title"]
             if len(matches) != 1:
                 raise _Skip(f"expected one {role}, found {len(matches)} in the resolved layout")
             j = matches[0]

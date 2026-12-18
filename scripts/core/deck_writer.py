@@ -45,6 +45,17 @@ def compose_slide_page(
     if macro and macro in macro_registry:
         deck_meta.pop("_last_variant", None)
         page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
+        page_obj["macro"] = macro
+        if deck_meta.get("_last_variant"):
+            page_obj["variant"] = deck_meta["_last_variant"]
+        fields = {el["elementId"]: el["bounds"] for el in page_obj["elements"] if el.get("bounds")}
+        if "header_rule" in fields and "footer_rule" in fields:
+            x, y, w, h = fields["header_rule"]
+            bottom = fields.get("so_what_bg", fields["footer_rule"])[1]
+            if bottom > y + h:
+                page_obj.setdefault("bodyBounds", [x, y + h, w, bottom - y - h])
+        if spec_copy.get("dark") and not deck_meta.get("is_dark_theme") and (page_obj.get("background") or {}).get("color") == "$bg":
+            style_warnings.append(f"Page {idx} ({macro}): dark requested but layout uses the theme background")
         warn_unconsumed_fn(
             macro,
             deck_meta.get("_last_variant"),
@@ -69,19 +80,9 @@ def compose_slide_page(
         if use_chrome is None and (spec_copy.get("title") or spec_copy.get("section")):
             use_chrome = "layout" in spec_copy or fits_shared_header_fn(spec_copy, top_y, bot_y)
         if use_chrome:
-            from .layout_solver import estimate_block_height
             from .layout_variants import reserve_title_space
             els_out.extend(header_and_footer_fn(spec_copy, idx, total, deck_meta, dark=is_dark_slide))
             top_y = reserve_title_space(els_out, deck_meta, top_y)
-            fields = {e["elementId"]: e for e in els_out}
-            sub = fields.get("page_subtitle")
-            if sub:
-                box = sub["bounds"]
-                needed = estimate_block_height(sub["content"]["text"], box[2], 12, 17)
-                extra = max(0, needed + 3 - box[3])
-                box[3] += extra
-                fields["header_rule"]["bounds"][1] += extra
-                top_y += extra
             els_out.extend(synth_els)
             if bot_y <= top_y:
                 raise ValueError(f"P{idx}: no body space left. Shorten the heading or split the page.")
@@ -95,7 +96,8 @@ def compose_slide_page(
             if isinstance(ly_conns, list):
                 conns.extend(ly_conns)
         solver = LayoutSolver(is_dark=is_dark_slide, localize_image=media_localizer.localize_ref,
-                              image_ratio=media_localizer.image_ratio, connectors=conns)
+                              image_ratio=media_localizer.image_ratio, connectors=conns,
+                              colors=deck_meta.get("theme_colors"))
         if isinstance(spec_copy.get("layout"), dict):
             ly_spec = spec_copy["layout"]
             if use_chrome:

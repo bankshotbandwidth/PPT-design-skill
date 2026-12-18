@@ -420,7 +420,7 @@ def _header_and_footer(
     els: list[dict[str, Any]] = []
     is_dark = dark or bool(deck_meta.get("is_dark_theme", False))
     text_col = "$darkText" if is_dark else "$text"
-    muted_col = "$muted"
+    muted_col = "$darkMuted" if is_dark else "$muted"
     line_col = "$line"
     primary_col = "$darkAccent" if is_dark else "$primary"
 
@@ -534,7 +534,7 @@ def _header_and_footer(
             "elementId": "footer_left",
             "elementType": "text",
             "bounds": [48, 510, 680, 18],
-            "content": {"style": "$caption", "text": footnote, "align": ["left", "middle"], "wrap": False},
+            "content": {"style": "$caption", "color": muted_col, "text": footnote, "align": ["left", "middle"], "wrap": False},
         })
     els.append({
         "elementId": "footer_page",
@@ -772,20 +772,6 @@ def _expand_toc_editorial(spec: dict[str, Any], page_num: int, total_pages: int,
     return {"pageType": "table_of_contents", "background": {"type": "solid", "color": "$bg"}, "elements": els}
 
 
-def _point_rows(points, top, bottom, width, size, offset, deck_meta):
-    """Share spare space between separated text rows without changing font size."""
-    leading = size * deck_meta["body_leading"]
-    heights = []
-    for point in points:
-        body = str(point.get("body") or "") if isinstance(point, dict) else ""
-        # Leave breathing room for the hairline 6pt above the following row.
-        heights.append(offset + estimate_block_height(body, width, size, leading) + 14)
-    y = top
-    for i, height in enumerate(fit_rows(bottom - top, heights)):
-        yield i, points[i], y, height
-        y += height
-
-
 def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Editorial 3:7 split: Left tonal surface thesis field + Right hairline-separated structured items."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
@@ -878,7 +864,7 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
 def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Borderless tonal-surface KPI row + bottom analytical takeaway band."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 128 if spec.get("subtitle") else 114
+    top_y = reserve_title_space(els, deck_meta, 128 if spec.get("subtitle") else 114)
     metrics = _cap_items(list(spec.get("metrics") or []), 4, deck_meta, page_num, "kpi_editorial_row", "metrics")
     hero = spec.get("hero")
     variant = (resolve_macro_variant("kpi_editorial_row", spec, deck_meta)
@@ -897,7 +883,6 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
                 item.get(k) is not None and str(item[k]).strip() for k in ("value", "label", "note")
             ):
                 raise ValueError(f"P{page_num} metrics[{i}] requires a value, label or note")
-        top_y = reserve_title_space(els, deck_meta, top_y)
         if spec.get("pill_deltas"):
             deck_meta["style_warnings"].append(f"P{page_num} hero displays deltas as plain text")
     n = max(1, len(metrics))
@@ -1038,7 +1023,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
 
 def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 122 if spec.get("subtitle") else 108
+    top_y = reserve_title_space(els, deck_meta, 122 if spec.get("subtitle") else 108)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 488
     chart_h = bot_y - top_y - 8
@@ -1119,7 +1104,7 @@ def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages
 
 def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 124 if spec.get("subtitle") else 110
+    top_y = reserve_title_space(els, deck_meta, 124 if spec.get("subtitle") else 110)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 490
     panel_h = bot_y - top_y
@@ -1271,7 +1256,7 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
 
 def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 126 if spec.get("subtitle") else 112
+    top_y = reserve_title_space(els, deck_meta, 126 if spec.get("subtitle") else 112)
     headers = list(spec.get("headers") or [])
     rows_raw = list(spec.get("rows") or [])
     ncols = max(1, len(headers))
@@ -1357,7 +1342,7 @@ def _expand_architecture_layers(spec: dict[str, Any], page_num: int, total_pages
         if page is not None:
             return page
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 122 if spec.get("subtitle") else 108
+    top_y = reserve_title_space(els, deck_meta, 122 if spec.get("subtitle") else 108)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 486
     layers = _cap_items(list(spec.get("layers") or []), 4, deck_meta, page_num, "architecture_layers", "layers")
@@ -1467,7 +1452,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             return page
         variant = "image_left"
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    image_x, points_x, top_y = image_points_layout(spec, els, deck_meta, variant)
+    top_y = reserve_title_space(els, deck_meta, 124 if spec.get("subtitle") else 110)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 488
     img_h = (bot_y - top_y - (26 if spec.get("image_caption") else 4))
@@ -1479,6 +1464,20 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         (img_shape == "cutout") or (not img_shape and ("cutouts_png" in img_src or img_src.lower().endswith(".png") and "cut_" in img_src.lower()))
     )
 
+    points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "image_left_points", "points")
+    n = max(1, len(points))
+    is_compact = n >= 5
+    h_fs = 14 if is_compact else 15
+    b_fs = 12 if is_compact else 12.5
+    b_off = 26 if is_compact else 30
+    labels = [(_strip_leading_index(pt.get("heading", "")), str(pt.get("body") or ""))
+              if isinstance(pt, dict) else (_strip_leading_index(str(pt)), "") for pt in points]
+    probe = deck_meta.get("_image_ratio")
+    plain = not (img_shape or is_cutout or is_window_frame or spec.get("floating_badge"))
+    ratio = probe(img_src) if probe and plain and spec.get("image_fit") == "contain" else None
+    image_x, points_x, img_w, text_w, heights = image_points_layout(
+        variant, ratio, img_h, bot_y - top_y, labels, h_fs, b_fs, b_off, deck_meta["body_leading"])
+
     if img_src:
         if is_window_frame:
             # Minimalist Apple/Cleanroom native window mockup frame for UI/code/architecture screenshots
@@ -1486,7 +1485,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "win_frame_outer",
                 "elementType": "shape",
-                "bounds": [image_x, top_y, 396, img_h],
+                "bounds": [image_x, top_y, img_w, img_h],
                 "shapeName": "roundRect",
                 "adjustments": [3500],
                 "fill": {"type": "solid", "color": "#FFFFFF"},
@@ -1495,7 +1494,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             els.append({
                 "elementId": "win_frame_topbar",
                 "elementType": "shape",
-                "bounds": [image_x, top_y, 396, bar_h],
+                "bounds": [image_x, top_y, img_w, bar_h],
                 "shapeName": "rect",
                 "fill": {"type": "solid", "color": "$surface"},
                 "border": {"style": "solid", "width": 0.5, "color": "$line"},
@@ -1556,7 +1555,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
             img_el: dict[str, Any] = {
                 "elementId": "left_img",
                 "elementType": "image",
-                "bounds": [image_x, top_y, 396, img_h],
+                "bounds": [image_x, top_y, img_w, img_h],
                 "src": img_src,
                 "fit": make_image_fit(img_fit, spec.get("image_position")),
             }
@@ -1569,7 +1568,7 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
     if isinstance(fbadge, dict) and (fbadge.get("value") or fbadge.get("label")):
         fb_w = 152.0
         fb_h = 64.0
-        fb_x = image_x + 396.0 - fb_w - 10.0
+        fb_x = image_x + img_w - fb_w - 10.0
         fb_y = top_y + float(img_h) - fb_h - 10.0
         fb_col = str(fbadge.get("color") or "$primary")
         els.append({
@@ -1612,19 +1611,12 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": "left_img_cap",
             "elementType": "text",
-            "bounds": [image_x, top_y + img_h + 6, 396, 20],
+            "bounds": [image_x, top_y + img_h + 6, img_w, 20],
             "content": {"style": "$caption", "fontSize": 10, "text": str(spec["image_caption"]), "align": ["left", "top"]},
         })
 
-    points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "image_left_points", "points")
-    n = max(1, len(points))
-    is_compact = n >= 5
-    h_fs = 14 if is_compact else 15
-    b_fs = 12 if is_compact else 12.5
-    b_off = 26 if is_compact else 30
-    for i, pt, y, row_h in _point_rows(points, top_y, bot_y, 400, b_fs, b_off, deck_meta):
-        ph = _strip_leading_index(pt.get("heading", "") if isinstance(pt, dict) else str(pt))
-        pb = pt.get("body", "") if isinstance(pt, dict) else ""
+    y = top_y
+    for i, ((ph, pb), row_h) in enumerate(zip(labels, heights)):
         els.append({
             "elementId": f"ip_num_{i+1}",
             "elementType": "text",
@@ -1634,25 +1626,26 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": f"ip_h_{i+1}",
             "elementType": "text",
-            "bounds": [points_x + 40, y + 4, 400, 22 if is_compact else 24],
+            "bounds": [points_x + 40, y + 4, text_w, 22 if is_compact else 24],
             "content": {"style": "$heading", "fontSize": h_fs, "text": ph, "align": ["left", "top"]},
         })
         if pb:
             els.append({
                 "elementId": f"ip_b_{i+1}",
                 "elementType": "text",
-                "bounds": [points_x + 40, y + b_off, 400, max(20, row_h - b_off - 6)],
+                "bounds": [points_x + 40, y + b_off, text_w, max(20, row_h - b_off - 6)],
                 "content": {"style": "$body", "fontSize": b_fs, "color": "$muted", "text": pb, "align": ["left", "top"]},
             })
         if i < n - 1:
             els.append({
                 "elementId": f"ip_r_{i+1}",
                 "elementType": "line",
-                "bounds": [points_x, y + row_h - 6, 440, 1],
+                "bounds": [points_x, y + row_h - 6, text_w + 40, 1],
                 "viewBox": [440, 1],
                 "points": "0,0 440,0",
                 "border": {"style": "solid", "width": 0.75, "color": "$line"},
             })
+        y += row_h
 
     els.extend(synth_els)
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
@@ -1742,7 +1735,7 @@ def _bento_tile_fill(tone: str, default_color: str = "$surface", default_alpha: 
 def _expand_bento_asymmetric(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """Apple Keynote-grade asymmetric borderless Editorial Bento grid (1 hero + 1 wide + 2 small)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 122 if spec.get("subtitle") else 108
+    top_y = reserve_title_space(els, deck_meta, 122 if spec.get("subtitle") else 108)
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bot_y = synth_els[0]["bounds"][1] - 10 if synth_els else 492
     avail_h = bot_y - top_y
@@ -2102,7 +2095,7 @@ def _annular_wedge_svg_path(cx: float, cy: float, r_in: float, r_out: float, a0:
 def _expand_flywheel_cycle(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """100% native editable vector flywheel / closed-loop cycle infographic (3~5 annular arc segments + center hub)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 122 if spec.get("subtitle") else 108
+    top_y = reserve_title_space(els, deck_meta, 122 if spec.get("subtitle") else 108)
     fw_field = "stages" if spec.get("stages") is not None else "items"
     stages = _cap_items(list(spec.get("stages") or spec.get("items") or []), 5, deck_meta, page_num, "flywheel_cycle", fw_field)
     n = max(3, min(5, len(stages))) if stages else 4
@@ -2253,11 +2246,11 @@ def _expand_flywheel_cycle(spec: dict[str, Any], page_num: int, total_pages: int
 def _expand_funnel_pyramid(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """100% native editable vector funnel or pyramid layers (custom trapezoids + leader lines + right annotations)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 124 if spec.get("subtitle") else 110
+    top_y = reserve_title_space(els, deck_meta, 124 if spec.get("subtitle") else 110)
     fp_field = "layers" if spec.get("layers") is not None else "stages"
     layers = _cap_items(list(spec.get("layers") or spec.get("stages") or []), 5, deck_meta, page_num, "funnel_pyramid", fp_field)
     n = max(1, len(layers))
-    is_pyramid = str(spec.get("variant") or "funnel").strip().lower() == "pyramid"
+    is_pyramid = resolve_macro_variant("funnel_pyramid", spec, deck_meta) == "pyramid"
 
     avail_h = 486.0 - top_y
     gap = 10.0
@@ -2367,7 +2360,7 @@ def _expand_funnel_pyramid(spec: dict[str, Any], page_num: int, total_pages: int
 def _expand_progress_bars_board(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """100% native editable pill progress bars or before/after dumbbell comparison board."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 126 if spec.get("subtitle") else 112
+    top_y = reserve_title_space(els, deck_meta, 126 if spec.get("subtitle") else 112)
     items = _cap_items(list(spec.get("items") or []), 6, deck_meta, page_num, "progress_bars_board", "items")
     n = max(1, len(items))
     avail_h = 486.0 - top_y
@@ -2487,7 +2480,7 @@ def _expand_progress_bars_board(spec: dict[str, Any], page_num: int, total_pages
 def _expand_pictogram_stats(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """100% native editable vector pictogram / waffle icon grid (e.g. 7 out of 10 icons highlighted)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 126 if spec.get("subtitle") else 112
+    top_y = reserve_title_space(els, deck_meta, 126 if spec.get("subtitle") else 112)
 
     total_cnt = max(5, min(25, int(spec.get("total", 10))))
     active_cnt = max(0, min(total_cnt, int(spec.get("active", 7))))
@@ -2591,7 +2584,7 @@ def _expand_pictogram_stats(spec: dict[str, Any], page_num: int, total_pages: in
 def _expand_matrix_2x2(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     """100% native editable 2x2 bubble decision matrix (quadrant tints + axes + sized bubbles)."""
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
-    top_y = 122 if spec.get("subtitle") else 108
+    top_y = reserve_title_space(els, deck_meta, 122 if spec.get("subtitle") else 108)
 
     mx, my, mw, mh = 92.0, float(top_y + 12), 808.0, 344.0
     half_w, half_h = mw / 2.0, mh / 2.0
@@ -2899,6 +2892,7 @@ def _compile_blueprint_locked(
     )
     media_localizer = DeckMediaLocalizer(blueprint_path.parent, out_dir, media_dir)
     deck_meta["_media_dir"] = media_dir
+    deck_meta["_image_ratio"] = media_localizer.image_ratio
 
     total = len(slides_in)
     rendered_pages: list[tuple[str, dict[str, Any]]] = []

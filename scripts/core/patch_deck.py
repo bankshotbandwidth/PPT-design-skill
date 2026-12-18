@@ -23,7 +23,7 @@ from .schema import (
     snapshot_deck_dir,
     write_deck_state,
 )
-from .skeleton_expander import build_pptd_theme_block, derive_dark_gradient_stops, load_themes, resolve_theme_id
+from .theme_engine import build_pptd_theme_block, derive_dark_gradient_stops, load_themes, resolve_theme_id
 
 
 def _is_dark_page_bg(bg: Any, deck_is_dark: bool, theme_colors: dict[str, str]) -> bool:
@@ -448,7 +448,13 @@ def _switch_deck_theme_locked(
                            line=base["border"], darkBg=dark["bg"], darkText=dark["ink"],
                            darkAccent=dark["accent"], darkMuted=dark["muted"],
                            darkBgLight=light_stop, darkBgDeep=deep_stop)
-            pptd.setdefault("theme", {}).setdefault("colors", {}).update(palette)
+            theme = pptd.setdefault("theme", {})
+            theme.setdefault("colors", {}).update(palette)
+            if pptd.get("themeId") in load_themes():
+                default = build_pptd_theme_block(pptd["themeId"])["chartPalette"]
+                previous = [old_theme_colors.get("primary"), old_theme_colors.get("accent"), *default[2:]]
+                if theme.get("chartPalette", default) in (default, previous):
+                    theme["chartPalette"] = [palette["primary"], palette["accent"], *default[2:]]
     if resolved_tid or palette:
         # Upgrade any legacy static-hex dark stage gradient backgrounds & sync cover_scrim on theme switch
         new_tcols = dict((pptd.get("theme") or {}).get("colors") or {})
@@ -478,7 +484,7 @@ def _switch_deck_theme_locked(
                             ]
                             changed_pg = True
             if changed_pg:
-                pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
+                atomic_write_text(pf, dump_yaml_clean(pd))
 
     new_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
 
@@ -520,7 +526,7 @@ def _switch_deck_theme_locked(
                         "fit": {"mode": "contain"},
                     })
                 pd["elements"] = els
-                pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
+                atomic_write_text(pf, dump_yaml_clean(pd))
 
     if enable_brand_logo is False:
         for rel_p in pptd.get("pages") or []:
@@ -528,7 +534,7 @@ def _switch_deck_theme_locked(
             pd, _ = load_yaml_safe(pf)
             if isinstance(pd, dict):
                 pd["elements"] = [e for e in (pd.get("elements") or []) if e.get("elementId") not in ("brand_logo", "cover_logo", "close_logo")]
-                pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
+                atomic_write_text(pf, dump_yaml_clean(pd))
 
     atomic_write_text(entry, dump_yaml_clean(pptd))
     st = write_deck_state(root, source="patch", patched=True, action="patch_theme")

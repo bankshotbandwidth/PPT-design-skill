@@ -47,6 +47,62 @@ def page_heading(page: dict[str, Any]) -> tuple[dict | None, str]:
     return None, "unknown"
 
 
+RICH_TEXT = re.compile(r"<(?:p|div|li|ul|ol|span|strong|em|b|i|u|a|sup|sub|br|h[1-6])\b", re.I)
+
+
+def text_attributes(content, styles):
+    ref = content.get("style")
+    result = dict(styles.get(ref[1:], {})) if isinstance(ref, str) and ref.startswith("$") else {}
+    result.update({k: v for k, v in content.items() if v is not None})
+    result.setdefault("fontSize", 18)
+    return result
+
+
+def cell_attributes(cell, table, styles, row, col, count):
+    result = {"fontSize": 12, **(table.get("cellStyle") or {})}
+    body = table.get("bodyStyles")
+    if body and 0 < row < count - 1:
+        result.update(body[(row - 1) % len(body)])
+    if row == 0:
+        result.update(table.get("firstRowStyle") or {})
+    elif row == count - 1:
+        result.update(table.get("lastRowStyle") or {})
+    if col == 0 and (not table.get("rowOverColumn", True) or 0 < row < count - 1):
+        result.update(table.get("firstColumnStyle") or {})
+    ref = cell.get("textStyle")
+    if isinstance(ref, str) and ref.startswith("$"):
+        result.update(styles.get(ref[1:], {}))
+    result.update({k: v for k, v in cell.items() if v is not None})
+    return result
+
+
+def chart_order(el):
+    """Both backends start a mixed chart with the column plot. Preserve order within a plot."""
+    series = el.get("series") or []
+    if {s.get("type") for s in series} == {"bar", "line"} and series[0]["type"] == "line":
+        return {**el, "series": sorted(series, key=lambda s: s["type"] == "line")}
+    return el
+
+
+def waterfall_geometry(el):
+    """Return source values, cumulative intervals and the shared display range."""
+    data, spec = el["data"], el["series"][0]
+    indices = {v: i for i, v in enumerate(data["cols"])}
+    enc = spec.get("encode") or {}
+    yi = indices.get(enc.get("y"), 1)
+    ti = indices.get(enc.get("isTotal"))
+    bars, running = [], 0.0
+    for i, row in enumerate(data["rows"]):
+        value = float(row[yi] or 0)
+        total = ti is not None and bool(row[ti])
+        start = 0. if total else running
+        running = start + value
+        bars.append((i, value, min(start, running), max(start, running), total))
+    lo = min([0., *(bar[2] for bar in bars)])
+    hi = max([0., *(bar[3] for bar in bars)]) * 1.18
+    return bars, lo, hi if hi > lo else lo + 10.
+
+
 def chart_series_color(series: dict[str, Any], fallback: str) -> str:
     fill = series.get("lineColor") or series.get("fill")
     if isinstance(fill, dict):
@@ -57,6 +113,8 @@ def chart_series_color(series: dict[str, Any], fallback: str) -> str:
 def secondary_series(s: dict[str, Any], has_bar_and_line: bool) -> bool:
     if s.get("yAxisIndex") in (1, "1", "right", "secondary") or s.get("axis") in ("right", "secondary"):
         return True
+    if s.get("yAxisIndex") in (0, "0", "left", "primary") or s.get("axis") in ("left", "primary"):
+        return False
     return has_bar_and_line and s.get("type") == "line"
 
 
@@ -186,11 +244,8 @@ def chart_hole_percent(series: dict[str, Any]) -> int:
 
 
 VALID_ELEMENT_TYPES = {"text", "shape", "line", "image", "icon", "table", "chart"}
-VALID_CHART_TYPES = {
-    "bar", "line", "area", "scatter", "bubble", "candlestick",
-    "pie", "radar", "waterfall", "heatmap", "treemap", "sunburst", "sankey",
-}
-EXCLUSIVE_CHART_TYPES = {"pie", "waterfall", "heatmap", "treemap", "sunburst", "sankey"}
+VALID_CHART_TYPES = {"bar", "line", "area", "scatter", "bubble", "pie", "radar", "waterfall"}
+EXCLUSIVE_CHART_TYPES = {"pie", "waterfall"}
 CARTESIAN_MIX_TYPES = {"bar", "line", "area", "scatter", "bubble"}
 VALID_H_ALIGN = {"left", "center", "right", "justify", "distributed"}
 VALID_V_ALIGN = {"top", "middle", "bottom"}
@@ -523,8 +578,10 @@ def _validate_chart(
             continue
         stype = s.get("type")
         if stype not in VALID_CHART_TYPES:
-            issues.append(CheckIssue("Error", "OutOfRange", file_rel, el_id, f"Unsupported chart series type '{stype}'"))
-            continue
+            issues.append(CheckIssue("Error", "UnsupportedChart", file_rel, el_id,
+                                     f"Unsupported chart series {stype!r}. Use {', '.join(sorted(VALID_CHART_TYPES))} or an editable table."))
+            if stype != "sankey":
+                continue
         types_seen.append(stype)
         enc = s.get("encode") or {}
         if not isinstance(enc, dict):
@@ -544,6 +601,8 @@ def _validate_chart(
             if x_nums and all(v is not None for v in x_nums) and any(v is None for v in y_nums):
                 horiz_val_ch = "x"
         numeric_channels = ("value", "open", "high", "low", "close", "size", "flow", horiz_val_ch)
+        if stype in ("scatter", "bubble"):
+            numeric_channels = ("x", "y", "size")
 
         for ch, col_name in enc.items():
             if col_name not in col_index:
@@ -554,9 +613,11 @@ def _validate_chart(
             elif ch in numeric_channels:
                 ci = col_index[col_name]
                 for r_idx, row in enumerate(rows):
-                    if isinstance(row, list) and ci < len(row) and row[ci] is not None:
+                    if isinstance(row, list) and ci < len(row):
+                        if row[ci] is None and stype in ("bar", "line", "area"):
+                            continue  # Empty category values are gaps, not measurements of zero.
                         num, _ = _auto_coerce_num(row[ci])
-                        if num is None:
+                        if num is None or not math.isfinite(num):
                             issues.append(CheckIssue(
                                 "Error", "NonNumericValueError", file_rel, el_id,
                                 f"Column '{col_name}' row {r_idx} has non-numeric value '{row[ci]}'"
@@ -620,6 +681,14 @@ def _validate_chart(
 
     # Series type mixing rules
     tset = set(types_seen)
+    if len(tset) > 1 and tset != {"bar", "line"}:
+        issues.append(CheckIssue("Error", "SeriesMixError", file_rel, el_id,
+                                 "Only column + line combinations are supported. Separate the other plots."))
+    if all(isinstance(s, dict) for s in series):
+        right = [s for s in series if secondary_series(s, tset == {"bar", "line"})]
+        if right and (len(right) == len(series) or any(s.get("type") != "line" for s in right)):
+            issues.append(CheckIssue("Error", "AxisUnitError", file_rel, el_id,
+                                     "Secondary axes require a primary series and a right-hand line."))
     if "line" in tset and all(isinstance(s, dict) for s in series):
         right_units = [s["valueFormat"] for s in series if s.get("valueFormat") is not None
                        and secondary_series(s, "bar" in tset)]
