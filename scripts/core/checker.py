@@ -53,7 +53,6 @@ SLIDE_DOM_INSPECTOR_JS = """
   const pictures = [];
   const painted = Object.create(null);
   const density = [0, 0];
-  let columnEnd = 0;
   const canvas = document.querySelector('.slide-canvas');
   if (!canvas) throw new Error('Missing slide canvas');
   const canvasTop = canvas.getBoundingClientRect().top;
@@ -153,7 +152,6 @@ SLIDE_DOM_INSPECTOR_JS = """
                              Math.max(box[2], r.right-canvasLeft), Math.max(box[3], r.bottom-canvasTop)];
             if (boxY >= 110 && boxY < canvas.clientHeight - 54 && boxW < canvas.clientWidth / 2) {
               density[Number(boxX + boxW/2 >= canvas.clientWidth/2)] += r.width * r.height;
-              columnEnd = Math.max(columnEnd, r.bottom - canvasTop);
             }
           }
         }
@@ -519,7 +517,7 @@ SLIDE_DOM_INSPECTOR_JS = """
     }
   });
 
-  return {issues, space, pictures, density, columnEnd, painted};
+  return {issues, space, pictures, density, painted};
 }
 """
 
@@ -714,7 +712,8 @@ def _check_page_layout_and_image_contrast(
             issue_type="MissingTitle",
             file=rel,
             element_id="action_title",
-            detail="Content page has no top title (missing 'title' in blueprint or top heading text in .page)",
+            detail=("正文页缺可见标题。优先给 layout 配 title 并保留自动页眉。"
+                    "自绘页用可见的 action_title 或 $pageTitle 样式，已有图内标题可用一句结论，避免复述。"),
         ))
 
     if is_statement_page:
@@ -933,6 +932,16 @@ def sync_playwright():
     return start()
 
 
+def _body_text_end(page, painted):
+    """Count full-width supporting text below columns, but not a header, footer or conclusion strip."""
+    if not page.get("bodyBounds"):
+        return 0
+    _, y, _, h = page["bodyBounds"]
+    return max((rect[3] for el in page["elements"] if el.get("elementType") == "text"
+                and el["elementId"] not in CHROME_ELEMENT_IDS
+                and (rect := painted.get(el["elementId"])) and y <= rect[1] < y+h), default=0)
+
+
 def _mixed_space(page, painted):
     """Report only substantial empty outer strips in the shared body, never block export."""
     if not page.get("bodyBounds"):
@@ -1038,13 +1047,13 @@ def check_deck_full(
                                     small = min(pictures, key=lambda p: p["scale"])
                                     small_images.append(dict(page=pnum, count=len(pictures), **small))
                                 columns = readings.get("density") or [0, 0]
-                                end = readings.get("columnEnd") or 0
+                                end = _body_text_end(pdata, readings.get("painted", {}))
                                 if (pdata.get("bodyBounds") and min(columns) > 0 and
                                         not any(e.get("elementType") in ("image", "chart", "table") for e in pdata["elements"])
                                         and (max(columns) > 3 * min(columns) or 0 < end < h * .61)):
                                     issues.append(CheckIssue("Warning", "ColumnBalance", rel, "",
                                         f"左右正文行框面积约 {columns[0]:.0f} / {columns[1]:.0f}，"
-                                        f"分栏文字止于 {end:.0f} pt。检查局部拥挤和留白，有意不对称可保留。"))
+                                        f"正文文字止于 {end:.0f} pt。检查局部拥挤和留白，有意不对称可保留。"))
                             fields = readings["space"]
                             if fields:
                                 item = max(fields, key=lambda f: f["height"] - f["used"])

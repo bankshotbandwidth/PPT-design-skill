@@ -37,7 +37,6 @@ from .schema import (
     compute_deck_fingerprint,
     check_blueprint_version,
     deck_write_lock,
-    extract_fit_position,
     format_css_object_position,
     image_fill_fit,
     find_pptd_entry,
@@ -353,8 +352,8 @@ def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
     return None
 
 
-def _native_png_rect(path, bounds, position):
-    """Place the original screenshot in the painted rectangle, without transparent padding."""
+def _native_png_placement(path, bounds, position, mask=None):
+    """Return the painted rectangle and optional native mask, or None for raster clipping."""
     if path.suffix.lower() != ".png":
         return None
     with Image.open(path) as im:
@@ -366,7 +365,22 @@ def _native_png_rect(path, bounds, position):
     x, y, w, h = bounds
     scale = min(w / iw, h / ih)
     fx, fy = parse_fit_position(position)
-    return (x + (w - iw * scale) * fx, y + (h - ih * scale) * fy, iw * scale, ih * scale)
+    if mask:
+        # Only use a native mask when its coordinate space matches the picture itself.
+        if (mask.get("shapeName") in ("roundRect", "ellipse")
+                and abs(w - iw * scale) < .01 and abs(h - ih * scale) < .01):
+            return bounds, mask
+        # Letterboxing can put every rounded corner outside the painted image.
+        # Leave a full point for raster rounding. An actual clip still uses the mask.
+        if mask.get("shapeName") != "roundRect":
+            return None
+        adj = float((mask.get("adjustments") or [15000])[0])
+        radius = min(w, h) * adj / 100000
+        margin_x = (w - iw * scale) * min(fx, 1 - fx)
+        margin_y = (h - ih * scale) * min(fy, 1 - fy)
+        if radius < 0 or max(margin_x, margin_y) < radius + 1:
+            return None
+    return (x + (w - iw * scale) * fx, y + (h - ih * scale) * fy, iw * scale, ih * scale), None
 
 
 def _prepare_image_bytes(
@@ -748,21 +762,23 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                 src = str(el.get("src") or "")
                 img_p = _resolve_safe_image_path(deck_root, src)
                 if img_p is not None:
-                    el_fit_cfg = el.get("fit") or {}
-                    fit_mode = el_fit_cfg.get("mode", "cover")
-                    fit_pos = extract_fit_position(el_fit_cfg)
+                    fit_mode, fit_pos = image_fill_fit(el)
                     crop = el.get("crop")
-                    painted = None
-                    if (fit_mode == "contain" and not crop and not el.get("cropShape")
+                    placement = None
+                    if (fit_mode == "contain" and not crop
                             and not el.get("rotation") and not el.get("border")):
-                        painted = _native_png_rect(img_p, (bx, by, bw, bh), fit_pos)
+                        placement = _native_png_placement(img_p, (bx, by, bw, bh), fit_pos, el.get("cropShape"))
                     # Exact viewports already have the source aspect ratio. Keep one editable
                     # original and an Office source rectangle per window instead of baking pixels.
-                    if painted:
+                    if placement:
+                        painted, mask = placement
                         pic = slide.shapes.add_picture(io.BytesIO(img_p.read_bytes()), *map(Pt, painted))
+                        if mask:
+                            adj = [(mask.get("adjustments") or [15000])[0]] if mask["shapeName"] == "roundRect" else None
+                            set_preset_geometry(pic._element.spPr, mask["shapeName"], adj)
                     elif (fit_mode == "fill" and crop and not el.get("cropShape")
                             and img_p.suffix.lower() in (".jpg", ".jpeg", ".png")
-                            and el_fit_cfg.get("nativeCrop")):
+                            and isinstance(el.get("fit"), dict) and el["fit"].get("nativeCrop")):
                         pic = slide.shapes.add_picture(str(img_p), Pt(bx), Pt(by), Pt(bw), Pt(bh))
                         for edge in ("left", "top", "right", "bottom"):
                             setattr(pic, "crop_" + edge, crop[edge])

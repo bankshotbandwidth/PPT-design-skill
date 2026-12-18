@@ -124,6 +124,12 @@ def validate_layout_inputs(
                 return error("use elementType for atomic elements")
             if atom == "image" and not str(node.get("src") or "").strip():
                 error("elementType: image requires src")
+            if atom == "image" and "fit" in node:
+                fit = node["fit"]
+                if isinstance(fit, str):
+                    fit = node["fit"] = {"mode": fit.strip().lower()}
+                if not isinstance(fit, dict) or fit.get("mode", "cover") not in ("cover", "contain", "fill"):
+                    error("image fit expects cover, contain, fill or {mode: contain}")
             if node.get("children") or node.get("nodes"):
                 error("atomic elements cannot contain children")
             return
@@ -215,17 +221,27 @@ def _box_padding(node):
 
 def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> tuple[list[dict], float]:
     """Fit peer boxes together so the wordiest column constrains the shared type scale."""
-    scale = 1.35
+    # A label and its explanation share a centreline. Never move an explicitly aligned row.
+    if (len(children) >= 2 and all(
+            c.get("type", "box") == "box" and not any(k in c for k in
+                ("valign", "metric", "items", "icon", "elementType", "badge", "children"))
+            and bool(c.get("title")) != bool(c.get("body")) for c in children)
+            and any(c.get("body") for c in children) and any(c.get("title") for c in children)):
+        return [dict(c, valign="middle") for c in children], 1.
+    fixed_type = any("title_size" in c or "body_size" in c for c in children)
+    if fixed_type and any(c.get("metric") or not c.get("title") for c in children):
+        return children, 1.
+    scale = 1. if fixed_type else 1.35
     spare, metric_limit = height, float('inf')
     for child, width in zip(children, widths):
         if ("elementType" in child or child.get("type", "box") != "box"
-                or any(k in child for k in ("title_size", "body_size", "metric_size", "valign"))
+                or any(k in child for k in ("metric_size", "valign"))
                 or not (child.get("body") or child.get("items"))):
             return children, 1.
         pt, pr, pb, pl = _box_padding(child)
         w, h = width - pl - pr, height - pt - pb
         scale = min(scale, w / 185, h / 195)
-        if scale <= 1:
+        if scale < 1:
             return children, 1.
         title = str(child.get("title") or "")
         metric = str(child.get("metric") or "")
@@ -238,32 +254,40 @@ def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> t
         if metric:
             metric_limit = min(metric_limit, w * .92 / _est_text_w(metric, 1))
             scale = min(scale, metric_limit / 26)
-        if title and _est_text_w(title, 13) <= tw * .9:
+        if not fixed_type and title and _est_text_w(title, 13) <= tw * .9:
             scale = min(scale, tw * .9 / _est_text_w(title, 13))
-        while scale > 1:
+        while scale >= 1:
             used = 52 * scale if metric else 0
+            title_size = float(child.get("title_size") or 13 * scale)
+            body_size = float(child.get("body_size") or 11.5 * scale)
             if title or child.get("icon"):
-                used += estimate_block_height(title, tw * .88, 13 * scale, 19 * scale) + 21 * scale
-            used += estimate_block_height(body, w * .90, 11.5 * scale, 16 * scale)
+                used += estimate_block_height(title, max(1, tw * .88), title_size, title_size * 1.46) + 21 * scale
+            used += estimate_block_height(body, w * .90, body_size, body_size * 1.39)
             if used <= h * .88:
                 break
             scale -= .05
 
-        if scale <= 1:
+        if scale < 1:
             return children, 1.
         spare = min(spare, h - used)
     scale = math.floor(scale * 20) / 20
-    if len(children) < 2 or scale <= 1 or any(not c.get("metric") or "padding" in c for c in children):
+    if len(children) < 2 or (scale <= 1 and not fixed_type) or any("padding" in c for c in children):
+        return children, scale
+    metrics = all(c.get("metric") for c in children)
+    if not metrics and not all(c.get("title") and not c.get("metric") for c in children):
         return children, scale
     # The tightest column bounds the shared metric size and optical top margin.
     # Keep most of the free area for breathing room and real-font wrapping.
     size = 26 * scale
-    growth = max(0, min(metric_limit - size, size * .55, spare / 4))
-    offset = (spare - 1.25 * growth) / 3
+    growth = max(0, min(metric_limit - size, size * .55, spare / 4)) if metrics else 0
+    offset = (spare - 1.25 * growth) / 3 if metrics else spare / 2
     result = []
     for c in children:
         pt, pr, pb, pl = _box_padding(c)
-        result.append(dict(c, metric_size=_r1(size + growth), padding=[pt + offset, pr, pb, pl]))
+        peer = dict(c, padding=[pt + offset, pr, pb, pl])
+        if metrics:
+            peer["metric_size"] = _r1(size + growth)
+        result.append(peer)
     return result, scale
 
 
@@ -401,6 +425,27 @@ def _distribute_sizes(
     return out
 
 
+def _text_grid_sizes(children, total, gap):
+    """Give each text row equal space when a column mixes grids with individual boxes."""
+    if len(children) < 2 or any("height" in c or "flex" in c for c in children):
+        return None
+    if not any(c.get("type") == "grid" for c in children):
+        return None
+    rows, gutters = [], []
+    for c in children:
+        grid = c.get("type") == "grid"
+        if grid and any(c.get(key) for key in ("title", "padding", "surface", "fill", "border")):
+            return None
+        cells = (c.get("children") or c.get("nodes") or []) if grid else [c]
+        if not cells or any(cell.get("type", "box") != "box" or "elementType" in cell
+                            or not (cell.get("title") or cell.get("body")) for cell in cells):
+            return None
+        rows.append(math.ceil(len(cells) / max(1, int(c.get("cols", 2)))) if grid else 1)
+        gutters.append((rows[-1] - 1) * float(c.get("row_gap", c.get("gap", 14))) if grid else 0)
+    unit = (total - gap * (len(rows) - 1) - sum(gutters)) / sum(rows)
+    return [unit * n + g for n, g in zip(rows, gutters)] if unit > 0 and max(rows) > 1 else None
+
+
 def _fit_text_rows(children, width, sizes, *, equal=False):
     """Grow plain text peers together and borrow unused vertical space only in a column."""
     if len(children) < 2 or any(
@@ -434,12 +479,26 @@ def _fit_text_rows(children, width, sizes, *, equal=False):
     return children, sizes
 
 
+def single_figure(node):
+    """An unstyled row or column around a sole fluid image has no geometry of its own."""
+    while (node.get("type", "col") in ("row", "col")
+           and not node.keys() - {"type", "gap", "children", "nodes"}):
+        children = node.get("children") or node.get("nodes") or []
+        if len(children) != 1 or any(k in children[0] for k in ("width", "height", "bounds")):
+            break
+        node = children[0]
+    return node if node.get("elementType") == "image" else {}
+
+
 def fit_figure_chrome(spec, header, title_style, body):
-    """Recover height for a single captioned exhibit. Preserve custom geometry and long titles."""
-    node = spec.get("layout") or {}
-    if (node.get("elementType") != "image" or not node.get("caption") or node.get("bounds")
+    """Recover height for a single exhibit. Preserve custom geometry and long titles."""
+    node = single_figure(spec.get("layout") or {})
+    if (not node or node.get("bounds")
             or any(spec.get(k) for k in ("elements", "subtitle", "tags", "connectors", "so_what"))
             or body[1] + body[3] < 490):
+        return body
+    if not node.get("caption") and ((node.get("fit") or {}).get("mode", "contain") != "contain"
+                                    or any(node.get(k) for k in ("crop", "cropShape", "rotation", "inset"))):
         return body
     fields = {el["elementId"]: el for el in header}
     title, kicker = fields.get("action_title"), fields.get("kicker")
@@ -494,10 +553,12 @@ class LayoutSolver:
         is_dark: bool = False,
         localize_image: Callable[[Any], str] | None = None,
         image_ratio: Callable[[str], float | None] | None = None,
+        connectors: list[dict] | None = None,
     ) -> None:
         self.is_dark = is_dark
         self.localize_image = localize_image or (lambda s: str(s or ""))
         self.image_ratio = image_ratio
+        self.labels = [c for c in connectors or [] if isinstance(c, dict) and str(c.get("label") or "").strip()]
         self.elements: list[dict[str, Any]] = []
         self.anchors: dict[str, list[float]] = {}
         self._seq = 0
@@ -673,7 +734,7 @@ class LayoutSolver:
                 return
 
             if ntype == "row":
-                gap = float(node.get("gap", 14.0))
+                gap = _label_gap(self.labels, children, "width", iw, float(node.get("gap", 14.0)))
                 widths = _distribute_sizes(iw, children, gap, "width")
                 children = _align_text_columns(children, widths, ih)
                 children, scale = _fit_peer_row(children, widths, ih)
@@ -682,8 +743,8 @@ class LayoutSolver:
                     self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark, type_scale=scale)
                     cx += cw + gap
             elif ntype == "col":
-                gap = float(node.get("gap", 12.0))
-                heights = _distribute_sizes(ih, children, gap, "height")
+                gap = _label_gap(self.labels, children, "height", ih, float(node.get("gap", 12.0)))
+                heights = _text_grid_sizes(children, ih, gap) or _distribute_sizes(ih, children, gap, "height")
                 children, heights = _fit_text_rows(children, iw, heights)
                 cy = iy
                 for ch, ch_h in zip(children, heights):
@@ -697,6 +758,8 @@ class LayoutSolver:
                 cw = (iw - gap * (cols - 1)) / cols
                 ch_h = (ih - rgap * (nrows - 1)) / nrows
                 children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
+                if nrows == 1 and all(c.get("title") and c.get("body") and not c.get("metric") for c in children):
+                    children, _ = _fit_peer_row(children, [cw] * len(children), ch_h)
                 for idx, ch in enumerate(children):
                     r = idx // cols
                     c = idx % cols
@@ -763,6 +826,7 @@ class LayoutSolver:
 
         extra = (scale - 1) * 32
         cur_y = iy + extra
+        group_start = len(self.elements)
         # Optional metric hero mode
         if metric_val:
             m_fs = float(node.get("metric_size") or (26.0 * scale if bh >= 86 else 20.0))
@@ -859,6 +923,15 @@ class LayoutSolver:
         if body_txt:
             b_fs = float(node.get("body_size") or (11.0 if rem_h < 42 else 11.5 * scale))
             b_valign = str(node.get("valign") or "top")
+            # Align the entire text group, not the body alone in the remaining empty area.
+            if b_valign in ("middle", "bottom") and len(self.elements) > group_start:
+                used = estimate_block_height(body_txt, max(1, iw * .94), b_fs, b_fs * 1.35)
+                shift = max(0., rem_h - used) * (.5 if b_valign == "middle" else 1.)
+                for field in self.elements[group_start:]:
+                    field["bounds"][1] = _r1(field["bounds"][1] + shift)
+                cur_y += shift
+                rem_h -= shift
+                b_valign = "top"
             self.elements.append({
                 "elementId": f"{prefix}_body",
                 "elementType": "text",
@@ -872,6 +945,41 @@ class LayoutSolver:
                     "align": [str(node.get("align") or "left"), b_valign],
                 },
             })
+
+
+def _label_size(label):
+    return max(42., min(140., _est_text_w(label, 9.5) + 14.)), 18.
+
+
+def _label_gap(labels, children, axis, available, gap):
+    """Reserve the physical label between adjacent flexible branches, including nested endpoints."""
+    if not labels or len(children) < 2 or any(c.get(axis) for c in children):
+        return gap
+    def anchors(node):
+        yield str(node.get("id") or node.get("elementId") or "").strip()
+        for child in node.get("children") or []:
+            if isinstance(child, dict):
+                yield from anchors(child)
+    owners = {key: i for i, child in enumerate(children) for key in anchors(child) if key}
+    horizontal = axis == "width"
+    sides = ("right", "left") if horizontal else ("bottom", "top")
+    needed = gap
+    for conn in labels:
+        a, sa = _parse_endpoint(conn.get("from"))
+        b, sb = _parse_endpoint(conn.get("to"))
+        if a not in owners or b not in owners or str(conn.get("route")).startswith("loop"):
+            continue
+        step = owners[b] - owners[a]
+        if step < 0:
+            sa, sb = sb, sa
+        if abs(step) != 1 or sa not in (None, sides[0]) or sb not in (None, sides[1]):
+            continue
+        width, height = _label_size(str(conn["label"]).strip())
+        needed = max(needed, (width if horizontal else height) + 8.)
+    # Don't consume the last line of a tight diagram. Keep existing fit checks authoritative.
+    if needed > gap and min(_distribute_sizes(available, children, needed, axis)) >= 18:
+        return needed
+    return gap
 
 
 def _parse_endpoint(ref: str) -> tuple[str, str | None]:
@@ -1044,8 +1152,7 @@ def solve_connectors(
                 if seg_l > best_len:
                     best_len = seg_l
                     mid_x, mid_y = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
-            lw = max(42.0, min(140.0, _est_text_w(label, 9.5) + 14.0))
-            lh = 18.0
+            lw, lh = _label_size(label)
             lx = max(12.0, min(948.0 - lw, mid_x - lw / 2.0))
             ly = max(12.0, min(528.0 - lh, mid_y - lh / 2.0))
             if _overlaps_any(lx, ly, lw, lh):

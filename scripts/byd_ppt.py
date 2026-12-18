@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     # probe-media
     p_probe = sub.add_parser("probe-media", help="Probe resolution, aspect ratio & brightness of local user images")
     p_probe.add_argument("target", type=Path, help="Local image file or directory containing user images")
+    p_probe.add_argument("-o", "--output", type=Path, help="Optional new .jpg contact sheet, up to nine originals per sheet")
 
     # media
     p_media = sub.add_parser("media", help="Query offline curated_media library or recommend a full deck visual kit")
@@ -360,7 +361,15 @@ def _run(args, emit) -> int:
                     report["source_review"] = review
                 except Exception as exc:
                     report["source_review"] = {"status": "unavailable", "error": type(exc).__name__}
-        emit({"ok": True, "pptx": str(out), **report})
+        # Put the result ahead of the detail, so long preview lists cannot obscure verification.
+        receipt = {"ok": True, "pptx": str(out), "layout_status": report.get("layout_status"),
+                   "layout_verified": report.get("layout_verified"), "pages": report.get("pages")}
+        if report.get("layout_status") == "ready":
+            receipt["next_step"] = ("已生成并核验。内容无误即可交付当前文件。留白和图片尺寸仅供参考。"
+                                    "如需复看，用现有 preview.contact_sheets。核数可直接 audit 当前成品。")
+        elif report.get("review_pages"):
+            receipt["review_pages"] = report["review_pages"]
+        emit({**receipt, **report})
         return 0
 
     if args.cmd == "convert":
@@ -439,12 +448,14 @@ def _run(args, emit) -> int:
         if args.action in ("text", "el", "theme", "delete") and res.get("rev_backup") is not None:
             # The edited deck, not the old compile input, now owns the changes.
             res["next_step"] = "局改已写入图纸。继续 patch 或直接 export --verify。不要同步改原蓝图，否则导出会因版本冲突停止。"
+            if res.get("brand_palette"):
+                res["next_step"] = "品牌明暗色板已写入，themeId 保留原版式，显式指定色不变。直接 export --verify 当前图纸，勿重编。"
         emit({"ok": True, **res})
         return 0
 
     if args.cmd == "style-dna":
         if args.image.suffix.lower() in (".pptx", ".potx"):
-            emit({"ok": False, "error": "style-dna accepts images only. Use `convert` for PowerPoint (.pptx) templates."})
+            emit({"ok": False, "error": "style-dna 只读图片。借 PPT 风格用 audit 原稿.pptx --outline 的 design.blueprint，严格套版用 convert。"})
             return 1
         from scripts.shared.color_extractor import extract_style_dna
         dna = extract_style_dna(args.image)
@@ -455,9 +466,15 @@ def _run(args, emit) -> int:
         return 0
 
     if args.cmd == "probe-media":
-        from scripts.shared.media_tools import probe_local_media
+        from scripts.shared.media_tools import media_sheets, probe_local_media
         items = probe_local_media(args.target)
-        emit({"ok": True, "count": len(items), "images": items})
+        result = {"ok": True, "count": len(items), "images": items}
+        if args.output and items:
+            try:
+                result["contact_sheets"] = media_sheets(items, args.output)
+            except (OSError, ValueError) as exc:
+                result["sheet_warning"] = f"{type(exc).__name__}: 图片信息可用。预览需新 .jpg 文件名，原图保持不变。"
+        emit(result)
         return 0
 
     if args.cmd == "media":

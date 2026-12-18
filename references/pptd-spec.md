@@ -35,6 +35,7 @@
 - `theme_override.colors` 按键覆盖，`theme_override.chartPalette` 用非空色值列表整体覆盖。显式覆盖优先于图片推色，已指定的对象颜色优先于主题。图表 `type: pie` 默认实心，环形图用 `innerRadius` 比例（如 0.55）。
 - `morph: true`：整套开启 OOXML 原生平滑切换（也可单页写 `transition: morph`）；
 - `brand_id` + `use_brand_logo: true`：Opt-In 启用 7 大品牌官方矢量 Logo。
+- 已有图纸换品牌配色用 `ppt patch theme "deck" --brand 品牌名`。保留原版式 themeId，按明暗模式更新主题色，手工指定的颜色不变。同时给 --theme 时以该主题配色为准。仅明确需要标志时加 --brand-logo。随后直接核验导出当前图纸。
 
 ### 宏的可选效果（蓝图字段 `effects`）
 
@@ -115,7 +116,7 @@ items:
 - `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`；字段：`variant, stages: [{time, title, desc, highlight}]`（上限 5 阶段）
 - `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float](和为 1.0), note`
 - `architecture_layers` 默认使用平面分层，可选 `variant: isometric`。字段为 `layers: [{name, highlight, modules: [str | {name, detail}]}]`。说明统一写 `detail`，只有显式指定变体时才兼容 `desc`（上限 4 层、每层上限 5 模块）
-- `image_left_points` 按 `variant: image_left`（默认）或 `image_right` 选择主图位置，透明主体还可用 `contour`。图片、窗口、图注和角标共同换位，保留图片方向。字段包括 `image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）。底板可选 `rectangle`（默认）、`circle` 或 `none`。前两者可配 `color`，省略时取主题主色。对照样例见 `references/product-showcase-example.yaml`。
+- `image_left_points` 按 `variant: image_left`（默认）或 `image_right` 选择主图位置，透明主体还可用 `contour`。用户提供的普通主图默认完整显示，图库照片保留原来构图。照片需要铺满时写 `image_fit: cover`，指定形状遮罩仍默认铺满。图片、窗口、图注和角标共同换位，保留图片方向。字段包括 `image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）。底板可选 `rectangle`（默认）、`circle` 或 `none`。前两者可配 `color`，省略时取主题主色。对照样例见 `references/product-showcase-example.yaml`。
 
 ```yaml
 macro: image_left_points
@@ -212,6 +213,7 @@ stages:
   - `type: box`（缺省默认）：带 `id / shapeName / surface (card|surface|primary|accent|dark|none|transparent) / accent_bar / icon / badge / metric / title / body / items / align / valign (top|middle|bottom)` 的原生可编辑色块节点（窄列标题高度自适应折行，深色父容器下透明子块自动继承深色文字极性）；
   - **任意原子元素直通**：在 `children[]` 中直接写 `elementType: chart | table | image | shape | text`，自动接管求解后的 `[x, y, w, h]` 坐标并注册 `elementId` 供连线引用。
 - **`connectors[]` 语义磁吸连线**：
+  - 相邻弹性行列会为带文字的对向连线预留间距。固定尺寸、网格和绕行请自行留足标注位置。文字块的 `valign` 作用于标题和正文组成的整体。
   - `from: "nodeA.right"`、`to: "nodeB.left"`（省略 `.方位` 时自动选最近边；支持 `top / bottom / left / right`）；
   - `route: orthogonal`（默认自动避让 Z/L 折线）`| straight | smooth | loop_bottom | loop_top | loop_right | loop_left`；
   - 可选 `color / style: solid|dash|dot / width / arrow: [null, stealth] / label: "流转说明"`（自动在线段中点生成白底胶囊标注，导出为 100% 原生 OOXML `<a:custGeom>` 矢量折线）。
@@ -240,6 +242,8 @@ stages:
 ```
 
 ## 转换、核验与增量预览
+
+- `compile --source` 对 MD、TXT、CSV 原文可返回 source_excerpts.not_in_draft，按行列出最多八个未在图纸文字、表格单元格或图表原值中找到的数字。先核对必须保留的内容。图内文字、单位转换、不同写法需要人工判断。超过回读范围的长稿省略此提示。review.fix_before_export 给出越出表格网格的行列。最终导出仍独立检查成品。
 
 - 借风格用 `audit 参考稿.pptx --outline`。design.title_per_mille 为标题框相对画布的千分比，title_pt_960 为标准宽度下的字号。可用时 design.blueprint 提供 theme_id 和 theme_override。textStyles 按样式内的字段覆盖，只改字号会保留字族、行高和字重。
 - 弹性页单图可用 `layout: {elementType: image, src: 图.png, caption: 说明}`。默认 contain，图注是原生可编辑文字。单图页标题较短且没有手动定位时可并排显示栏目与标题。高度受限时短图注可占用空闲的 footer_left。已有页脚、长图注或宽幅图保持随图排版。并排无框文字列在各项均放得下时共用行距，自定高度和权重优先。

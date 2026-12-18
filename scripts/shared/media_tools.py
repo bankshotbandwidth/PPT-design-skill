@@ -156,8 +156,8 @@ def _probe_one_image(img_file: Path) -> dict[str, Any] | None:
         with Image.open(img_file) as im:
             w, h = im.size
             gray = im.convert("L").resize((64, 64), Image.Resampling.BILINEAR)
-            pixels = list(gray.getdata())
-            avg_luma = sum(pixels) / max(1, len(pixels))
+            from PIL import ImageStat
+            avg_luma = ImageStat.Stat(gray).mean[0]
     except Exception:
         return None
     ratio = round(w / max(1, h), 2)
@@ -219,6 +219,39 @@ def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[
         compact["fallback"] = True
         compact["match"] = "fallback"
     return compact
+
+
+def media_sheets(items: list[dict[str, Any]], output: Path) -> list[str]:
+    """Uncropped thumbnails in probe order. Never write over a source or a prior preview."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    if output.suffix.lower() not in {".jpg", ".jpeg"}:
+        raise ValueError("Use a new .jpg file for the contact sheet")
+    paths = [output if i == 0 else output.with_name(f"{output.stem}_{i // 9 + 1}{output.suffix}")
+             for i in range(0, len(items), 9)]
+    if any(path.exists() for path in paths):
+        raise FileExistsError("Choose a new contact sheet name")
+    font = ImageFont.truetype(str(SKILL_ROOT / "assets/fonts/13-Noto-Sans-SC.ttf"), 19)
+    for index, path in enumerate(paths):
+        start = index * 9
+        batch = items[start:start + 9]
+        cols = 3 if len(batch) > 4 else min(len(batch), 2)
+        rows = (len(batch) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * 580, rows * 360), "#E9EEF4")
+        draw = ImageDraw.Draw(sheet)
+        for pos, item in enumerate(batch):
+            x, y = pos % cols * 580, pos // cols * 360
+            filename = item["file"]
+            label = filename if len(filename) <= 24 else filename[:11] + "…" + filename[-12:]
+            draw.text((x + 10, y + 4), f"{start+pos+1:02d}   {label}", fill="#172C47", font=font)
+            with Image.open(item["path"]) as im:
+                im.thumbnail((560, 308), Image.Resampling.LANCZOS)
+                thumb = ImageOps.exif_transpose(im).convert("RGBA")
+                thumb.thumbnail((560, 308))
+                sheet.paste(thumb, (x + (580-thumb.width)//2, y + 36 + (308-thumb.height)//2), thumb)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            sheet.save(stream, format="JPEG", quality=89)
+    return [str(path) for path in paths]
 
 
 def query_curated_media(

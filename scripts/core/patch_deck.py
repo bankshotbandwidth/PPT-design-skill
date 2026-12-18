@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .schema import (
+    _table_grid_error,
     atomic_write_text,
     deck_write_lock,
     dump_yaml_clean,
@@ -160,7 +161,7 @@ def revision_changes(previous, current):
 def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict:
     """Short readback of final titles, takeaways and image windows before rendering."""
     refs = _page_refs(entry)
-    rows = []
+    rows, problems = [], []
     for n in range(1, min(24, len(refs)) + 1):
         _, page = _read_page(entry, n, refs)
         row = {"page": n}
@@ -190,6 +191,18 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
                     row.setdefault("actions", []).append(pair)
                 elif eid.startswith("ins_b_") and len(row.get("insights", [])) < 4:
                     row.setdefault("insights", []).append(pair)
+            elif el.get("elementType") == "table":
+                cells, widths = el.get("rows"), el.get("columnWidths")
+                if isinstance(cells, list) and isinstance(widths, list) and widths:
+                    issue = _table_grid_error(cells, len(widths))
+                    if issue:
+                        problems.append({"page": n, "id": eid, "type": "TableGridError", "detail": issue})
+                    elif page_text is not None:
+                        body.extend(str(c.get("text", "") if isinstance(c, dict) else c)
+                                    for tr in cells for c in tr)
+            elif page_text is not None and el.get("elementType") == "chart" and isinstance(el.get("data"), dict):
+                data = el["data"]
+                body.extend(str(c) for tr in (data.get("rows") or []) if isinstance(tr, list) for c in tr)
             elif el.get("elementType") == "image":
                 imgs = row.setdefault("images", [])
                 if len(imgs) < 4:
@@ -214,10 +227,11 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
                 if items and items[0]["match"] == "direct":
                     row.setdefault("alternatives", {})[field] = items[0]["file"]
         if page_text is not None:
-            page_text[n] = " ".join(body)
+            page_text[n] = " | ".join(body)
         if len(row) > 1:
             rows.append(row)
-    return {"pages": rows, "remaining": max(0, len(refs) - 24)}
+    return {**({"fix_before_export": problems} if problems else {}),
+            "pages": rows, "remaining": max(0, len(refs) - 24)}
 
 
 def list_slide_elements(deck_dir: Path, page_num: int, element_id: str = "") -> dict[str, Any]:
@@ -418,6 +432,24 @@ def _switch_deck_theme_locked(
     if resolved_tid:
         pptd["themeId"] = resolved_tid
         pptd["theme"] = build_pptd_theme_block(resolved_tid)
+
+    deck_is_dark = load_themes().get(pptd.get("themeId"), {}).get("mode") == "dark"
+    # An explicit theme wins. A brand-only switch keeps type and geometry but replaces
+    # both light and dark tokens, including the derived backdrop of chapter pages.
+    palette = {}
+    if brand_id and not resolved_tid:
+        from ..shared.brand_vi import get_brand_palette
+        base = get_brand_palette(brand_id, dark=deck_is_dark)
+        dark = get_brand_palette(brand_id, dark=True)
+        if base and dark:
+            light_stop, _, deep_stop = derive_dark_gradient_stops(dark["bg"])
+            palette = dict(bg=base["bg"], surface=base["surface"], primary=base["accent"],
+                           accent=base["accent2"], text=base["ink"], muted=base["muted"],
+                           line=base["border"], darkBg=dark["bg"], darkText=dark["ink"],
+                           darkAccent=dark["accent"], darkMuted=dark["muted"],
+                           darkBgLight=light_stop, darkBgDeep=deep_stop)
+            pptd.setdefault("theme", {}).setdefault("colors", {}).update(palette)
+    if resolved_tid or palette:
         # Upgrade any legacy static-hex dark stage gradient backgrounds & sync cover_scrim on theme switch
         new_tcols = dict((pptd.get("theme") or {}).get("colors") or {})
         for rel_p in pptd.get("pages") or []:
@@ -448,20 +480,12 @@ def _switch_deck_theme_locked(
             if changed_pg:
                 pf.write_text(dump_yaml_clean(pd), encoding="utf-8")
 
-    themes_all = load_themes()
-    deck_is_dark = (themes_all.get(pptd.get("themeId") or "", {}).get("mode") == "dark")
     new_theme_colors = dict((pptd.get("theme") or {}).get("colors") or {})
 
     logo_pages = []
     if b_entry:
-        from ..shared.brand_vi import BRANDS_DIR, get_brand_palette, get_logo_right_bounds
+        from ..shared.brand_vi import BRANDS_DIR, get_logo_right_bounds
         pptd["brandId"] = b_entry["id"]
-        pal = get_brand_palette(eff_brand, dark=deck_is_dark)
-        if pal and brand_id and not theme_id:
-            pptd.setdefault("theme", {}).setdefault("colors", {}).update({
-                "primary": pal.get("accent", "#D61F2C"),
-                "accent": pal.get("accent2", "#18222F"),
-            })
         if enable_brand_logo:
             media_dir = root / "media"
             media_dir.mkdir(exist_ok=True)
@@ -509,6 +533,8 @@ def _switch_deck_theme_locked(
     atomic_write_text(entry, dump_yaml_clean(pptd))
     st = write_deck_state(root, source="patch", patched=True, action="patch_theme")
     return {"rev_backup": rev, "version": st["version"], "themeId": pptd.get("themeId"),
+            **({"brand_palette": {key: palette[key] for key in ("bg", "primary", "accent", "darkBg")}}
+               if palette else {}),
             "brandId": pptd.get("brandId"), "logo_pages": logo_pages if enable_brand_logo is not None else None}
 
 

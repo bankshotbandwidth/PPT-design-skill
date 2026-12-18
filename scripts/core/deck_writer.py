@@ -45,6 +45,9 @@ def compose_slide_page(
     if macro and macro in macro_registry:
         deck_meta.pop("_last_variant", None)
         page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
+        if macro == "cover_editorial" and not spec_copy.get("image") and not spec_copy.get("effects"):
+            from .layout_variants import balance_cover_title
+            balance_cover_title(page_obj["elements"])
         warn_unconsumed_fn(
             macro,
             deck_meta.get("_last_variant"),
@@ -53,7 +56,7 @@ def compose_slide_page(
             style_warnings,
         )
     elif "elements" in spec_copy or "layout" in spec_copy:
-        from .layout_solver import LayoutSolver, fit_figure_chrome, solve_connectors
+        from .layout_solver import LayoutSolver, fit_figure_chrome, single_figure, solve_connectors
 
         is_dark_slide = bool(spec_copy.get("dark", False)) or is_dark_theme
         bg_default = {"type": "solid", "color": "$darkBg" if is_dark_slide else "$bg"}
@@ -89,8 +92,13 @@ def compose_slide_page(
         else:
             body_bounds = [48.0, 48.0, 864.0, 444.0]
 
+        conns = list(spec_copy.get("connectors") or spec_copy.get("connect") or [])
+        if isinstance(spec_copy.get("layout"), dict):
+            ly_conns = spec_copy["layout"].get("connectors") or spec_copy["layout"].get("connect")
+            if isinstance(ly_conns, list):
+                conns.extend(ly_conns)
         solver = LayoutSolver(is_dark=is_dark_slide, localize_image=media_localizer.localize_ref,
-                              image_ratio=media_localizer.image_ratio)
+                              image_ratio=media_localizer.image_ratio, connectors=conns)
         if isinstance(spec_copy.get("layout"), dict):
             ly_spec = spec_copy["layout"]
             if use_chrome:
@@ -98,7 +106,8 @@ def compose_slide_page(
                     spec_copy, els_out, deck_meta.get("page_title_style", {}), body_bounds)
             ly_bounds = list(ly_spec.get("bounds") or body_bounds)
             solver.solve_node(ly_spec, ly_bounds)
-            if use_chrome and ly_spec.get("caption") and not ly_spec.get("inset"):
+            figure = single_figure(ly_spec)
+            if use_chrome and figure.get("caption") and not figure.get("inset"):
                 solver.fit_figure_footer(els_out, body_bounds)
             els_out.extend(solver.elements)
 
@@ -121,11 +130,6 @@ def compose_slide_page(
             solver.register_raw_elements(els_localized)
             els_out.extend(els_localized)
 
-        conns = list(spec_copy.get("connectors") or spec_copy.get("connect") or [])
-        if isinstance(spec_copy.get("layout"), dict):
-            ly_conns = spec_copy["layout"].get("connectors") or spec_copy["layout"].get("connect")
-            if isinstance(ly_conns, list):
-                conns.extend(ly_conns)
         if conns:
             c_warns: list[str] = []
             els_out.extend(

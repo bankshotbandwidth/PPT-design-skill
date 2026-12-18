@@ -41,7 +41,6 @@ from .schema import (
     secondary_scale,
     bar_label_color,
     show_combo_values,
-    extract_fit_position,
     find_pptd_entry,
     format_css_object_position,
     image_fill_fit,
@@ -489,9 +488,8 @@ def _render_image_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
     src = str(el.get("src") or "")
     p = resolve_deck_media_path(deck_root, src)
     uri = p.as_uri() if p is not None else src
-    fit_cfg = el.get("fit") or {}
-    fit = fit_cfg.get("mode", "cover")
-    fit_pos_css = format_css_object_position(extract_fit_position(fit_cfg))
+    fit, position = image_fill_fit(el)
+    fit_pos_css = format_css_object_position(position)
     op = float(el.get("opacity", 1.0))
     rot = float(el.get("rotation", 0))
     tf = f"transform:rotate({rot}deg);" if rot else ""
@@ -1516,15 +1514,29 @@ def render_deck_screenshots(
             build_contact_sheet(chunk, sheet, start_index=start + 1)
             rebuilt_sheets.append(sheet.name)
             cached[sheet.name] = {"key": signature, "sha": hashlib.sha256(sheet.read_bytes()).hexdigest()}
-        valid_sheet_names = {p.name for p in sheet_paths}
-        for stale in list(out_base.glob("contact_sheet*.png")):
-            if stale.name not in valid_sheet_names:
-                try:
+    # A shorter edition must not leave pages of a different edition in its preview.
+    # Only retire outputs we generated and whose bytes are still intact.
+    retired = set()
+    if page_spec is None:
+        valid = {str(n) for n, _, _ in loaded_pages} | {p.name for p in sheet_paths}
+        for name in cached.keys() - valid:
+            if re.fullmatch(r"[1-9][0-9]*", name) and not pages_out.is_symlink():
+                stale = pages_out / f"page-{name}.png"
+            elif effective_make_sheet and re.fullmatch(r"contact_sheet(?:_[0-9]+)?\.png", name):
+                stale = out_base / name
+            else:
+                continue
+            record = cached[name]
+            try:
+                if (isinstance(record, dict) and not stale.is_symlink()
+                        and _cached_image(record, record.get("key"), stale)):
                     stale.unlink()
-                except OSError:
-                    pass
-                cached.pop(stale.name, None)
-    if rendered or rebuilt_sheets:
+                retired.add(name)
+            except OSError:
+                pass
+        for name in retired:
+            cached.pop(name)
+    if rendered or rebuilt_sheets or retired:
         cache_file.write_text(json.dumps(cached), encoding="utf-8")
 
     return {

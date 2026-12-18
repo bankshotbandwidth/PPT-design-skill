@@ -286,6 +286,9 @@ class Feedback(unittest.TestCase):
         code, report = self.cli("check", deck, "--json", "--no-dom")
         self.assertEqual(code, 1)
         issue, = [i for i in report["issues"] if i["type"] == "TableGridError"]
+        from scripts.core.patch_deck import review_compiled_pages
+        early, = review_compiled_pages(deck / "deck.pptd")["fix_before_export"]
+        self.assertEqual(early["detail"], issue["detail"])
         self.assertIn("row 2, cell 4", issue["detail"])
         self.assertEqual(issue["elementId"], "editorial_table")
         out = self.d / "old.pptx"

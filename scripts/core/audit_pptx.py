@@ -705,12 +705,12 @@ def _cap_list(rows, limit: int | None):
     return list(rows[:limit]), len(rows) > limit
 
 
-def _number_coverage(src_pages, dst_pages, *, limit: int | None = 30):
-    # Count signed positive values like their unsigned spelling. Attribution
-    # still uses the original tokens for direction and unit comparisons.
-    def coverage_key(num):
-        return _norm_number(num).removeprefix("+")
+def coverage_key(num):
+    # Keep signs in attribution checks. Only coverage accepts a positive value without '+'.
+    return _norm_number(num).removeprefix("+")
 
+
+def _number_coverage(src_pages, dst_pages, *, limit: int | None = 30):
     src_map: dict[str, tuple[str, list[int]]] = {}
     for idx, p in enumerate(src_pages, 1):
         for num in p.get("numbers") or []:
@@ -807,9 +807,18 @@ def source_excerpts(path: Path, review: dict, page_text: dict) -> dict:
         text = re.sub(r"</?[a-zA-Z][^>]*>", "", page_text.get(page["page"], page.get("title", ["", ""])[1]))
         queries.append((page["page"], terms(text), magnitudes(text)))
     hits = defaultdict(list)
+    # Use the same pass over the source to surface useful omissions before the first export.
+    # Reference decks and partial readbacks are not expected to share all source numbers.
+    compare = bool(page_text and not review.get("remaining") and ext != ".pptx")
+    draft = {coverage_key(t) for text in page_text.values()
+             for t in _extract_key_numbers(re.sub(r"</?[a-zA-Z][^>]*>", "", text))} if compare else set()
+    unmatched = {}
     for index, (loc, quote) in enumerate(rows, 1):
         words, nums = terms(quote), magnitudes(quote)
-        original_numbers.update(_norm_number(t) for t in _extract_key_numbers(quote))
+        for token in _extract_key_numbers(quote):
+            original_numbers.add(_norm_number(token))
+            if compare and len(unmatched) < 8 and coverage_key(token) not in draft:
+                unmatched.setdefault(coverage_key(token), [loc, token])
         for page, labels, numbers in queries:
             shared = len(numbers & nums)
             overlap = len(labels & words)
@@ -847,6 +856,8 @@ def source_excerpts(path: Path, review: dict, page_text: dict) -> dict:
         checks.append(row)
     checks.sort(key=lambda row: ("not_literal" not in row, bool(row["refs"])))
     return {"status": "retrieved", "scope": "R 原文行或 CSV 记录，P 原稿页。refs 指向本页摘录，空表示未匹配。not_literal 为原件未检出同符号、单位的数字，可能是推算或写法差异。字面重合不证明结论。",
+            **({"not_in_draft": list(unmatched.values()),
+                "draft_scope": "原文有、图纸未逐字检出的数字，最多 8 个。仅核对任务要求保留的项，注意图表单位与图片内文字。"} if unmatched else {}),
             "by_page": refs, "quotes": quotes, "claims": checks[:24], "remaining_claims": max(0, len(checks)-24)}
 
 

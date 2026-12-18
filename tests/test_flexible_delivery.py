@@ -51,11 +51,98 @@ class FlexibleDelivery(unittest.TestCase):
         with redirect_stdout(out):
             rc = byd_ppt.main([str(a) for a in args])
         value = json.loads(out.getvalue())
+        if args[0] == 'screenshot':
+            self.assertEqual(rc, 0, value)
+            self.assertTrue(value["pages"])
+            return value
         self.assertEqual((rc, value['ok']), (0, True) if ok else (1, False), value)
         return value
 
     def export(self, *args, ok=True):
         return self.cli('export', self.deck, '-o', self.out, *args, ok=ok)
+
+    def test_shorter_preview_only_retires_unmodified_generated_pages(self):
+        slides = [dict(slug=f"p{i}", macro="cover_editorial", title=f"第{i}卷") for i in range(1, 4)]
+        self.make(*slides)
+        command = ('screenshot', self.deck, '-o', self.shots)
+        self.cli(*command)
+        folder = self.shots / 'pages'
+        own = self.shots / 'contact_sheet_notes.png'
+        own.write_bytes(b'notes')
+        (folder / 'page-2.png').write_bytes(b'edited')
+        self.make(slides[0])
+        self.cli(*command, '-p', '1')
+        self.assertTrue((folder / 'page-3.png').is_file())
+        self.cli(*command)
+        self.assertFalse((folder / 'page-3.png').exists())
+        self.assertEqual((folder / 'page-2.png').read_bytes(), b'edited')
+        self.assertEqual(own.read_bytes(), b'notes')
+
+    def test_probe_contact_sheet_preserves_originals_and_numbering(self):
+        inputs = self.root / "附件"
+        inputs.mkdir()
+        for i in range(10):
+            Image.new('RGBA', (500, 75), (22, 50, 99, 255)).save(inputs/f'示意{i}.png')
+        output = self.root / '原图.jpg'
+        before = {p: sha256(p.read_bytes()).digest() for p in inputs.iterdir()}
+        result = self.cli('probe-media', inputs, '-o', output)
+        self.assertEqual(result['count'], 10)
+        self.assertEqual([Path(p).name for p in result['contact_sheets']], ['原图.jpg', '原图_2.jpg'])
+        self.assertEqual([p['file'] for p in result['images']], [p.name for p in sorted(inputs.iterdir())])
+        with Image.open(output) as im:
+            self.assertLess(im.getpixel((280, 188))[0], 60)
+            self.assertGreater(im.getpixel((280, 60))[0], 200)
+        old = output.read_bytes()
+        self.assertIn('sheet_warning', self.cli('probe-media', inputs, '-o', output))
+        self.assertEqual(output.read_bytes(), old)
+        self.assertEqual(before, {p: sha256(p.read_bytes()).digest() for p in inputs.iterdir()})
+
+    def test_label_rows_and_one_line_cover(self):
+        row = dict(type='row', children=[dict(title='原理', flex=1), dict(body='解释', flex=3)])
+        manual = dict(type='row', children=[dict(title='原理'), dict(body='解释', valign='top')])
+        self.make(dict(macro='cover_editorial', title='短标题', subtitle='精简说明'),
+                  dict(title='选择', layout=dict(type='col', children=[row, manual])))
+        fields = {e['elementId']: e for e in self.pages[0]['elements']}
+        title, subtitle = (fields[k]['bounds'] for k in ('cover_title', 'cover_sub'))
+        self.assertLess(title[3], 100)
+        self.assertGreaterEqual(subtitle[1], title[1]+title[3])
+        bodies = [e['content']['align'][1] for e in self.pages[1]['elements'] if e['elementId'].endswith('_body')]
+        self.assertEqual(bodies, ['middle', 'top'])
+
+    def test_labels_fit_between_flexible_branches_and_center_text_as_one_block(self):
+        left = dict(type='col', gap=8, children=[
+            dict(id=k, surface='card', title=k, body='说明') for k in ['a', 'b', 'c']])
+        right = dict(id='d', surface='dark', title='云端', items=['分析', '回传'], valign='middle')
+        row = dict(type='row', gap=12, children=[left, right])
+        links = [{'from': 'a.bottom', 'to': 'b.top', 'label': '输入'},
+                 {'from': 'd.left', 'to': 'b.right', 'label': '协同处理'}]
+        self.make(dict(title='链路', layout=row, connectors=links),
+                  dict(title='固定', layout=dict(row, children=[dict(left, width=450), right]),
+                       connectors=links))
+        rects = {e['elementId']: e['bounds'] for e in self.pages[0]['elements']}
+        for start, end, direction, key in [('a', 'b', 1, 'conn_1_a_to_b'),
+                                           ('b', 'd', 0, 'conn_2_d_to_b')]:
+            first, last = rects[start+'_bg'], rects[end+'_bg']
+            label = rects[key+'_lbl_bg']
+            self.assertGreater(label[direction], first[direction] + first[direction+2])
+            self.assertLess(label[direction] + label[direction+2], last[direction])
+        title, body, box = (rects['d_'+key] for key in ('title','body','bg'))
+        self.assertGreater(title[1], box[1] + box[3] / 3)
+        self.assertAlmostEqual(body[1] - title[1] - title[3], 4, delta=.2)
+        fixed = {e['elementId']: e['bounds'] for e in self.pages[1]['elements']}
+        self.assertAlmostEqual(fixed['d_bg'][0] - fixed['b_bg'][0] - fixed['b_bg'][2], 12)
+
+    def test_numeric_clues_before_export_are_bounded_and_include_native_cells(self):
+        src = self.root / 'numbers.md'
+        src.write_text('变化 +17.8%，新值 22.7%\n另一项 -6.4%\n', encoding='utf8')
+        self.make(dict(macro='table_three_line', title='对照', headers=['项目', '结果'],
+                       rows=[['变化', '17.8%'], ['另一项', '6.4%']]))
+        result = self.cli('compile', self.bp, '-o', self.deck, '--source', src)
+        missing = result['source_excerpts']['not_in_draft']
+        self.assertEqual(missing, [['R1', '22.7%'], ['R2', '-6.4%']])
+        src.write_text(' '.join(f'{i}%' for i in range(60)), encoding='utf8')
+        result = self.cli('compile', self.bp, '-o', self.deck, '--source', src)
+        self.assertEqual(len(result['source_excerpts']['not_in_draft']), 8)
 
     def test_quick_guide_is_composable(self):
         result = self.cli('example', 'quick', 'image_left_points', '--theme', '2', '--query', '电池')
@@ -132,6 +219,79 @@ class FlexibleDelivery(unittest.TestCase):
         deck.save(self.out)
         self.assertNotIn('blueprint', audit_pptx(self.out, outline=True)['design'])
 
+    def test_full_figure_does_not_need_a_caption_for_space(self):
+        Image.new('RGB', (960, 640), 'white').save(self.root / 'sample.png')
+        image = dict(elementType='image', src='sample.png')
+        self.make(dict(title='架构', layout=image),
+                  dict(title='架构', layout=dict(image, caption='图一')),
+                  dict(title='架构', layout=dict(image, fit=dict(mode='cover'))),
+                  dict(title='架构', subtitle='保留说明', layout=image))
+        pictures = [next(e for e in page['elements'] if e['elementType'] == 'image') for page in self.pages]
+        self.assertEqual(pictures[0]['bounds'], pictures[1]['bounds'])
+        self.assertGreater(pictures[0]['bounds'][3], pictures[2]['bounds'][3])
+        self.assertGreater(pictures[3]['bounds'][1], pictures[0]['bounds'][1])
+        self.assertNotIn('footer_left', [e['elementId'] for e in self.pages[0]['elements']])
+
+    def test_single_fluid_picture_ignores_only_empty_containers(self):
+        Image.new('RGB', (960, 640), 'white').save(self.root / 'sample.png')
+        image = dict(elementType='image', src='sample.png')
+        wrapper = dict(type='col', children=[image])
+        self.make(*(dict(title='图示', layout=node) for node in [
+            image, wrapper, dict(type='row', nodes=[wrapper]), dict(wrapper, padding=6),
+            dict(type='col', children=[dict(image, height=300)])]))
+        rects = [next(e['bounds'] for e in p['elements'] if e['elementType']=='image') for p in self.pages]
+        self.assertEqual(rects[:3], [rects[0]] * 3)
+        self.assertLess(rects[3][3], rects[0][3])
+        self.assertEqual(rects[4][3], 300)
+
+    def test_points_preserves_unmasked_exhibits_on_both_sides(self):
+        Image.new('RGB', (1200, 720), 'white').save(self.root / 'diagram.png')
+        base = dict(macro='image_left_points', image='diagram.png', title='架构',
+                    points=[dict(heading='平台', body='共享服务')])
+        mask = [dict(type='image_mask', target='main_image', shape='arch')]
+        self.make(base, dict(base, variant='image_right'), dict(base, image_fit='cover'),
+                  dict(base, image_shape='ellipse'), dict(base, image_frame='window'),
+                  dict(base, effects=mask), dict(base, effects=mask, image_fit='contain'),
+                  dict(base, image='insets_4x3/ins_07.jpg'))
+        modes = [next(e for e in p['elements'] if e['elementType']=='image')['fit']['mode']
+                 for p in self.pages]
+        self.assertEqual(modes, ['contain', 'contain', 'cover', 'cover', 'contain',
+                                 'cover', 'contain', 'cover'])
+        self.export()
+
+    def test_image_fit_shorthand_in_both_layout_and_atomic_pages(self):
+        Image.new('RGB', (960, 640), 'white').save(self.root / 'screen.png')
+        pic = dict(elementId='screen', elementType='image', src='screen.png')
+        self.make(dict(title='完整', layout=dict(pic, fit='contain')),
+                  dict(title='局部', elements=[dict(pic, fit='cover', bounds=[60,120,400,300])]))
+        for page, mode in zip(self.pages, ['contain','cover']):
+            image = next(e for e in page['elements'] if e['elementType']=='image')
+            self.assertEqual(image['fit'], {'mode':mode})
+        self.export()
+        with self.assertRaisesRegex(ValueError, 'image fit'):
+            self.make(dict(title='无效', layout=dict(pic, fit='contian')))
+
+    def test_mixed_text_grid_counts_rows_and_respects_weights(self):
+        from scripts.core.layout_solver import _text_grid_sizes
+        cell = dict(title="事项", body="说明")
+        grid = dict(type='grid', cols=2, row_gap=10, children=[cell]*5)
+        self.assertEqual(_text_grid_sizes([grid, cell], 350, 10), [260, 80])
+        for other in [dict(cell, flex=1), dict(cell, height=90), dict(elementType='image')]:
+            self.assertIsNone(_text_grid_sizes([grid, other], 350, 10))
+
+    def test_text_peers_center_as_group_without_changing_requested_fonts(self):
+        cells = [dict(title=k, title_size=20, body='短说明', body_size=14) for k in ('一','二','三')]
+        self.make(*(dict(title='进展', layout=dict(type=kind, cols=3, children=cells)) for kind in ('row','grid')),
+                  dict(title='指定位置', layout=dict(type='row', children=[dict(c, padding=0) for c in cells])))
+        for page in self.pages[:2]:
+            titles = [e for e in page['elements'] if e['elementId'].startswith('box') and e['elementId'].endswith('_title')]
+            self.assertEqual(len(titles), 3)
+            self.assertEqual({t['content']['fontSize'] for t in titles}, {20})
+            self.assertEqual(len({t['bounds'][1] for t in titles}), 1)
+            self.assertGreater(titles[0]['bounds'][1], 200)
+        explicit = next(e for e in self.pages[-1]['elements'] if e['elementId'].startswith('box'))
+        self.assertEqual(explicit['bounds'][1], explicit['layoutBounds'][1])
+
     def test_caption_and_single_render(self):
         from playwright.sync_api import Page
         Image.new('RGB', (800, 800), '#604020').save(self.root/'sample.png')
@@ -175,6 +335,16 @@ class FlexibleDelivery(unittest.TestCase):
         report['issues'].append({'type': 'TextOcclusion', 'file': 'third'})
         self.assertEqual(_layout_status(report, pages, 'verified'), {'layout_status': 'review', 'review_pages': [3]})
         self.assertEqual(_layout_status(report, pages, 'partial')['layout_status'], 'partial')
+
+    def test_measure_text_below_columns_without_counting_footer(self):
+        from scripts.core.checker import _body_text_end
+        bounds = {'col': [48, 160, 300, 240], 'full': [48, 410, 885, 444],
+                  'footer_left': [48, 516, 595, 534]}
+        page = dict(bodyBounds=[48, 128, 864, 362], elements=[
+            dict(elementId=k, elementType='text') for k in bounds])
+        self.assertEqual(_body_text_end(page, bounds), 444)
+        del bounds['full']
+        self.assertEqual(_body_text_end(page, bounds), 240)
 
     def test_seven_and_five_without_truncation(self):
         slides = yaml.safe_load((ROOT/'references/flexible-layouts.yaml').read_text(encoding='utf8'))['slides']
@@ -262,6 +432,64 @@ class FlexibleDelivery(unittest.TestCase):
         self.assertEqual(tuple(round(v.pt) for v in (first.left,first.top,first.width,first.height)),
                          (100,200,200,100))
         self.assertEqual(slides[1].shapes[-1].image.blob, source.read_bytes())
+
+    def test_only_skip_masks_wholly_outside_the_picture(self):
+        src = self.root / 'portrait.png'
+        Image.new('RGB', (720, 1280), 'navy').save(src)
+        pic = dict(elementType='image', elementId='shot', src=src.name, bounds=[100, 120, 420, 320])
+        self.make(*(dict(chrome=False, elements=[dict(pic, fit=dict(mode='contain', position=position),
+                    cropShape=dict(shapeName=mask))]) for mask, position in
+                    [('roundRect', 'center'), ('roundRect', 'left'), ('ellipse', 'center')]))
+        self.export()
+        pictures = [sl.shapes[-1] for sl in Presentation(self.out).slides]
+        self.assertEqual(pictures[0].image.blob, src.read_bytes())
+        self.assertEqual(tuple(round(v.pt) for v in (pictures[0].left, pictures[0].width)), (220, 180))
+        self.assertNotEqual(pictures[1].image.blob, src.read_bytes())
+        self.assertNotEqual(pictures[2].image.blob, src.read_bytes())
+
+    def test_exact_screenshot_preserves_native_crop_and_pixels(self):
+        src = self.root / 'screen.png'
+        Image.new('RGB', (1600, 960), 'navy').save(src)
+        pic = dict(elementType='image', elementId='shot', src=src.name,
+                   bounds=[100, 120, 360, 216], fit=dict(mode='contain'))
+        masks = [dict(shapeName='roundRect'), dict(shapeName='roundRect', adjustments=[8000]),
+                 dict(shapeName='ellipse')]
+        self.make(*(dict(chrome=False, elements=[dict(pic, cropShape=mask)]) for mask in masks))
+        self.export()
+        for slide, mask, adj in zip(Presentation(self.out).slides, masks, [15000, 8000, None]):
+            picture = slide.shapes[-1]
+            self.assertEqual(picture.image.blob, src.read_bytes())
+            geom = picture._element.xpath('./p:spPr/a:prstGeom')[0]
+            self.assertEqual(geom.get('prst'), mask['shapeName'])
+            self.assertEqual(geom.xpath('.//a:gd/@fmla'), [f'val {adj}'] if adj else [])
+
+    def test_brand_switch_updates_light_and_dark_tokens_without_recompiling(self):
+        from scripts.shared.brand_vi import get_brand_palette, list_available_brands
+        from scripts.core.theme_engine import build_pptd_theme_block
+        self.make(dict(macro='cover_editorial', title='原稿'))
+        source = self.bp.read_bytes()
+        def read():
+            return yaml.safe_load((self.deck / 'deck.pptd').read_bytes())
+        self.cli('patch', 'theme', self.deck, '--theme', 'editorial_ink_green')
+        for key in list_available_brands():
+            result = self.cli('patch', 'theme', self.deck, '--brand', key)
+            self.assertEqual(result['themeId'], 'editorial_ink_green')
+            palette = get_brand_palette(key)
+            dark = get_brand_palette(key, dark=True)
+            colors = read()['theme']['colors']
+            self.assertEqual(colors['bg'], palette['bg'])
+            self.assertEqual(colors['primary'], palette['accent'])
+            self.assertEqual(colors['darkBg'], dark['bg'])
+            self.assertEqual(colors['darkText'], dark['ink'])
+            self.assertEqual(result['brand_palette']['darkBg'], colors['darkBg'])
+            self.assertNotIn('cover_logo', self.files[0].read_text())
+        result = self.cli('patch', 'theme', self.deck, '--brand', 'denza', '--brand-logo',
+                          '--theme', 'midnight_lime_tech')
+        self.assertEqual(result['logo_pages'], [1])
+        self.assertEqual(read()['theme']['colors'], build_pptd_theme_block('midnight_lime_tech')['colors'])
+        self.cli('patch', 'theme', self.deck, '--brand', 'denza', '--brand-logo')
+        self.assertEqual(read()['theme']['colors']['bg'], get_brand_palette('denza', dark=True)['bg'])
+        self.assertEqual(self.bp.read_bytes(), source)
 
     def test_word_boundary_and_series_default(self):
         Image.new('RGB', (960, 640), 'white').save(self.root / 'sample.png')

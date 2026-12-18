@@ -12,40 +12,42 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 ## 先确定用途与风格
 
-**每轮开始先看用户是否已定风格。需要选主题时，展示 [16 套主题墙](assets/themes/themes_picker.png)，一次问清缺的用途、读者、篇幅与风格，到此停笔。** 用户仅补充内容、对象或页数，仍须等用户选定或授权代选。助手的推荐不算选定。
+**每轮先确认用户是否已定风格。** 需要选主题时，展示 [16 套主题墙](assets/themes/themes_picker.png)，一次问清缺的用途、读者、篇幅与风格，到此停笔。沿用墙上原编号，直接写入 theme_id，勿给推荐项重新编号。若用户只补了内容、对象或页数，只等风格选定或授权代选，先不写稿。
 
 - 文档、PDF、表格、照片、截图默认只取内容、数据与素材，新建仍需选主题。已指定配色、设计参考或授权代选就直接制作。给出视觉方向并明确交由你设计也属授权。明确要自选时优先展示主题墙。
 - 附有 PPT 时按用户原话分清用途。套模板保留版式，借风格沿用视觉语言，局改或续写继承原稿。重新美化保留原意、有效素材和叙事顺序，仅作资料可重组。后两者按新建选主题。用途含糊才询问，风格未定时同轮附主题墙。允许留空处标 [待补充]。
 - 局改已有图纸直接 `ppt patch list "deck" -p 2,3` 查对象，再 patch 并导出。找不到对象请用户指认。后续各轮沿用该图纸直接 patch 和核验导出，勿重编、改写蓝图。
 - 优化旧稿先 `ppt convert "原稿.pptx" -o "source"` 看损失、未解析页和原图，已有图纸优先复用。重转另选目录。保留原生图表、表格、截图。只提内容可加 --content-only。
-- 套模板或借风格先 `ppt audit "模板.pptx" --outline`。仅借风格可复用 design.blueprint 的主题与覆盖项，照常选版。套模板以原页几何为准，按需 convert，已有页眉勿再叠加。清除示例、署名和备注。对照用 `ppt audit "成品.pptx" --reference "模板.pptx" --pairs 1:1,3:5`。参考图用 `ppt style-dna "参考图.png"`。
+- 参考 PPT 用 `ppt audit "模板.pptx" --outline`。仅借风格时，复用 design.blueprint，把本页内容放进宏或弹性布局。套模板以原页几何为准，按需 convert，已有页眉勿再叠加。清除示例、署名和备注。对照用 `ppt audit "成品.pptx" --reference "模板.pptx" --pairs 1:1,3:5`。style-dna 只接收参考图片。
 
 不默认署名或加品牌。仅明确要求时用 brand_id 和 use_brand_logo: true。中文用微软雅黑或思源黑体，英文数字用 Arial、Calibri 或 Segoe UI。文字、图表、表格保持原生可编辑。
 
 ## 设计与写稿
 
-**自主设计一次查齐。** `ppt example quick --theme 2 --query "光伏 车间" -o choices.jpg`，换成用户选定的主题和内容。guide 列宏与字段，layouts 给弹性写法，read_image 看本题候选。缺细节才批查 `ppt example image_right hero --spec image_fit`。加 --text 试排原文。信息够就写，纯数据或指定模板可直排。
+**一次选版和找图。** `ppt example quick --theme 2 --query "光伏 车间" -o choices.jpg`，换成已选编号与本题主体、场景。同次返回主题色、宏字段 guide、弹性写法 layouts 与本地图片。缺细节才批查 `ppt example image_right hero --spec image_fit`，无需通读规格、主题库和样例。信息够就写稿。
 
-先看正文哪些页值得展示现场、产品或部位。现场图配要点，透明主体配论据，章节可用纹理。visual_options 取 file，slide_fragments 可直接改写，替换示例事实。related 核对主体，fallback 只参考纹理。示意图不能作实证。原图用 `ppt probe-media "图片目录"`，截图用 contain 保全。确需配图且无匹配才用 text2img-drawer，失败退回原生排版。
+多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain，代码或密集图分开放大。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
+
+先用原件作证据。封面和转场优先找能点明主题的场景或主体，配合正文图解。用 visual_options 的 file，或借 slide_fragments 并替换示例事实。related 要核对主体，fallback 只参考纹理。示意图不能作实证。无合适图片可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
 
 **一页一个视觉重心。** 让读者一眼找到主数字、对比或待决事项。并列才等分，留白围绕重点。标题基线统一，比较页保持同构，转场换节奏。标题讲清了就省掉重复结论条。短句优先用无框行列，避免等高大卡片空一半。奇数项允许留空，勿凑数。
 
-**逐页优先用宏，容不下或关系不符再用弹性布局，最后才手绘。** 指定原版式优先。蓝图用 theme_id 和 slides，每页独立 slug。宏名写 macro。短稿一次写完，长稿分段追加。日期和含逗号的文本加引号。
+**能用宏就用宏，关系或容量不合适用弹性布局。** 指定原版式优先。蓝图用 theme_id 和 slides，每页独立 slug。宏名写 macro。短稿一次写完，长稿分段追加。日期和含逗号的文本加引号。
 - 封面场景用 cover_split_image.image，透明主体用 cover_editorial.cutout。后者无图时右侧纯色。
 - 按关系查 guide。趋势用 chart_left_insights，查数用 table_three_line，前后对照用 before_after。variant 换主次。
-- 单图配要点用 image_left_points，2–4 图总览用 image_series。图内已有标题勿复述。读细节用 image_detail 或 `layout: {elementType: image, src: 原图.png, caption: 图注}`，图注可省。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
-- 弹性页用 chrome + layout，交给引擎分配空间，通常省略 bounds。仅复杂连线、精确复刻或特殊构图需要时局部加 connectors 或 elements，图片写 elementType 和 src。宏与画布分开。见 references/design-choices.md。
+- 单图配要点用 image_left_points，2–4 图总览用 image_series。单图附录写短标题和 `layout: {elementType: image, src: 原图.png}`，自动放大。仅需补充业务含义或出处时加 caption。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
+- 弹性页用 chrome + layout，省略 bounds。仅复杂连线、精确复刻或特殊构图局部加 connectors 或 elements，图片写 elementType 和 src。宏与画布分开。难以选版时才查 references/design-choices.md。
 
 ## 核验后交付
 
-1. `ppt compile "blueprint.yaml" -o "deck"`，有 MD、TXT、CSV、PPTX 原件加 --source。用 review 与 source_excerpts 对读数字、范围和授权，查漏图、truncated_details 截断与 resolved_effects 回退，合并修改。同目录重编看 changes 和变化页。写完再编译，改蓝图后先重编再导出。
-2. `ppt export "deck" -o "成品.pptx" --verify "shots"` 一次检查、预览、导出。保数加 --source。layout_status 为 ready 且事实核对通过就交付本次文件与预览。review 只看 review_pages，partial 或 unchecked 说明未验范围，blocked 先修硬错。
-3. 复杂页用 read_image 看现成预览。text_space、mixed_space 和 image_scale 仅供参考。仅确认事实错误、漏项或阅读障碍后合并修改，勿因提示重导。视觉复查最多两次。
-4. 改稿须重新核验，沿用图纸和预览目录。遇 StaleBlueprint 重编最新蓝图，有局改用独立目录。版本存疑用 `ppt audit "成品.pptx" --deck "deck"`。辅助工具失败时离线兜底并说明未核验范围。
+1. 整稿写完再 `ppt compile "blueprint.yaml" -o "deck"`。有 MD、TXT、CSV、PPTX 原件可加 --source。导出前用 review、source_excerpts 核对原图与事实，not_in_draft 只查必须保留的数字。先处理 fix_before_export 和 truncated_details，核对 resolved_effects。改蓝图须重编，看 changes 和变化页。
+2. 首次就用最终文件名 `ppt export "deck" -o "主题名称.pptx" --verify "shots"`。已含硬检与预览，保数可加 --source。layout_status 为 ready 且内容无误，直接交付这个文件和预览。需要看图就用 read_image 看 preview.contact_sheets 或具体页，勿另做检查稿。
+3. blocked 先修硬错，review 核对 review_pages，partial 或 unchecked 说明未验范围。text_space、mixed_space、image_scale 是测量值。核验后只为明确的事实错误、漏项或阅读障碍返工，有证据再改，合并修完再验。视觉复查最多两次。
+4. 有局改时沿用图纸和预览目录。遇 StaleBlueprint 重编最新蓝图，有局改用独立目录。版本存疑用 `ppt audit "成品.pptx" --deck "deck"`。辅助工具失败时离线兜底并说明未核验范围。
 
 ## 局改示例
 
 - `ppt patch text "deck" -p 3 --id action_title --text "新标题"`
 - `ppt patch el "deck" -p 2 --id left_img --fit contain`，也可改 --bounds、--font-size 或 --fill
-- `ppt patch theme "deck" --theme 1`，指定品牌改用 --brand，明确要求开启标志才加 --brand-logo
+- `ppt patch theme "deck" --theme 1`。换品牌配色改用 --brand，明确要求开启标志才加 --brand-logo，随后直接导出
 - `ppt patch delete "deck" -p 4`，回滚用 `ppt patch rollback "deck" --rev 1`

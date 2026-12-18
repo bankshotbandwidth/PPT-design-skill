@@ -274,7 +274,7 @@ def _quick_guide(choices):
         "guide": guide,
         "syntax": "蓝图根 theme_id、slides。每页 slug、title、macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
         "layouts": {
-            "图与图注": {"title": "图名", "layout": {"elementType": "image", "src": "原图.png", "caption": "图注可省"}},
+            "单图附录": {"title": "图名", "layout": {"elementType": "image", "src": "原图.png"}},
             "双栏": {"layout": {"type": "row", "children": [
                 {"flex": 2, "title": "主张", "body": "依据"}, {"flex": 3, "elementType": "image", "src": "原图.png"}]}},
             "目录与层级": "example bilingual_index layered_view。超容量用 col、row 或 grid 组合，省略 bounds。",
@@ -320,7 +320,7 @@ def example_result(root: Path, names: list[str]) -> dict:
         from difflib import get_close_matches
         result["suggestions"] = {n: get_close_matches(n, sorted(choices), n=3) for n in unknown}
         result.update(unknown=unknown, available=sorted(choices), error_type="UnknownExample",
-                      error=f"No example for {unknown}. Available examples listed separately. Use --spec for fields.")
+                      error=f"No example for {unknown}. Available examples listed separately. Use example quick for macro fields or --spec for details.")
     return result
 
 

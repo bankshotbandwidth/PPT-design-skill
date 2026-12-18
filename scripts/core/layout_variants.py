@@ -23,6 +23,25 @@ def image_points_layout(spec, header, deck_meta, variant):
     return image_x, points_x, reserve_title_space(header, deck_meta, top)
 
 
+def balance_cover_title(elements):
+    """Keep the kicker and subtitle beside the actual title, even when the title fits one line."""
+    fields = {e["elementId"]: e for e in elements}
+    title = fields.get("cover_title")
+    if not title:
+        return
+    _, _, width, height = title["bounds"]
+    size = title["content"]["fontSize"]
+    used = estimate_block_height(title["content"]["text"], width * .94, size, size * 1.2)
+    # Preserve the group centre and a little headroom for Office's font metrics.
+    shift = max(0, (height - used - size * .25) / 2)
+    if not shift:
+        return
+    title["bounds"][3] = height - 2 * shift
+    for key in ("cover_kicker", "cover_title", "cover_sub"):
+        if key in fields:
+            fields[key]["bounds"][1] += -shift if key == "cover_sub" else shift
+
+
 def reserve_title_space(header, deck_meta, top):
     fields = {el["elementId"]: el for el in header}
     title = fields.get("action_title")

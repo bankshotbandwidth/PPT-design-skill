@@ -96,6 +96,17 @@ class DeckMediaLocalizer:
                 items.append(dict(item, image=src))
             spec_copy["items"] = items
         if spec_copy.get("image"):
+            # Keep ordinary user exhibits whole. Curated photography and requested
+            # photo treatments retain their existing macro defaults.
+            if (spec_copy.get("macro") == "image_left_points" and not spec_copy.get("image_fit")
+                    and not spec_copy.get("image_shape")):
+                effects = spec_copy.get("effects")
+                masked = isinstance(effects, list) and any(
+                    isinstance(e, dict) and e.get("target") == "main_image"
+                    and e.get("type") in ("image_mask", "image_fade", "diagonal") for e in effects)
+                source = Path(str(spec_copy["image"]).strip().replace("\\", "/"))
+                if not masked and (self.blueprint_dir / source).is_file():
+                    spec_copy["image_fit"] = "contain"
             spec_copy["image"] = self.localize_ref(spec_copy["image"])
             if idx == 1 and not deck_meta.get("cover_image"):
                 deck_meta["cover_image"] = spec_copy["image"]
