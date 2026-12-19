@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.6 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.6.1 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6.1/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.6.1](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6.1) | 修订离线图片读取与写锁超时，打包前后双重检查 |
 | [v4.6](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6) | 保留组合图主次轴与缺测值，给横向截图更多空间 |
 | [v4.5.2](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.5.2) | 无图封面改用全宽标题，章节保留主体，结尾按需收束 |
 | [v4.5.1](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.5.1) | 集中预览原图，提前核对数字和表格 |
@@ -27,6 +28,36 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.6.1 · 修订离线图片读取与写锁超时，打包前后双重检查
+
+本次修订针对 V4.6 上传 SkillHub 时收到的 6 条告警，适用于内网离线制作、预览和导出 PPT。**本地检查已通过，内部 SkillHub 复扫待验证。**
+
+### 解决了什么问题
+
+- 图片读取先校验路径和文件类型，再通过只读流解码。图纸中的图片引用限制在图纸目录和内置资源目录内。
+- 标题字号调整有明确的尝试上限。读取锁文件状态失败时也会检查超时，避免持续等待。
+- 预览缓存只处理本地文件地址，移除网络库导入，无需新增联网权限。
+
+### 现在能做什么
+
+打包时先检查待入包源码，再检查临时 ZIP 中的实际代码、清单和文件完整性。检查失败时保留上一次通过的包。仓库协作规范已加入安全规则和回归流程。
+
+### 如何验证
+
+- 本地复查 225 个文件，逐项与源码比对。30 个 Python 文件未命中本次涉及的扫描规则，158 张内置位图均可解码。
+- 260 项回归通过，其中 259 项在主环境通过，1 项在 DeerFlow 环境单独验证。另通过 6 项核心流程、边界脚本和 7 个端到端场景。
+- 用 V4.6 和本版解压包离线导出相同的 4 套样稿。两轮比对的 51 个 PPTX 关键部件均一致。首轮有 3 页浏览器预览出现像素差异，在全新目录复测后 18 页像素均一致。
+
+### 仍有限制
+
+本地规则依据已收到的告警建立，内部平台的完整扫描规则未知。此次未重新调用模型评测。详见[问题清单中的 ISS-020、ISS-182 和 ISS-183](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.6.1/docs/ISSUE_FIX_LOG.md)。
+
+### 部署包
+
+[下载 byd-ppt-maker.zip](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6.1/byd-ppt-maker.zip) 用于 SkillHub 上传。GitHub 自动生成的 Source code 压缩包仅供查看源码。
+
+SHA-256　`0ad0cbf6ba0e636fd4f4ce244807c2692aca4ed3e0042fac3315e8438feaa5c4`
 
 ## v4.6 · 保留组合图主次轴与缺测值，给横向截图更多空间
 
