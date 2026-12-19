@@ -7,3 +7,24 @@ workspace/
 .DS_Store
 Thumbs.db
 ~$*
+
+# The poll is public code. Only its two asset registries are public JSON.
+/tools/ppt-vote/*
+!/tools/ppt-vote/PPT素材评选.html
+!/tools/ppt-vote/README.md
+!/tools/ppt-vote/app.js
+!/tools/ppt-vote/build.py
+!/tools/ppt-vote/bundle.py
+!/tools/ppt-vote/icon_names.json
+!/tools/ppt-vote/ids.json
+!/tools/ppt-vote/opt.py
+!/tools/ppt-vote/qa.py
+!/tools/ppt-vote/shell.html
+!/tools/ppt-vote/sync.py
+!/tools/ppt-vote/test.py
+!/tools/ppt-vote/test_extra.py
+!/tools/ppt-vote/vote.cjs
+!/tools/ppt-vote/启动内网投票.cmd
+!/tools/ppt-vote/启动内网投票.command
+!/tools/ppt-vote/投票使用说明.txt
+!/tools/ppt-vote/群消息.txt

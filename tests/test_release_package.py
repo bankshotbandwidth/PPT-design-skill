@@ -14,7 +14,9 @@ class ReleasePackageTests(unittest.TestCase):
             source = Path(folder) / "source"
             source.touch()
             for name in ("AGENTS.md", "scripts/agents.MD", "README", "assets/Readme.md",
-                         "docs/RELEASE_NOTES.md", "workspace/local.txt", "dist/byd-ppt-maker.zip"):
+                         "tools/ppt-vote/PPT素材评选.html", "tools/ppt-vote/vote.cjs",
+                         "tools/ppt-vote/ids.json", "tools/ppt-vote/votes.json",
+                         "tools/ppt-vote/sync.py", "docs/RELEASE_NOTES.md", "workspace/local.txt", "dist/byd-ppt-maker.zip"):
                 with self.subTest(name=name):
                     self.assertFalse(should_include(name, source))
             for name in ("SKILL.md", "references/pptd-spec.md", "scripts/byd_ppt.py"):

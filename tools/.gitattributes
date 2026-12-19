@@ -1,0 +1,3 @@
+ppt-vote/*.cmd text eol=crlf
+ppt-vote/*.command text eol=lf
+ppt-vote/*.html text eol=lf
