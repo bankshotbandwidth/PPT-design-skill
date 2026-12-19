@@ -73,7 +73,7 @@ def should_include(rel_posix: str, path: Path) -> bool:
     if any(p in EXCLUDED_DIRS for p in parts[:-1]):
         return False
     name = parts[-1]
-    if name.partition(".")[0].casefold() == "readme":
+    if name.casefold() == "agents.md" or name.partition(".")[0].casefold() == "readme":
         return False
     if any(fnmatch.fnmatch(name, pat) for pat in EXCLUDED_FILE_PATTERNS):
         return False

@@ -1,8 +1,10 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.6 候选）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.6）
+
+[下载 V4.6 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
 
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
 
-V4.6 候选版保留 16 套主题和 29 个宏，改进原生组合图、文字与表格保真、图文栏宽度和预览复用。第二轮实跑 17 组都有核验稿，15 组完整通过。共同有稿任务总 Token 降低，末稿时间中位数上升。详见 [17 组对照与图文栏复验](docs/EVAL-v4.6.md) 和 [问题清单](docs/ISSUE_FIX_LOG.md)。
+V4.6 保留 16 套主题和 29 个宏，改进原生组合图、文字与表格保真、图文栏宽度和预览复用。第二轮实跑 17 组都有核验稿，15 组完整通过。共同有稿任务总 Token 降低，末稿时间中位数上升。详见 [17 组对照与图文栏复验](docs/EVAL-v4.6.md) 和 [问题清单](docs/ISSUE_FIX_LOG.md)。
 
 V4.5.2 优化封面、章节、总结和收尾。无图封面提供浅色和深色全宽标题，移除空侧栏。场景图、透明主体与行动项仍按内容选版，延续 29 个宏和 16 套主题。固定 67 份历史蓝图的 281 张关键页进行离线回放，63 张宏封面中的空侧栏由 15 张降至 0 张。真实模型对照仍以 V4.5.1 为基准。详见[验证记录和已知问题](docs/ISSUE_FIX_LOG.md)。
 
