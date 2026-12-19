@@ -10,6 +10,7 @@ Lightweight, transparent layout variants for editorial and content macros.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Callable
 
 from .layout_solver import _est_text_w, estimate_block_height, fit_rows
@@ -56,12 +57,16 @@ def _make_dark_stage_background(deck_meta: dict[str, Any]) -> dict[str, Any]:
 def fit_display_title(text, width, height, default_size, requested_size, balance_title, leading=1.16):
     """Fit the actual lines, respecting author breaks and explicit sizes. Never truncate."""
     size = float(requested_size or default_size)
-    while True:
+    if not math.isfinite(size) or size <= 0:
+        raise ValueError("Title size must be positive and finite")
+    steps = 0 if requested_size else max(0, math.ceil((size - 28) / 2))
+    for step in range(steps + 1):
         title = balance_title(text, size, width)
         used = estimate_block_height(title, width * .95, size, size * leading) + 4
-        if requested_size or used <= height or size <= 28:
-            return title, size, min(used, height)
+        if used <= height or step == steps:
+            break
         size -= 2
+    return title, size, min(used, height)
 
 
 def _stage_text(key, bounds, text, style, size, color, align="left", leading=1.25, *, valign="middle"):

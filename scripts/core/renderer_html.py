@@ -13,8 +13,7 @@ import hashlib
 import json
 from contextlib import ExitStack
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
-from urllib.request import url2pathname
+import os
 import math
 import re
 from pathlib import Path
@@ -1269,14 +1268,30 @@ def build_contact_sheet(image_paths: list[Path], out_path: Path, cols: int = 3, 
     return out_path
 
 
+def _preview_asset(uri: str, deck_root: Path) -> Path | None:
+    """Invert local Path.as_uri() output only. Never interpret a host or a share."""
+    if not uri.startswith("file:///") or re.search(r"%(?![0-9a-fA-F]{2})", uri):
+        return None
+    encoded = uri[len("file://"):].encode("utf-8")
+    raw = re.sub(rb"%([0-9a-fA-F]{2})", lambda m: bytes([int(m[1], 16)]), encoded)
+    if b"\x00" in raw or b"\\" in raw or raw.startswith(b"//"):
+        return None
+    local = os.fsdecode(raw)
+    if os.name == "nt":
+        if not re.match(r"^/[a-zA-Z]:/", local):
+            return None
+        local = local[1:]
+    return resolve_deck_media_path(deck_root, local, allow_font=True)
+
+
 def _preview_key(html, scale, engine, files, deck_root):
     """Hash actual HTML and local asset bytes once per invocation, including bundled fonts."""
     digest = hashlib.sha256(str((scale, engine)).encode())
     digest.update(html.encode("utf8"))
-    for uri in sorted(set(re.findall(r"""file:///[^'"\\)\s]+""", html))):
+    for uri in sorted(set(re.findall(r"""file://[^'"\\)\s]+""", html))):
         if uri not in files:
             try:
-                path = resolve_deck_media_path(deck_root, url2pathname(urlsplit(uri).path))
+                path = _preview_asset(uri, deck_root)
                 if path is None:
                     return None
                 files[uri] = hashlib.sha256(path.read_bytes()).digest()

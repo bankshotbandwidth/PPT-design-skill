@@ -6,7 +6,7 @@ import math
 from .editorial import _text
 from .layout_solver import _est_text_w, estimate_block_height, solve_connectors
 from .layout_variants import reserve_title_space
-from .schema import resolve_deck_media_path
+from .schema import local_raster, resolve_deck_media_path
 
 
 class _Fallback(Exception):
@@ -54,7 +54,7 @@ def _alpha_mask(path):
     if path is None:
         raise _Fallback("no localized image")
     try:
-        with Image.open(path) as im:
+        with local_raster(path) as im:
             if im.getexif().get(274, 1) != 1:
                 raise _Fallback("normalize EXIF orientation first")
             if "A" not in im.getbands() and "transparency" not in im.info:

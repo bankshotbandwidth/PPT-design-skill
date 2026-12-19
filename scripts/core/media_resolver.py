@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+from .schema import is_local_image_ref
 from .theme_engine import SKILL_ROOT
 
 
@@ -44,7 +45,7 @@ class DeckMediaLocalizer:
         s = str(ref_str or "").strip()
         if not s:
             return s
-        if s.startswith(("http://", "https://")):
+        if not is_local_image_ref(s):
             self._record_missing(s, [])
             return s
         # In a blueprint media/ is source-relative, just like images/. Only
@@ -58,7 +59,7 @@ class DeckMediaLocalizer:
             c2 = (SKILL_ROOT / "assets" / "curated_media" / src_img).resolve()
             searched.extend([str(c1), str(c2)])
             src_img = c1 if c1.exists() else c2
-        if src_img.exists() and src_img.is_file():
+        if src_img.is_file() and is_local_image_ref(str(src_img.resolve())):
             src_bytes = src_img.read_bytes()
             src_hash = hashlib.sha256(src_bytes).hexdigest()
             dst_name = src_img.name

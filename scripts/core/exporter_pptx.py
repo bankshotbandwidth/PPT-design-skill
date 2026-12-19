@@ -44,6 +44,8 @@ from .schema import (
     parse_hex_rgba,
     record_deck_export,
     resolve_color,
+    is_local_image_ref,
+    local_raster,
     resolve_deck_media_path,
     validate_deck_static,
 )
@@ -346,7 +348,7 @@ def _write_rich_text_frame(
 
 def _resolve_safe_image_path(deck_root: Path, src: str) -> Path | None:
     """Resolve an image path and ensure it stays within deck_root or SKILL_ROOT/assets."""
-    if not src:
+    if not src or not is_local_image_ref(src):
         return None
     resolved = resolve_deck_media_path(deck_root, src)
     if resolved is not None:
@@ -380,7 +382,7 @@ def _native_png_placement(path, bounds, position, mask=None):
     """Return the painted rectangle and optional native mask, or None for raster clipping."""
     if path.suffix.lower() != ".png":
         return None
-    with Image.open(path) as im:
+    with local_raster(path) as im:
         # Keep the existing raster path for animation, non-text metadata and uncommon color modes.
         if (im.format != "PNG" or im.mode not in ("RGB", "RGBA") or im.is_animated
                 or set(im.info) - set(im.text) - {"dpi", "srgb", "gamma", "chromaticity"}):

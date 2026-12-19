@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from .editorial import _text
 from .layout_solver import _est_text_w, estimate_block_height
 from .layout_variants import reserve_title_space, resolve_macro_variant
-from .schema import make_image_fit, parse_fit_position, resolve_deck_media_path
+from .schema import local_raster, make_image_fit, parse_fit_position, resolve_deck_media_path
 
 
 @dataclass(frozen=True)
@@ -163,7 +163,7 @@ def expand_visual(spec, page, header, meta):
         meta["style_warnings"].append(f"P{page} image: missing {src}")
         return result
     try:
-        with Image.open(path) as im:
+        with local_raster(path) as im:
             size = im.size
             if im.getexif().get(274, 1) != 1:
                 raise ValueError("image: normalize EXIF orientation before choosing coordinates")

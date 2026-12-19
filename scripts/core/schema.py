@@ -354,14 +354,47 @@ def image_fill_fit(fill: dict) -> tuple[str, Any]:
     return make_image_fit(mode)["mode"], extract_fit_position(fit)
 
 
-def resolve_deck_media_path(deck_root: Path, src: str) -> Path | None:
+_RASTER_TYPES = {
+    ".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".jfif": "JPEG",
+    ".bmp": "BMP", ".gif": "GIF", ".webp": "WEBP", ".tif": "TIFF",
+    ".tiff": "TIFF", ".avif": "AVIF", ".ico": "ICO",
+}
+
+
+def is_local_image_ref(src: str) -> bool:
+    """Only accept image filenames, never URI schemes, devices or network shares."""
+    normalized = src.replace("\\", "/")
+    return (bool(normalized) and not normalized.startswith("//") and "\x00" not in normalized
+            and not re.match(r"^(?![a-zA-Z]:/)[a-zA-Z][\w+.-]*:", normalized)
+            and Path(normalized).suffix.lower() in (*_RASTER_TYPES, ".svg"))
+
+
+@contextlib.contextmanager
+def local_raster(image_file: Path):
+    """Decode an already resolved local file through a read-only stream."""
+    from PIL import Image
+
+    fmt = _RASTER_TYPES.get(image_file.suffix.lower())
+    if not fmt or not image_file.is_file() or image_file.is_symlink():
+        raise ValueError("Expected a local raster image")
+    with image_file.open("rb") as stream, Image.open(stream, formats=(fmt,)) as image:
+        yield image
+
+
+def resolve_deck_media_path(deck_root: Path, src: str, *, allow_font: bool = False) -> Path | None:
     """
     Resolve a slide media reference safely within deck_root or SKILL_ROOT/assets.
     Enables raw .page files (including converted reference templates) to directly
     reference curated offline assets like 'cutouts_png/cut_03_ai_chip.png' or
     'insets_4x3/ins_04.jpg' without manual file copying, while blocking path traversal.
     """
-    if not src or src.startswith(("http://", "https://")):
+    def supported(ref):
+        if is_local_image_ref(ref):
+            return True
+        return (allow_font and not ref.replace("\\", "/").startswith("//")
+                and Path(ref).suffix.lower() in {".ttf", ".otf", ".woff", ".woff2", ".ttc"})
+
+    if not src or not supported(src):
         return None
     deck_resolved = deck_root.resolve()
     skill_resolved = SKILL_ROOT.resolve()
@@ -381,7 +414,7 @@ def resolve_deck_media_path(deck_root: Path, src: str) -> Path | None:
             cand = cand_raw.resolve()
         except OSError:
             continue
-        if any(cand.is_relative_to(r) for r in allowed_roots) and cand.is_file():
+        if any(cand.is_relative_to(r) for r in allowed_roots) and supported(str(cand)) and cand.is_file():
             return cand
     return None
 
@@ -1148,7 +1181,7 @@ def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
 
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
@@ -1165,52 +1198,63 @@ def deck_write_lock(
     """Acquire an exclusive per-deck lockfile via atomic O_CREAT|O_EXCL to prevent concurrent write corruption."""
     deck_root.mkdir(parents=True, exist_ok=True)
     lock_file = deck_root / DECK_LOCK_FILE
-    deadline = time.monotonic() + max(0.0, float(timeout_s))
-    acquired = False
+    timeout = float(timeout_s)
+    if not math.isfinite(timeout):
+        raise ValueError("A finite write lock timeout is required")
+    deadline = time.monotonic() + max(0.0, timeout)
     payload = json.dumps({"pid": os.getpid(), "action": action, "ts": time.time()}, ensure_ascii=False)
-    while True:
+    # Always allow an initial attempt and one immediate retry after stale lock removal.
+    retry_stale = True
+    attempt = True
+    while attempt or time.monotonic() < deadline:
+        attempt = False
         try:
             fd = os.open(str(lock_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            try:
-                os.write(fd, payload.encode("utf-8"))
-            finally:
-                os.close(fd)
-            acquired = True
-            break
         except FileExistsError:
-            # Break obviously stale locks left by crashed processes
-            try:
-                age = time.time() - lock_file.stat().st_mtime
-                if age > stale_s:
-                    lock_file.unlink(missing_ok=True)
-                    continue
-            except OSError:
-                continue
-            if time.monotonic() >= deadline:
-                holder: dict[str, Any] = {}
+            if retry_stale:
                 try:
-                    holder = json.loads(lock_file.read_text(encoding="utf-8"))
-                except Exception:
-                    holder = {}
-                raise DeckWriteLockError(
-                    f"Deck '{deck_root}' is currently locked by another write operation ({holder.get('action') or 'unknown'}).",
-                    {
-                        "deck_dir": str(deck_root),
-                        "lock_file": str(lock_file),
-                        "requested_action": action,
-                        "holder": holder,
-                        "reason": "concurrent_write_lock",
-                    },
-                )
-            time.sleep(0.03)
+                    if time.time() - lock_file.stat().st_mtime > stale_s:
+                        lock_file.unlink()
+                        retry_stale = False
+                        attempt = True
+                        continue
+                except OSError:
+                    pass
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(0.03, remaining))
+        else:
+            break
+    else:
+        holder = {}
+        try:
+            if not lock_file.is_symlink() and lock_file.is_file():
+                info = json.loads(lock_file.read_text(encoding="utf-8"))
+                if isinstance(info, dict):
+                    holder = info
+        except (OSError, ValueError):
+            pass
+        raise DeckWriteLockError(
+            f"Deck '{deck_root}' is currently locked by another write operation ({holder.get('action') or 'unknown'}).",
+            {
+                "deck_dir": str(deck_root),
+                "lock_file": str(lock_file),
+                "requested_action": action,
+                "holder": holder,
+                "reason": "concurrent_write_lock",
+            },
+        )
     try:
+        try:
+            os.write(fd, payload.encode("utf-8"))
+        finally:
+            os.close(fd)
         yield lock_file
     finally:
-        if acquired:
-            try:
-                lock_file.unlink(missing_ok=True)
-            except OSError:
-                pass
+        try:
+            lock_file.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def publish_staged_deck(stage: Path, root: Path) -> None:

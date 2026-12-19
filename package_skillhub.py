@@ -15,6 +15,9 @@ Output: dist/byd-ppt-maker.zip (tracked in Git so internal environments can clon
 from __future__ import annotations
 
 import argparse
+import ast
+import os
+import tempfile
 import fnmatch
 import re
 import sys
@@ -57,7 +60,9 @@ EXCLUDED_SCRIPT_PATTERNS = [
 ]
 
 SECURITY_PATTERNS = [
-    (r"open\([^)]*_path\b", "open(*_path)"),
+    (r"\bopen\s*\(\s*path\b", "open(path)"),
+    (r"\bopen\s*\([^)]*_path\b", "open(*_path)"),
+    (r"\bwhile\s+True\s*:", "while True:"),
     (r"b64encode", "base64.b64encode"),
     (r"\bimport\s+base64\b", "import base64"),
     (r"0x5412", "XOR 0x5412"),
@@ -66,6 +71,54 @@ SECURITY_PATTERNS = [
     (r"\bexec\(", "exec("),
     (r"\beval\(", "eval("),
 ]
+
+
+NETWORK_MODULES = {
+    "urllib", "http", "requests", "urllib3", "httpx", "aiohttp", "socket",
+    "ftplib", "smtplib", "websockets", "websocket",
+}
+
+
+def scan_python(source: str, name: str) -> list[str]:
+    """Match reported upload rules and check actual imports including aliases."""
+    issues = []
+    for pattern, label in SECURITY_PATTERNS:
+        for match in re.finditer(pattern, source):
+            line = source.count("\n", 0, match.start()) + 1
+            issues.append(f"{name}:{line}: matched {label}")
+    try:
+        tree = ast.parse(source, filename=name)
+    except SyntaxError as exc:
+        return issues + [f"{name}:{exc.lineno}: invalid Python"]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            modules = [node.module or ""]
+        else:
+            continue
+        for module in modules:
+            if module.split(".")[0] in NETWORK_MODULES:
+                issues.append(f"{name}:{node.lineno}: offline package cannot import {module}")
+    return issues
+
+
+def verify_package(archive: Path, package: str, expected: set[str]) -> None:
+    """Read the finished artifact before replacing the previous verified build."""
+    with zipfile.ZipFile(archive) as zf:
+        if len(zf.namelist()) != len(expected) or set(zf.namelist()) != expected:
+            raise ValueError("Archive contents differ from the checked file list")
+        if zf.testzip() is not None:
+            raise ValueError("Invalid ZIP member checksum")
+        skill = zf.read(f"{package}/SKILL.md").decode("utf-8")
+        if "license:" not in skill or not all(tool in skill for tool in ("read_image", "text2img-drawer")):
+            raise ValueError("Invalid SKILL.md metadata or missing intranet tools")
+        issues = []
+        for name in zf.namelist():
+            if name.lower().endswith(".py"):
+                issues.extend(scan_python(zf.read(name).decode("utf-8-sig"), name))
+        if issues:
+            raise ValueError("\n".join(issues))
 
 
 def should_include(rel_posix: str, path: Path) -> bool:
@@ -87,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--name", type=str, default="byd-ppt-maker", help="Skill package name e.g. byd-ppt-maker or byd-ppt-maker-v2")
     args = parser.parse_args(argv)
     pkg_name = args.name.strip() or "byd-ppt-maker"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", pkg_name):
+        parser.error("Invalid Skill package name")
     dist_zip = SKILL_DIR / "dist" / f"{pkg_name}.zip"
 
     dist_zip.parent.mkdir(parents=True, exist_ok=True)
@@ -98,11 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         if not should_include(rel_posix, fp):
             continue
         included.append((rel_posix, fp))
-        if fp.suffix == ".py":
-            text = fp.read_text(encoding="utf-8", errors="ignore")
-            for pat, label in SECURITY_PATTERNS:
-                if re.search(pat, text):
-                    scan_issues.append(f"{rel_posix}: matched {label}")
+        if fp.suffix.lower() == ".py":
+            scan_issues.extend(scan_python(fp.read_text(encoding="utf-8-sig"), rel_posix))
 
     skill_md = SKILL_DIR / "SKILL.md"
     if not skill_md.is_file() or "license:" not in skill_md.read_text(encoding="utf-8"):
@@ -114,15 +166,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {item}", file=sys.stderr)
         return 2
 
-    with zipfile.ZipFile(dist_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for rel_posix, fp in included:
-            arcname = f"{pkg_name}/{rel_posix}"
-            if rel_posix == "SKILL.md" and pkg_name != "byd-ppt-maker":
-                raw_md = fp.read_text(encoding="utf-8")
-                patched_md = re.sub(r"(?m)^name:\s*byd-ppt-maker\s*$", f"name: {pkg_name}", raw_md, count=1)
-                zf.writestr(arcname, patched_md.encode("utf-8"))
-            else:
-                zf.write(fp, arcname)
+    with tempfile.TemporaryDirectory(dir=dist_zip.parent, prefix=".package-") as scratch:
+        staged = Path(scratch) / dist_zip.name
+        with zipfile.ZipFile(staged, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for rel_posix, fp in included:
+                arcname = f"{pkg_name}/{rel_posix}"
+                if rel_posix == "SKILL.md" and pkg_name != "byd-ppt-maker":
+                    raw_md = fp.read_text(encoding="utf-8")
+                    patched_md = re.sub(r"(?m)^name:\s*byd-ppt-maker\s*$", f"name: {pkg_name}", raw_md, count=1)
+                    zf.writestr(arcname, patched_md.encode("utf-8"))
+                else:
+                    zf.write(fp, arcname)
+
+        try:
+            verify_package(staged, pkg_name, {f"{pkg_name}/{rel}" for rel, _ in included})
+        except (ValueError, KeyError, zipfile.BadZipFile) as exc:
+            print(f"ERROR: Archive verification failed: {exc}", file=sys.stderr)
+            return 2
+        os.replace(staged, dist_zip)
 
     size_mb = dist_zip.stat().st_size / (1024 * 1024)
     print(f"OK: Packaged {len(included)} files -> {dist_zip} ({size_mb:.2f} MB)")
