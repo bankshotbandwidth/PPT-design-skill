@@ -1,5 +1,21 @@
 # PPT 制作 Skill 协作规则
 
+## 内部 SkillHub 代码安全扫描（强制）
+
+每次开发、优化、重构、代码审查和发布都必须遵守以下规则。规则适用于所有将进入 SkillHub 部署包的代码，含临时测试包。不得靠改变量名、拆分字符串、隐藏导入或关闭检查来消除告警。
+
+| V4.6 上传告警 | 强制要求 |
+| --- | --- |
+| 1、4、5 · `open(path)` | 只读任务所需的本地素材，禁止访问凭据和敏感系统文件。先校验来源、路径和文件类型。图纸引用用 `resolve_deck_media_path` 限定在图纸或内置资源目录，防止链接越界。位图用 `local_raster` 从只读流解码。禁止直接使用 `Image.open(path)`、`open(path, ...)` 或 `open(*_path)` 等命中模式。 |
+| 2 · `while True:` | 禁止无条件循环。遍历明确范围，重试设置次数上限或有限超时。异常、清理过期锁及 `continue` 分支也必须受限，避免忙等，退出时释放资源。 |
+| 3、6 · `from urllib.request import` 与未声明网络依赖 | 部署包保持纯离线，禁止外部请求和网络库导入，包括 `urllib`、`requests`、`httpx`、`socket` 及其别名。预览仅解析本机文件地址，拒绝远程主机和网络共享。不得用新增联网声明消除告警。 |
+
+**每次迭代的检查流程**（在 `byd-ppt-maker/` 仓库根目录执行）
+
+1. 改动运行代码或打包逻辑后，运行 `python -m unittest tests.test_skillhub_scan tests.test_release_package`。扫描规则以 `package_skillhub.py` 中的 `SECURITY_PATTERNS`、`NETWORK_MODULES` 和 `scan_python` 为准，保留既有规则。
+2. 每次打包使用 `python package_skillhub.py`，先扫描待入包源码，再复扫临时 ZIP 内的实际代码并校验清单与完整性。任一检查失败即停止发布，保留上次通过的包。修复后重新打包，不得手工改包或把旧包当作新包交付。
+3. 新告警先在 `docs/ISSUE_FIX_LOG.md` 登记或重开原编号，按脱敏原始片段复现，补充打包检查和正反例测试，同步更新工作区与仓库的 `AGENTS.md`。本地检查与内部 SkillHub 复扫分别记录，未收到平台复扫结果前，平台验收状态保持“待验证”。
+
 ## 版本管理与发布
 
 正式发布统一使用 `main`、带说明的 Git 标签和 GitHub Release。每次发布都执行以下步骤。
