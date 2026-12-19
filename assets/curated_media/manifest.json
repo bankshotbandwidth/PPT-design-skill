@@ -1,6 +1,6 @@
 {
-  "version": "1.6-total-156",
-  "total": 156,
+  "version": "1.10-total-200",
+  "total": 200,
   "covers_16x9": [
     {
       "id": "cov_01_mgmt_01",
@@ -441,6 +441,38 @@
       "tone": "light",
       "mood": "warm_bright",
       "accent": "#984D3E"
+    },
+    {
+      "id": "cov_03_qual_05",
+      "file": "covers_16x9/cov_03_qual_05.jpg",
+      "scenario": "03-quality-8d-review",
+      "tag": "智能制造 白车身焊装产线 机械臂在线质检 质量改善",
+      "tone": "dark",
+      "accent": "#186FAD"
+    },
+    {
+      "id": "cov_04_biz_05",
+      "file": "covers_16x9/cov_04_biz_05.jpg",
+      "scenario": "04-business-proposal",
+      "tag": "全球供应链 整车出海 滚装船港口交付",
+      "tone": "light",
+      "accent": "#215782"
+    },
+    {
+      "id": "cov_office_meeting",
+      "file": "covers_16x9/cov_office_meeting.jpg",
+      "tag": "周会 例会 团队协作 季度汇报 办公会议室 晨光摄影",
+      "scenario": "01-management-report",
+      "tone": "light",
+      "accent": "#296556"
+    },
+    {
+      "id": "cov_office_learn",
+      "file": "covers_16x9/cov_office_learn.jpg",
+      "tag": "新人培训 学习 成长 知识分享 书本飞鸟手绘插画",
+      "scenario": "06-education-training",
+      "tone": "dark",
+      "accent": "#FFC45C"
     }
   ],
   "chapters_16x9": [
@@ -581,6 +613,32 @@
       "tone": "light",
       "mood": "bright_warm",
       "tag": "温柔浅桃暖米晨云地平线"
+    },
+    {
+      "id": "ch_dark_09",
+      "file": "chapters_16x9/ch_dark_09.jpg",
+      "tag": "精密测量 三坐标检测 红宝石测头 尺寸偏差",
+      "tone": "dark"
+    },
+    {
+      "id": "ch_light_09",
+      "file": "chapters_16x9/ch_light_09.jpg",
+      "tag": "海外交付 航线拓展 引航船与海面航迹",
+      "tone": "light"
+    },
+    {
+      "id": "ch_office_plan",
+      "file": "chapters_16x9/ch_office_plan.jpg",
+      "tag": "复盘 项目计划 工作规划 排期 暖色纸艺日出",
+      "scenario": "01-management-report",
+      "tone": "light"
+    },
+    {
+      "id": "ch_office_share",
+      "file": "chapters_16x9/ch_office_share.jpg",
+      "tag": "培训 心得交流 分享会 学习成长 山水轻舟水墨画",
+      "scenario": "06-education-training",
+      "tone": "light"
     }
   ],
   "insets_4x3": [
@@ -767,6 +825,134 @@
       "tone": "light",
       "mood": "fresh_illustration",
       "tag": "日系水粉手绘本彩色文具与清茶桌面"
+    },
+    {
+      "id": "ins_34",
+      "file": "insets_4x3/ins_34.jpg",
+      "tag": "智慧仓储 物流配送 AGV周转箱 自动搬运",
+      "tone": "light"
+    },
+    {
+      "id": "ins_office_retro",
+      "file": "insets_4x3/ins_office_retro.jpg",
+      "tag": "团队复盘 创意讨论 头脑风暴 便签 办公桌面摄影",
+      "scenario": "01-management-report",
+      "tone": "light"
+    },
+    {
+      "id": "ins_office_training",
+      "file": "insets_4x3/ins_office_training.jpg",
+      "tag": "新人培训 课程 学习 教室 手绘插画",
+      "scenario": "06-education-training",
+      "tone": "light"
+    },
+    {
+      "id": "vec_archive",
+      "file": "insets_4x3/vec_archive.svg",
+      "tag": "归档 文件夹 文档管理 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_briefing",
+      "file": "insets_4x3/vec_briefing.svg",
+      "tag": "经营汇报 报表分析 分享会 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_focus",
+      "file": "insets_4x3/vec_focus.svg",
+      "tag": "专注办公 电脑桌面 远程工作 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_reading",
+      "file": "insets_4x3/vec_reading.svg",
+      "tag": "读书会 知识分享 学习 书本 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_discussion",
+      "file": "insets_4x3/vec_discussion.svg",
+      "tag": "沟通 讨论 协作 反馈 对话 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_agenda",
+      "file": "insets_4x3/vec_agenda.svg",
+      "tag": "阶段计划 日程 排期 日历 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_proposal",
+      "file": "insets_4x3/vec_proposal.svg",
+      "tag": "项目立项 立项请示 资源申请 可行性评审 纸飞机 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_budget",
+      "file": "insets_4x3/vec_budget.svg",
+      "tag": "费用预算 预算管理 成本分析 降本增效 财务测算 计算器 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_tradeoff",
+      "file": "insets_4x3/vec_tradeoff.svg",
+      "tag": "方案比选 方案对比 经营决策 采购选型 权衡 天平 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_risk",
+      "file": "insets_4x3/vec_risk.svg",
+      "tag": "风险预警 项目风险 风险管理 风险排查 风险应对 灯塔 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_handover",
+      "file": "insets_4x3/vec_handover.svg",
+      "tag": "工作交接 任务移交 跨部门协作 项目交接 岗位交接 资料移交 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_acceptance",
+      "file": "insets_4x3/vec_acceptance.svg",
+      "tag": "项目验收 上线验收 结项 交付标准 成果确认 验收清单 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_contract",
+      "file": "insets_4x3/vec_contract.svg",
+      "tag": "合同审批 流程审批 采购合同 制度宣贯 合规审查 签字 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_permission",
+      "file": "insets_4x3/vec_permission.svg",
+      "tag": "数据权限 数据安全 隐私保护 访问授权 信息安全 账号权限 盾牌钥匙 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_library",
+      "file": "insets_4x3/vec_library.svg",
+      "tag": "知识库 知识沉淀 文档检索 经验复用 标准作业 资料查找 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_review",
+      "file": "insets_4x3/vec_review.svg",
+      "tag": "年度述职 年终总结 个人述职 晋升答辩 职业发展 成果回顾 山峰 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_innovation",
+      "file": "insets_4x3/vec_innovation.svg",
+      "tag": "改善提案 创新提案 合理化建议 创意征集 流程优化 灯泡 办公矢量插画",
+      "tone": "light"
+    },
+    {
+      "id": "vec_award",
+      "file": "insets_4x3/vec_award.svg",
+      "tag": "评优表彰 荣誉表彰 创新大赛 年会颁奖 团队荣誉 竞赛 奖杯 办公矢量插画",
+      "tone": "light"
     }
   ],
   "cutouts_png": [
@@ -1219,6 +1405,155 @@
       "transparent": true,
       "width": 1536,
       "height": 1024
+    },
+    {
+      "id": "cut_52_agv",
+      "file": "cutouts_png/cut_52_agv.png",
+      "scenario": "04-business-proposal",
+      "tag": "智能仓储 AGV搬运机器人 线边配送 周转箱3D主体",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "cut_53_folder",
+      "file": "cutouts_png/cut_53_folder.png",
+      "tag": "归档 文件夹 资料整理 文档管理 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_54_clock",
+      "file": "cutouts_png/cut_54_clock.png",
+      "tag": "日程提醒 截止 排期 时间管理 闹钟 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_55_speaker",
+      "file": "cutouts_png/cut_55_speaker.png",
+      "tag": "公告 通知 宣讲 扩音器 活动宣传 办公3D主体 柔彩黏土",
+      "scenario": "06-education-training",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_56_board",
+      "file": "cutouts_png/cut_56_board.png",
+      "tag": "项目看板 任务管理 复盘 便签 协作 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_57_notes",
+      "file": "cutouts_png/cut_57_notes.png",
+      "tag": "学习笔记 知识分享 新人培训 课程 笔记本 办公3D主体 柔彩黏土",
+      "scenario": "06-education-training",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_58_growth",
+      "file": "cutouts_png/cut_58_growth.png",
+      "tag": "人才培养 新人成长 绿植 发芽 办公3D主体 柔彩黏土",
+      "scenario": "06-education-training",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_59_stamp",
+      "file": "cutouts_png/cut_59_stamp.png",
+      "tag": "流程审批 合同审批 用印申请 盖章 印章 文件签核 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_60_expense",
+      "file": "cutouts_png/cut_60_expense.png",
+      "tag": "费用报销 财务报销 费用管理 发票 票据 计算器 差旅报销 办公3D主体 柔彩黏土",
+      "scenario": "05-analysis-decision",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_61_meeting",
+      "file": "cutouts_png/cut_61_meeting.png",
+      "tag": "会议邀约 会议邀请 会议安排 预约 邀请函 信封 日历 参会确认 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_62_training",
+      "file": "cutouts_png/cut_62_training.png",
+      "tag": "课程培训 员工培训 结业 课程学习 学位帽 毕业 培训认证 办公3D主体 柔彩黏土",
+      "scenario": "06-education-training",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_63_feedback",
+      "file": "cutouts_png/cut_63_feedback.png",
+      "tag": "意见征集 意见箱 提案征集 员工建议 满意度 投票 问卷 反馈收集 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_64_access",
+      "file": "cutouts_png/cut_64_access.png",
+      "tag": "权限管理 账号权限 访问控制 数据授权 信息安全 钥匙 挂锁 办公3D主体 柔彩黏土",
+      "scenario": "02-tech-engineering",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_65_travel",
+      "file": "cutouts_png/cut_65_travel.png",
+      "tag": "出差计划 差旅管理 商务出差 行程安排 行李箱 客户拜访 办公3D主体 柔彩黏土",
+      "scenario": "04-business-proposal",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
+    },
+    {
+      "id": "cut_66_collab",
+      "file": "cutouts_png/cut_66_collab.png",
+      "tag": "远程协作 远程办公 跨部门协作 线上会议 笔记本电脑 线上沟通 办公3D主体 柔彩黏土",
+      "scenario": "01-management-report",
+      "transparent": true,
+      "width": 1254,
+      "height": 1254,
+      "style_tier": "friendly"
     }
   ]
 }

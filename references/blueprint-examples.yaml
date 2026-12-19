@@ -286,7 +286,7 @@ slides:
       - {label: "算力池化利用率", note: "重构前后对比（哑铃模式）", before: 32, after: 74, status: "超额"}
       - {label: "发布自动化率", note: "重构前后对比（哑铃模式）", before: 40, after: 92, status: "达标"}
 
-  # 17. 象形图标阵 pictogram_stats（total 范围 5~25，icon 为内置 66 款 fas:* 图标；不支持 so_what）
+  # 17. 象形图标阵 pictogram_stats（total 范围 5~25，icon 为内置 90 款 fas:* 图标；不支持 so_what）
   - slug: pictogram
     macro: pictogram_stats
     kicker: "03 · 团队覆盖"

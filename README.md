@@ -1,8 +1,10 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.6.1）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.7）
 
-[下载 V4.6.1 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6.1/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
+[下载 V4.7 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
 
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
+
+V4.7 支持从 17 类、350 件离线素材中自主选图，跨页复用素材 ID，按可见文字检查正文留白。三组实跑均导出，耗时及 Token 仍高于选材改造前。部署包保留完整图库，大小 68.62 MiB。详见 [V4.7 验证结果与已知限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7)。
 
 V4.6.1 针对 SkillHub 上传告警修订本地图片读取、写锁超时及预览路径解析。打包前后均执行安全检查。已通过本地回归，内部平台复扫待验证。详见 [V4.6.1 发布说明](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6.1)。
 
@@ -58,8 +60,11 @@ V4.2 将主题、构图样例和离线素材整合到 `example` 入口。导出�
 
 需要固定版本或回滚部署时，可直接下载 [v4.2 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/raw/v4.2/dist/byd-ppt-maker.zip) 或 [v4.1 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/raw/v4.1/dist/byd-ppt-maker.zip)。
 
-- **100% 原生可编辑 `.pptx`**：纯 Python 自研 OOXML 导出引擎，显式清零 Office 默认隐式阴影（`<a:effectRef idx="0">`），企业标准字体白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），66 款图标与多段正交/平滑连接线 100% 原生 `<a:custGeom>` 矢量导出（`0` 位图），原生 Excel 图表支持 `target_line` 目标线、`growth_bridge` 增长桥与扁平无 3D 脏标记雷达图。
-- **高级电影感与工业层次兼具**：内置 **16 套大师级主题母版与真实成品速览墙**、**可组合宏与自由画布求解器**、**156 张离线无字精选视觉库**（52 张 `16:9` 封面底图 + 22 张章节柔焦纹理 + 32 张 `4:3` 插图 + 50 款透明底 3D Cutout）——**封面与章节转折页优先选用全幅质感底图，3D 透明主体重点点睛正文 Bento / 3:7 / 封底**，深色页自带动态令牌 `135°` 原生渐变背景。
+- **100% 原生可编辑 `.pptx`**：纯 Python 自研 OOXML 导出引擎，显式清零 Office 默认隐式阴影（`<a:effectRef idx="0">`），企业标准字体白名单（`微软雅黑 / 思源黑体` + `Arial / Calibri / Segoe UI`），90 款图标与多段正交/平滑连接线 100% 原生 `<a:custGeom>` 矢量导出（`0` 位图），原生 Excel 图表支持 `target_line` 目标线、`growth_bridge` 增长桥与扁平无 3D 脏标记雷达图。
+- **模型按页直接选材（开发版）**。`ppt example quick --theme 2 --scenario tech,icons` 一次看版式与相关短目录，省略 --scenario 只看分类及版式。模型选中的 `lib/…` 可直接写入蓝图，图标沿用 `fas:…`。可选 `ppt media --id lib/vec_library,fas:file-lines -o picks.jpg` 对照缩略图。编译 light_body 与核验 sparse_body 提供正文留白提示。详见 [设计选择](references/design-choices.md)。
+- **柔彩办公 3D 素材**。用 `ppt media --category cutout --query 柔彩黏土 --top 14` 查看整组，也可按“流程审批”“费用报销”“会议邀约”等用途搜索。
+- **64 件正文排版矢量素材**。用 `ppt media --category marks --query 荧光笔` 单独查找箭头、标注、文具、引号、编号、状态、前后对比与装饰。按原比例插入，保留可编辑的形状和标签文字。常规配图推荐不混入这些小素材。
+- **高级电影感与工业层次兼具**：内置 **16 套大师级主题母版与真实成品速览墙**、**可组合宏与自由画布求解器**、**200 张离线无字精选视觉库**（56 张 `16:9` 封面底图 + 26 张章节背景 + 53 张 `4:3` 插图，含 18 张办公矢量插画 + 65 款透明底 3D Cutout，含 14 件柔彩办公素材）——**封面与章节转折页优先选用全幅质感底图，3D 透明主体重点点睛正文 Bento / 3:7 / 封底**，深色页自带动态令牌 `135°` 原生渐变背景。
 - **双层硬检 + 快慢分流交付**：`check`（Layer 1 静态规范 + Layer 2 本机无头 Edge 真实字形测高/重叠/寡字/穿字/表格撑爆/对比度硬检）+ `screenshot`（`@2x` 单页与 >9 页自动分页九宫格）；常规页通过机检和内容核对即可交付，用户截图或复杂自由页按需用 `read_image` 复核。
 - **逆向复用、保真审计 & 秒级无损微调**：内置 `convert`（既有 `.pptx` 逆向转 `.pptd`，支持 `--content-only` 剥离母版装饰并自动生成 `media_contact_sheet.png`）、`audit`（只读核对大纲、数字覆盖率与模板几何锚点）与 `patch`（单页改字 / 改单元素坐标与裁切 / 一键切主题与 7 大品牌官方 VI，`< 1.5s` 重出）。
 
@@ -71,7 +76,7 @@ V4.2 将主题、构图样例和离线素材整合到 `example` 入口。导出�
 | :--- | :--- |
 | **7 大高频办公场景** | 经营管理汇报、技术架构与研发评审、**品质安全与 8D 复盘**、商务合作与立项提案、市场分析与经营决策、内部培训课件、品牌与产品技术发布 |
 | **模糊需求防跑偏** | 极模糊输入走**一次性精简追问门禁**（严禁脑补数据）+ 0 秒展示 `assets/themes/themes_picker.png`（16 套主题速览墙）选编号 |
-| **纯 Python 11 大子命令** | `example`（按需取单页样例）、 `probe-media`（用户图尺寸/比例/明暗探测）、`media`（156 张图库语义/画风分层推荐）、`compile`（内容宏、变体、效果及 `layout/connectors` 求解）、`check`（双层硬检 + `--level auto`）、`screenshot`（自动分页拼图 + 增量缓存）、`export`（原生 `.pptx`）、`audit`（内容/数字/模板几何只读审计）、`convert`（`.pptx → .pptd`，支持 `--content-only`）、`patch`（`text/el/theme/delete/rollback`）、`style-dna`（离线参考图配色提取） |
+| **纯 Python 11 大子命令** | `example`（按需取单页样例）、 `probe-media`（用户图尺寸/比例/明暗探测）、`media`（200 张图库语义/画风分层推荐）、`compile`（内容宏、变体、效果及 `layout/connectors` 求解）、`check`（双层硬检 + `--level auto`）、`screenshot`（自动分页拼图 + 增量缓存）、`export`（原生 `.pptx`）、`audit`（内容/数字/模板几何只读审计）、`convert`（`.pptx → .pptd`，支持 `--content-only`）、`patch`（`text/el/theme/delete/rollback`）、`style-dna`（离线参考图配色提取） |
 | **Opt-In 7 大品牌 VI** | 支持集团及王朝、海洋、腾势、方程豹、仰望、弗迪 7 大品牌双底色矢量 Logo 与标准色板；默认中立去部门化，仅按需开启 |
 | **纯内网 0 外网依赖** | 自动复用本机 Microsoft Edge / Chrome 并硬拦截一切外网请求；字体库已精简至 2 款 `4 MB` 兜底字体 + 企业标准白名单 |
 

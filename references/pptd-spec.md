@@ -5,6 +5,7 @@
 ## 一、 坐标系与目录约定
 - **画布尺寸**：`16:9` 固定 `[960, 540]`（`72 PPI` 下 `1px = 1pt = 12700 EMU`，与 PowerPoint 宽屏零误差对齐）。
 - **目录自包含与路径解析基准**：`deck.pptd` + `pages/01_cover.page ...` + `media/`，严禁外网 HTTP URL。
+  - 蓝图可直接引用短目录 ID。用 `media --category catalog --scenario tech,icons`，把 `lib/vec_library` 等放入 image、cutout 或 src，编译时按内置清单复制原件。图标用 `icon: "fas:file-lines"`，原子图标用 iconName。手写 .page 使用实际路径，可由 `media --id lib/vec_library` 查到。
   - 在 `blueprint.yaml` 中填写图片路径按以下顺序解析：① **本地绝对路径**；② **相对于 `blueprint.yaml` 所在目录的相对路径**（如蓝图在 `workspace/s1/blueprint.yaml`，图在 `workspace/s1/images/a.png`，则写 `images/a.png`）；③ **`assets/curated_media/` 短路径**（如 `covers_16x9/cov_01_mgmt_01.jpg`、`cutouts_png/cut_02_battery.png`）。`compile` 自动拷贝至 `deck/media/`；**若存在缺失图片，`compile` 会直接返回 `ok: false`（退出码 `1`）并在 `missing_media_details` 列出实际检索过的路径**。
   - 蓝图里的 `media/a.png` 同样从蓝图目录取图，源图缺失时不会用旧输出目录的同名文件代替。编译先暂存图纸与图片，缺图或页面错误时保留上一版。直接调用 Python 的编译函数遇到缺图会抛出 `MissingMedia`，可从传入的 report 读取缺图详情。
   - 导出回执 `blueprint_status` 表示蓝图文件内容与编译时一致（current）、源文件已不在原处（detached），或旧图纸、转换稿等没有蓝图指纹（untracked）。后两种仍可导出自包含图纸。蓝图变化会返回 `StaleBlueprint` 并保留已有成品。局改与蓝图同时修改时，先保留局改稿，在独立目录编译新蓝图再合并。只替换了外部图片时也应重新编译。
@@ -17,7 +18,11 @@
 2. `shape`：`shapeName`（支持 177 种 OOXML 形状如 `rect / roundRect / ellipse / triangle / diamond / chevron / homePlate / rightArrow` 及 `custom` + `viewBox` + SVG `path`）、`adjustments`、`fill`（`solid` 含可选 `alpha` / `gradient` / `image`）、`border`、`shadow`。图片填充可写 `fill: {type: image, src: media/photo.png, fit: {mode: cover, position: right}}`，支持 cover、contain、fill 和裁切锚点。导出保留可编辑形状，按当前窗口处理填充图。形状上的文字用独立 `text` 元素叠加。
 3. `line`：`viewBox: [w, h]`、`points: "x1,y1 x2,y2"`、`curve: sharp|round|smooth`、`arrow: [null, stealth|arrow|diamond|oval]`、`border`。
 4. `image`：`src: "media/xxx.jpg"`、`fit: {mode: cover|contain|fill, position: center|top|bottom|left|right|"50% 80%"}`（`position` 同时控制浏览器 `object-position` 与 PPTX 导出 Pillow 裁切锚点，兼容 `anchor` / `focalPoint` 别名）、`crop`、`cropShape: {shapeName: roundRect|ellipse|arch|pill}`。
-5. `icon`：`iconName: "fas:microchip"`（内置 66 款离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
+   办公插画可按用途检索，如 `media --category inset --query 项目验收`，或用 `media --category inset --query 矢量插画 --top 18` 浏览全集。原版 `insets_4x3/vec_*.svg` 作为独立图片使用 `fit: {mode: contain}`，不加蒙版、裁剪、旋转、描边、透明度或阴影时，导出为可取消组合的矢量形状。外部 SVG 保留原有渲染方式。
+   正文辅助素材用 `media --category marks --query 章节编号03` 或按箭头、荧光笔、便签、引号、状态、前后对比、光晕等检索。结果的 `size` 是原始宽高。示例 `{elementId: status, elementType: image, src: marks/mark_active.svg, bounds: [720, 180, 120, 42], fit: {mode: contain}}`。沿用上面的原件与无特效条件，导出可编辑形状组，数字、状态等文字独立可改。先放荧光笔、纸纹或光晕，再放正文。素材箭头为静态图形，需随节点移动时使用原生连接线。
+5. `icon`：`iconName: "fas:microchip"`（内置 90 款离线矢量办公图标，支持 `chart-line / target / microchip / server / database / layer-group / car / battery-full / industry / shield-halved / circle-check / triangle-exclamation / users / lightbulb / rocket / clock / bolt / globe` 等）、`fill: {type: solid, color: "$primary"}`。
+   日常办公可用 `office-folder / meeting-notes / pin-note / review-board / workshop / mail-send / team-chat / announcement / deadline / learning / tea-break / sprout`。
+   质检与改善可用 `vision-scan / caliper / trace-code / root-cause / rework / conveyor`，仓储与交付可用 `warehouse / pallet / mobile-robot / freight-truck / cargo-ship / delivery-check`。使用 `iconName: "fas:vision-scan"` 等名称保留原生可编辑矢量。
 6. `table`：`columnWidths`（比例和为 1）、`rowHeights`（比例和为 1）、`style: "$threeLine"`、`rows: [[{text, rowSpan, colSpan, fill, border}]]`。
 7. `chart`：`data: {cols: [...], rows: [[...]]}`、`series: [{type: bar|line|area|pie|radar|scatter|bubble|waterfall, name, encode: {x, y}, yAxisIndex: 0|1, fill, stack}]`、`title`、`legend`；
    - **聚焦高亮退灰**：`highlight_categories: ["Q4"]`、`highlight_color: "$accent"`、`dim_color: "#CBD5E1"`；

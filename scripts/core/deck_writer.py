@@ -155,6 +155,17 @@ def compose_slide_page(
     else:
         raise ValueError(f"Slide {idx} must specify a valid 'macro', 'layout', or raw 'elements'")
 
+    # A guessed symbol can invert meaning (e.g. a missing warning becoming a check).
+    # Preserve text, flag unregistered names, never draw an arbitrary substitute.
+    from ..shared.icons import ALIASES, ICON_PATHS
+    for element in list(page_obj["elements"]):
+        if element.get("elementType") == "icon":
+            name = str(element.get("iconName") or "")
+            key = name.lower().strip().split(":", 1)[-1].removeprefix("fa-")
+            if key not in ICON_PATHS and key not in ALIASES:
+                page_obj["elements"].remove(element)
+                style_warnings.append(f"P{idx} 未注册图标 {name!r} 已省略。用 media --category catalog --scenario icons 选 ID。")
+
     # Keep the legacy and empty-list paths free of effect imports and metadata.
     effects = spec_copy.get("effects")
     if effects is not None and effects != []:

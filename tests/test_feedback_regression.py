@@ -805,6 +805,84 @@ class Feedback(unittest.TestCase):
         self.assertTrue(result["fallback"])
         self.assertEqual(result["matched_images"], 0)
 
+    def test_industry_media_and_icons(self):
+        from scripts.shared.media_tools import ICON_KEYWORDS, recommend_deck_media
+        from scripts.shared.icons import ICON_PATHS, get_icon_vector_path
+        for key, terms in ICON_KEYWORDS.items():
+            self.assertIn(key, ICON_PATHS)
+            self.assertTrue(get_icon_vector_path(key))
+            self.assertIn("fas:" + key, recommend_deck_media(query=terms[0])["icons"])
+        for query, tone, expected in [
+            ("智能制造 质检 精密测量 8D复盘", "dark",
+             ["cov_03_qual_05", "ch_dark_09", None, None]),
+            ("整车出海 海外交付 智慧仓储 AGV", "light",
+             ["cov_04_biz_05", "ch_light_09", "ins_34", "cut_52_agv"]),
+        ]:
+            result = recommend_deck_media(query=query, tone=tone)
+            for group, item in zip(("covers", "chapters", "insets", "cutouts"), expected):
+                if item:
+                    self.assertIn(item, [i["id"] for i in result[group] if i["match"] == "direct"])
+        for query, key in [("批次追溯", "trace-code"), ("线边配送", "mobile-robot")]:
+            self.assertEqual(recommend_deck_media(query=query)["icons"][0], "fas:" + key)
+
+    def test_office_clay_search(self):
+        from scripts.shared.media_tools import query_curated_media
+        hits = query_curated_media("cutout", "柔彩黏土", top=20)
+        self.assertGreaterEqual(len(hits), 14)
+        self.assertTrue(all(h["style_tier"] == "friendly" for h in hits))
+        for query, uid in [("流程审批", "cut_59_stamp"), ("远程协作", "cut_66_collab")]:
+            self.assertEqual(query_curated_media("cutout", query, scenario="02")[0]["id"], uid)
+
+    def test_office_media_and_vector_groups(self):
+        from scripts.core.exporter_pptx import _curated_vector_group
+        from scripts.shared.media_tools import query_curated_media
+        for group, query, expected in [
+            ("cover", "周会", "cov_office_meeting"), ("cover", "知识分享", "cov_office_learn"),
+            ("chapter", "工作规划", "ch_office_plan"), ("chapter", "水墨画", "ch_office_share"),
+            ("inset", "头脑风暴", "ins_office_retro"), ("inset", "教室", "ins_office_training"),
+            ("cutout", "文档管理", "cut_53_folder"), ("cutout", "时间管理", "cut_54_clock"),
+            ("cutout", "扩音器", "cut_55_speaker"), ("cutout", "项目看板", "cut_56_board"),
+            ("cutout", "学习笔记", "cut_57_notes"), ("cutout", "人才培养", "cut_58_growth"),
+            ("cutout", "流程审批", "cut_59_stamp"), ("cutout", "费用报销", "cut_60_expense"),
+            ("cutout", "会议邀约", "cut_61_meeting"), ("cutout", "课程培训", "cut_62_training"),
+            ("cutout", "意见征集", "cut_63_feedback"), ("cutout", "权限管理", "cut_64_access"),
+            ("cutout", "出差计划", "cut_65_travel"), ("cutout", "远程协作", "cut_66_collab"),
+            ("inset", "矢量插画", "vec_agenda"),
+        ]:
+            hits = query_curated_media(group, query)
+            self.assertIn(expected, [i["id"] for i in hits if i["match"] == "direct"])
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        src = ROOT / "assets/curated_media/insets_4x3/vec_archive.svg"
+        copy = self.d / src.name
+        copy.write_bytes(src.read_bytes())
+        args = ((10, 10, 400, 200), "contain", "right")
+        group = _curated_vector_group(slide, copy, *args)
+        self.assertAlmostEqual(group.left.pt, 10 + 400 - 200 * 4/3, places=3)
+        self.assertGreater(len(group.shapes), 5)
+        self.assertTrue(all(s._element.spPr.find(qn("a:custGeom")) is not None for s in group.shapes))
+        self.assertIsNone(_curated_vector_group(slide, copy, args[0], "cover", "center"))
+        copy.write_text('<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>')
+        self.assertIsNone(_curated_vector_group(slide, copy, *args))
+        self.assertEqual(len(slide.shapes), 1)
+
+    def test_mixed_vector_and_raster_receipt(self):
+        (self.d / "deck.pptd").write_text(
+            "version: v2\ntitle: office\nsize: [960, 540]\npages: [sample.page]\n", encoding="utf-8")
+        (self.d / "sample.page").write_text("""
+pageType: content
+elements:
+  - {elementId: illustration, elementType: image, src: insets_4x3/vec_reading.svg, bounds: [40, 80, 400, 300], fit: {mode: contain}}
+  - {elementId: photo, elementType: image, src: 图.png, bounds: [480, 80, 400, 300], fit: {mode: contain}}
+""", encoding="utf-8")
+        report = {}
+        output = export_pptd_to_pptx(self.d, self.d / "mix.pptx", report=report)
+        self.assertEqual(report["media_count"], 2)
+        self.assertEqual(report["native_illustrations"], 1)
+        slide = Presentation(output).slides[0]
+        self.assertGreater(len(slide.shapes[0].shapes), 5)
+        self.assertEqual(slide.shapes[1].image.size, (80, 40))
+
     def test_yaml_inline_comma_guard(self):
         # Unquoted ASCII comma inside inline `{...}` YAML splits text/numbers into null-valued keys.
         cases = [

@@ -45,12 +45,19 @@ class DeckMediaLocalizer:
         s = str(ref_str or "").strip()
         if not s:
             return s
-        if not is_local_image_ref(s):
+        # Explicit IDs always resolve inside the packaged library. A blueprint
+        # directory cannot override them with a file of the same name.
+        library = s.startswith("lib/") and "." not in s
+        if library:
+            from ..shared.media_catalog import asset_path
+            src_img = asset_path(s[4:])
+        elif not is_local_image_ref(s):
             self._record_missing(s, [])
             return s
+        else:
+            src_img = Path(s.replace("\\", "/"))
         # In a blueprint media/ is source-relative, just like images/. Only
         # compiled .page references are resolved against the output deck.
-        src_img = Path(s.replace("\\", "/"))
         searched: list[str] = []
         if src_img.is_absolute():
             searched.append(str(src_img))

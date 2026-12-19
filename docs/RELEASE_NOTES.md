@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.6.1 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6.1/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.7 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.7](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7) | 模型自主选用 350 件素材，正文排版可检测大幅留白 |
 | [v4.6.1](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6.1) | 修订离线图片读取与写锁超时，打包前后双重检查 |
 | [v4.6](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6) | 保留组合图主次轴与缺测值，给横向截图更多空间 |
 | [v4.5.2](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.5.2) | 无图封面改用全宽标题，章节保留主体，结尾按需收束 |
@@ -28,6 +29,38 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.7 · 模型自主选用 350 件素材，正文排版可检测大幅留白
+
+本版适合需要结合原始附件与内置素材制作培训、技术分享和经营汇报的场景。保留 16 套主题和现有宏体系，完整图库随包离线部署。
+
+### 主要变化
+
+- 过去按主题查图容易遗漏正文素材。现在模型可在选版时同时浏览 1–3 个分类，按含义选择 ID，多页共用。17 类目录覆盖 200 件场景图、配图和主体，64 件辅助标注和 86 个去重图标。
+- 短文并列时根据可用空间调整字号、间距和图标位置。核验按可见文字行反馈上下留白，仅供改稿参考。没有合适的图片时可保留文字页。
+- 支持将符合内置格式的矢量插画和标注导出为可编辑的组合图形。蓝图引用未登记的图标时保留原文并提示，避免显示含义错误的替代图标。
+
+### 验证范围
+
+DeerFlow 2.3.0-dev 与 DeepSeek V4.1 Flash 1017 使用相同的入职培训、技术分享、模拟经营复盘三组输入。基线为选材改造前的本地开发版。各组末次成功导出的耗时相加，Token 为输入和输出合计，重导仅计首次成功后的额外成功导出。
+
+| 轮次 | 导出任务 | 页数 | 末稿耗时合计 | Token 合计 | 重导 |
+| --- | --- | --- | --- | --- | --- |
+| 改造前 | 3/3 | 30 | 294.3 秒 | 1,694,249 | 2 |
+| 改造首轮 | 3/3 | 28 | 499.5 秒 | 2,970,358 | 4 |
+| v4.7 | 3/3 | 28 | 443.8 秒 | 2,528,729 | 3 |
+
+最终轮技术稿保留 5/5 张用户原图，正文另选 3 个图标和 2 个透明主体。入职稿使用 6 件办公主体，经营稿保留 3 张原生图表。最终轮三次重导的图纸均有变化。总耗时和 Token 仍高于改造前，样本量有限。
+
+- 离线回放同文技术稿，第 12、13 页正文文字的纵向跨度由 19% 增至 26%，仍能提示偏空。人工指定素材的对照示例不计入实跑。
+- 主测试环境 273 项中 272 项通过，跳过的可选 DeerFlow 图测试在独立环境补测通过。核心流水线 6/6 通过。重新打包后，7 组固定蓝图共 39 页通过离线检查、截图及导出，零错误、零警告。
+- 时间线仍可能留白偏多。经营稿存在趋势文案误判，LibreOffice 下个别双轴图标签拥挤。需核对业务结论。WPS 实机与内部 SkillHub 复扫待验证。详见[问题清单](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.7/docs/ISSUE_FIX_LOG.md)。
+
+### 部署与回退
+
+下载 [byd-ppt-maker.zip](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip) 上传至 SkillHub。GitHub 自动生成的 Source code 仅供源码查阅。需回退时可下载 [v4.6.1 原始部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.6.1/byd-ppt-maker.zip)。
+
+部署包共 336 个文件，71,950,433 字节（68.62 MiB）。SHA-256 为 `83c4ee18451921a1ebe1fa48597da487d5bbbec047a2ab42df80baf12ddf6c30`。
 
 ## v4.6.1 · 修订离线图片读取与写锁超时，打包前后双重检查
 

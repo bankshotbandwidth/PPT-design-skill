@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     p_example.add_argument("--spec", nargs="*", metavar="FIELD", help="Look up fields alongside examples (put example names first)")
     p_example.add_argument("--text", action="append", help="With --query, preview a verbatim business point in body fragments. Repeat for multiple points")
     p_example.add_argument("--theme", help="Include one numbered theme or theme ID and its palette")
+    p_example.add_argument("--scenario", help="Browse 1–3 catalog groups alongside examples, e.g. tech,icons")
     p_example.add_argument("--tone", choices=("light", "dark"), help="Filter tagged images with --query")
     p_example.add_argument("-o", "--output", type=Path, help="With --query, create a new candidate sheet (.jpg)")
     p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes")
@@ -145,9 +146,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # media
     p_media = sub.add_parser("media", help="Query offline curated_media library or recommend a full deck visual kit")
-    p_media.add_argument("--category", type=str, default=None, help="cover|chapter|inset|cutout|3d (or full category name)")
+    p_media.add_argument("--category", type=str, default=None, help="catalog for author selection, or cover|chapter|inset|cutout|3d|marks")
+    p_media.add_argument("--id", help="Resolve selected library IDs, comma-separated")
+    p_media.add_argument("-o", "--output", type=Path, help="Optional new .jpg thumbnail sheet for catalog or --id")
     p_media.add_argument("--query", type=str, default="", help="Keywords to match tags/scenarios (supports Chinese/English synonyms)")
-    p_media.add_argument("--scenario", type=str, default=None, help="Filter by scenario e.g. 02-tech")
+    p_media.add_argument("--scenario", type=str, default=None, help="Catalog groups e.g. tech,icons or legacy scenario e.g. 02-tech")
     p_media.add_argument("--tone", type=str, default=None, help="Filter by tone: light|dark")
     p_media.add_argument("--top", "--limit", type=int, default=6, help="Max results to return (default 6)")
     p_media.add_argument("--recommend-deck", action="store_true", help="Return a ready-to-use visual kit (covers + chapters + 3D cutouts + insets + icons)")
@@ -213,7 +216,16 @@ def _run(args, emit) -> int:
             result["theme"] = theme_summary(args.theme)
             for sample in result.get("examples", {}).values():
                 sample["blueprint"]["theme_id"] = result["theme"]["theme_id"]
-        if not query and (args.output or args.tone):
+        if args.scenario:
+            if query or args.tone:
+                raise ValueError("Choose --scenario groups or legacy --query, not both")
+            from scripts.shared.media_catalog import browse
+            result["catalog"] = browse(args.scenario, output=args.output)
+            if result["catalog"]["ok"]:
+                result.pop("media_groups", None)
+            else:
+                result["ok"] = False
+        elif not query and (args.output or args.tone):
             result["gallery"] = "assets/themes/design_gallery.jpg"
             result["sheet_warning"] = 'No file written. For topic images use example --query "主体 场景" -o choices.jpg'
         if query:
@@ -344,7 +356,7 @@ def _run(args, emit) -> int:
                           "layout_verified": False, "verification": "failed", "layout_status": "blocked"})
                     return 1
                 report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
-                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space") if k in checked})
+                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space", "sparse_body") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
                 checked_version=checked_version, snapshot=snapshot,
@@ -481,6 +493,16 @@ def _run(args, emit) -> int:
         return 0
 
     if args.cmd == "media":
+        if args.category == "catalog" or args.id is not None:
+            from scripts.shared.media_catalog import browse
+            if (args.query or args.tone or args.recommend_deck or
+                    (args.id is not None and (not args.id.strip() or args.scenario or args.category not in (None, "catalog")))):
+                raise ValueError("Use media --category catalog --scenario tech,icons or media --id lib/vec_library")
+            result = browse(args.scenario, args.id, args.output)
+            emit(result)
+            return 0 if result["ok"] else 1
+        if args.output:
+            raise ValueError("For thumbnails use media --category catalog --scenario tech,icons -o choices.jpg")
         from scripts.shared.media_tools import query_curated_media, recommend_deck_media
         if args.recommend_deck:
             kit = recommend_deck_media(

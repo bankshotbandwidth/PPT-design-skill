@@ -6,7 +6,10 @@
 
 - 文档和附件默认提供内容。多图用 `ppt probe-media "图片目录" -o originals.jpg` 出编号联络图，每张至多 9 幅。用 read_image 按 images 顺序看，蓝图填原件路径。输出放到原图目录外，用新文件名。
 - 参考 PPT 用 `ppt audit "参考.pptx" --outline`。套模板核对原页几何，只借风格则核对 design.sample_page 并合入 design.blueprint，保留字号、配色与留白。用户指定优先。重新美化保留原信息顺序，仅作资料可重组，两者均按新稿选主题。
-- 资料齐全可直接写。缺构图或素材才查 `ppt example quick --theme 2 --query "园区 光伏" -o choices.jpg`。返回宏字段、弹性写法、主题色和本题图片。换成已选主题。候选的明暗不限定主题。
+- `ppt example quick --theme 2` 查版式和素材分类。也可单独用 `ppt media --category catalog`。从整套稿子挑需要表达具体概念的页，批量查看相关分类，如 `ppt media --category catalog --scenario biz,plant,status`。作者自己选图，未选的分类不会混入结果。
+- 返回键就是蓝图引用。cov、ch 为封面与转场，ins 和 vec 为插图，cut 为透明主体，mark 为辅助标注。要核对相近候选时可用 `ppt media --id lib/vec_library,lib/cut_34_database,fas:clipboard-check -o picks.jpg`，返回路径及按顺序排列的缩略图。无需看图时直接写蓝图。
+- 一个主张配证据可用 `image_left_points` 加 `image: lib/vec_library`、`image_fit: contain`。同级短句可在 grid 的各个子项写 `{title: 核对, body: 对照原始记录, icon: "fas:clipboard-check"}`。大图表或真实截图已经能讲清时，不补装饰。
+- `review.pages[].light_body` 为编译估计。核验的 `sparse_body` 给出正文首末行跨度、上下留白占正文高度的百分比。flat_type 只代表字号接近。检查是否值得合页或补视觉依据，勿因提示强行配图或重导。
 
 ## 同一批材料可以怎么讲
 
@@ -44,7 +47,7 @@
 - 图文主次对照 `image_left`、`image_right`。多组图文交替、主次分明、连续叙事分别看 `alternating`、`magazine`、`storyboard`。连续照片看 `panorama`，关键信息避开接缝。层级概览可用 `isometric`，密集模块用平面。
 - 强调已有对象才加 `text_color`、`image_mask`、`image_fade`、`diagonal`、`breakout` 或 `number_backdrop`。避免遮挡或裁切截图、数字证据。检查 resolved_effects。
 
-## 按需试排与复查
+## 兼容关键词试排与复查
 
 `ppt example image_right --theme 2 --query "园区 光伏" --text "屋顶光伏装机 4.8 MW" --text "储能尚在评审" --spec image_fit cutout -o choices.jpg`。版式名在前，--spec 后跟字段，默认各取三处，--full 展开。--text 每次一页，超过五条只给候选与示例。省略 --query 可按原文检索。试排标题另写，slide_fragments 保留原文。
 

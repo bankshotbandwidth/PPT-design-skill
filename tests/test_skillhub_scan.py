@@ -31,13 +31,15 @@ class SkillHubChecks(unittest.TestCase):
         bad = ["with Image.open(path) as im:\n    pass", "Image.open(img_path)",
                "open(path, 'rb')", "Image.open( path )", "while True:\n    break",
                "from urllib.request import url2pathname", "from urllib import request",
-               "import os, requests as r", "import urllib.parse", "import http.client"]
+               "import os, requests as r", "import urllib.parse", "import http.client",
+               "import base64", "base64.b64encode(data)"]
         for item in bad:
             with self.subTest(item=item):
                 issues = package.scan_python(item, "test.py")
                 self.assertTrue(issues)
                 self.assertTrue(issues[0].startswith("test.py:1:"))
         self.assertFalse(package.scan_python("requests = []\nImage.open(stream)", "valid.py"))
+        self.assertFalse(package.scan_python("source.as_uri()", "thumbnail.py"))
 
     def test_scan_before_and_after_packaging_preserves_previous_file(self):
         (self.root / "SKILL.md").write_text("license: Proprietary\nread_image text2img-drawer\n")

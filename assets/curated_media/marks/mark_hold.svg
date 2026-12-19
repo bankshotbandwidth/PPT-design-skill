@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="70" viewBox="0 0 200 70">
+<path fill="#EDE3FF" d="M34 2H166Q198 2 198 34V36Q198 68 166 68H34Q2 68 2 36V34Q2 2 34 2Z"/>
+<path fill="#734EC0" d="M15 35A21 21 0 1 1 57 35A21 21 0 1 1 15 35Z"/>
+<path fill="#FFFFFF" d="M28 25H33Q33 25 33 25V45Q33 45 33 45H28Q28 45 28 45V25Q28 25 28 25Z"/>
+<path fill="#FFFFFF" d="M39 25H44Q44 25 44 25V45Q44 45 44 45H39Q39 45 39 45V25Q39 25 39 25Z"/>
+<text x="122" y="35" dy=".35em" text-anchor="middle" font-family="Arial, Microsoft YaHei, sans-serif" font-size="30" font-weight="bold" fill="#734EC0">已暂缓</text>
+</svg>

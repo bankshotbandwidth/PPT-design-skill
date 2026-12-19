@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="70" viewBox="0 0 200 70">
+<path fill="#DDEAFE" d="M34 2H166Q198 2 198 34V36Q198 68 166 68H34Q2 68 2 36V34Q2 2 34 2Z"/>
+<path fill="#2456C2" d="M15 35A21 21 0 1 1 57 35A21 21 0 1 1 15 35Z"/>
+<path fill="#FFFFFF" d="M34 19H39V33L49 40L46 44L34 36Z"/>
+<text x="122" y="35" dy=".35em" text-anchor="middle" font-family="Arial, Microsoft YaHei, sans-serif" font-size="30" font-weight="bold" fill="#2456C2">进行中</text>
+</svg>

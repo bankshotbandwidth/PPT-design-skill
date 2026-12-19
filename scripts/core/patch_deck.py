@@ -160,6 +160,7 @@ def revision_changes(previous, current):
 
 def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict:
     """Short readback of final titles, takeaways and image windows before rendering."""
+    from .layout_solver import sparse_body
     refs = _page_refs(entry)
     rows, problems = [], []
     for n in range(1, min(24, len(refs)) + 1):
@@ -211,21 +212,8 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
                     imgs.append([eid[:64], mode, bool(el.get("crop"))])
                 else:
                     row["more_images"] = row.get("more_images", 0) + 1
-        if (n == 1 and page.get("pageType") == "cover" and row.get("title")
-                and not row.get("background_image") and not any(
-                    item[0] != "cover_logo" for item in row.get("images", []))):
-            # Only direct matches are useful here. A type-only cover is already complete.
-            from ..shared.media_tools import query_curated_media
-            topic = " ".join(str(e["content"].get("text", "")) for e in page["elements"]
-                             if isinstance(e, dict) and e.get("elementId") in ("cover_kicker", "cover_title", "cover_sub")
-                             and isinstance(e.get("content"), dict))
-            for field, category in (("cutout", "cutout"), ("image", "cover")):
-                try:
-                    items = query_curated_media(category=category, query=topic, top=1)
-                except (OSError, ValueError):
-                    continue
-                if items and items[0]["match"] == "direct":
-                    row.setdefault("alternatives", {})[field] = items[0]["file"]
+        if sparse_body(page):
+            row["light_body"] = "正文预计偏空，检查主次、图文关系或能否合页。"
         if page_text is not None:
             page_text[n] = " | ".join(body)
         if len(row) > 1:

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+<defs><radialGradient id="glow"><stop offset="0" stop-color="#75B2FF" stop-opacity="0.72"/><stop offset="0.5" stop-color="#75B2FF" stop-opacity="0.29"/><stop offset="1" stop-color="#75B2FF" stop-opacity="0"/></radialGradient></defs>
+<path fill="url(#glow)" d="M0 100A100 100 0 1 1 200 100A100 100 0 1 1 0 100Z"/>
+</svg>

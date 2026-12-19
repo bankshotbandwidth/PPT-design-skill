@@ -24,11 +24,13 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 ## 设计与写稿
 
-**一次选版和找图。** `ppt example quick --theme 2 --query "光伏 车间" -o choices.jpg`，换成已选编号与本题主体、场景。同次返回主题色、宏字段 guide、弹性写法 layouts 与本地图片。缺细节才批查 `ppt example image_right hero --spec image_fit`，无需通读规格、主题库和样例。信息够就写稿。
+**一次选版与选材。** `ppt example quick --theme 2 --scenario tech,icons`，换成已选主题和 1–3 个分类。同次返回主题色、guide、layouts 和 catalog。按封面、过渡和各页正文要表达的含义，从短目录直接选 ID，多页共用。仅需看外观时加 `-o choices.jpg`，用 read_image 看 contact_sheets。
+
+分类有 tech 技术、plant 制造、auto 汽车、biz 经营、world 出海能源、office 办公、learn 培训、clay 柔彩办公3D、fresh 清新、chapter 转场。图标有 icons 目标与验证、analysis 数据技术、factory 工业、team 团队。标注有 emphasis 箭头与重点、status 状态与编号、decor 装饰。补看一组用 `ppt media --category catalog --scenario office`。
 
 多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain。要读代码、节点名或小字时，优先单图通栏，用标题讲结论。可另取局部放大，保留原图。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
 
-先用原件作证据。选能点明主题的场景或主体。用 visual_options 的 file，或借 slide_fragments 并替换示例事实。related 要核对主体，fallback 只参考纹理。示意图不能作实证。无合适图片可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
+原件优先作证据，示意图不能作实证。把目录里的 `lib/…` 直接写入蓝图 image、cutout 或 src，`fas:…` 写入并列项 icon。短文并列可给每项选同风格图标，解释概念可用一张主体配要点。图表已有重点就保留，标注避开文字。无贴切素材可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
 
 **一页一个视觉重心。** 让读者一眼找到主数字、对比或待决事项。并列才等分，留白围绕重点。标题基线统一，比较页保持同构，转场换节奏。标题讲清了就省掉重复结论条。短句优先用无框行列，避免等高大卡片空一半。奇数项允许留空，勿凑数。
 
@@ -41,9 +43,9 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 ## 核验后交付
 
-1. 整稿写完再 `ppt compile "blueprint.yaml" -o "deck"`。有 MD、TXT、CSV、PPTX 原件可加 --source。导出前用 review、source_excerpts 核对原图与事实，not_in_draft 只查必须保留的数字。先处理 fix_before_export 和 truncated_details，核对 resolved_effects。改蓝图须重编，看 changes 和变化页。
+1. 整稿写完再 `ppt compile "blueprint.yaml" -o "deck"`。有 MD、TXT、CSV、PPTX 原件可加 --source。导出前用 review、source_excerpts 核对原图与事实，not_in_draft 只查必须保留的数字。先处理 fix_before_export 和 truncated_details，核对 resolved_effects。light_body 是预计偏空，按内容选择突出重点、配图或合页。有意留白可保留。改蓝图须重编，看 changes 和变化页。
 2. 首次就用最终文件名 `ppt export "deck" -o "主题名称.pptx" --verify "shots"`。已含硬检与预览，保数可加 --source。layout_status 为 ready 且内容无误，直接交付这个文件和预览。需要看图就用 read_image 看 preview.contact_sheets 或具体页，勿另做检查稿。
-3. blocked 先修硬错，review 核对 review_pages，partial 或 unchecked 说明未验范围。text_space、mixed_space、image_scale 是测量值。核验后只为明确的事实错误、漏项或阅读障碍返工，有证据再改，合并修完再验。视觉复查最多两次。
+3. blocked 先修硬错，review 核对 review_pages，partial 或 unchecked 说明未验范围。sparse_body 是实测正文集中在中间窄带，flat_type 指字号层次弱，均为提示。核验后只为明确的事实错误、漏项或阅读障碍返工，有证据再改，合并修完再验。视觉复查最多两次。
 4. 有局改时沿用图纸和预览目录。遇 StaleBlueprint 重编最新蓝图，有局改用独立目录。版本存疑用 `ppt audit "成品.pptx" --deck "deck"`。辅助工具失败时离线兜底并说明未核验范围。
 
 ## 局改示例

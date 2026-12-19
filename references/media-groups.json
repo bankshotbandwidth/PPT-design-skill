@@ -1,0 +1,198 @@
+{
+  "groups": {
+    "tech": {
+      "label": "AI、数据、架构与研发",
+      "ids": "cov_02_tech_01 cov_02_tech_02 cov_02_tech_03 cov_02_tech_04 ins_04 ins_10 ins_11 cut_03_ai_chip cut_06_cloud_server cut_31_ai_agent cut_32_neural_net cut_33_dashboard cut_34_database cut_35_multi_device cut_36_workflow cut_50_gateway vec_library vec_permission"
+    },
+    "plant": {
+      "label": "生产、质量、设备与仓储",
+      "ids": "cov_03_qual_01 cov_03_qual_02 cov_03_qual_03 cov_03_qual_04 cov_03_qual_05 ins_02 ins_09 ins_19 ins_34 cut_05_robot_arm cut_08_shield_ok cut_12_gears cut_41_quality_beacon cut_42_logistics cut_52_agv ch_dark_09 vec_innovation"
+    },
+    "auto": {
+      "label": "汽车、动力、智驾与产品发布",
+      "ids": "cov_07_brand_01 cov_07_brand_02 cov_07_brand_03 cov_07_brand_04 ins_03 ins_05 ins_15 cut_01_ev_suv cut_02_battery cut_09_ev_charger cut_25_smart_cockpit cut_26_lidar_sensor cut_27_adas_highway cut_28_e_motor cut_29_offroad_suv cut_30_showroom cov_warm_13 cov_warm_14"
+    },
+    "biz": {
+      "label": "经营、战略、财务与决策",
+      "ids": "cov_01_mgmt_01 cov_01_mgmt_02 cov_01_mgmt_03 cov_01_mgmt_04 cov_05_ana_01 cov_05_ana_02 cov_05_ana_03 cov_05_ana_04 ins_01 ins_06 ins_14 ins_16 ins_20 ins_30 cut_10_target cut_13_growth_bars cut_15_trophy cut_20_analytics_lens cut_37_cost_scale cut_40_milestone_steps vec_briefing vec_budget vec_tradeoff vec_risk"
+    },
+    "world": {
+      "label": "市场、合作、出海与能源",
+      "ids": "cov_04_biz_01 cov_04_biz_02 cov_04_biz_03 cov_04_biz_04 cov_04_biz_05 ins_07 ins_08 ins_12 ins_23 ins_28 ins_31 cut_04_rocket cut_07_green_energy cut_14_globe cut_19_cargo_ship cut_38_handshake cut_45_esg_leaf cut_48_smart_city cut_49_headset ch_light_09"
+    },
+    "office": {
+      "label": "办公、项目、流程与沟通",
+      "ids": "cov_office_meeting ch_office_plan ins_office_retro ins_17 ins_22 ins_27 cut_22_hourglass cut_23_paper_plane cut_24_puzzle cut_39_okr_calendar cut_46_speech_bubbles cut_47_coffee_notes vec_archive vec_focus vec_discussion vec_agenda vec_proposal vec_handover vec_acceptance vec_contract vec_review"
+    },
+    "learn": {
+      "label": "学习、培训、人才与表彰",
+      "ids": "cov_06_edu_01 cov_06_edu_02 cov_06_edu_03 cov_06_edu_04 cov_office_learn ch_office_share ins_office_training ins_13 ins_24 ins_29 ins_32 cut_16_study_desk cut_17_idea_bulb cut_18_plant cut_21_books cut_43_microphone cut_44_medal vec_reading vec_award"
+    },
+    "clay": {
+      "label": "柔彩黏土办公 3D",
+      "ids": "cut_53_folder cut_54_clock cut_55_speaker cut_56_board cut_57_notes cut_58_growth cut_59_stamp cut_60_expense cut_61_meeting cut_62_training cut_63_feedback cut_64_access cut_65_travel cut_66_collab"
+    },
+    "fresh": {
+      "label": "清新插画、自然与暖色封面",
+      "ids": "cov_warm_01 cov_warm_02 cov_warm_03 cov_warm_04 cov_warm_05 cov_warm_06 cov_warm_07 cov_warm_08 cov_warm_09 cov_warm_10 cov_warm_11 cov_warm_12 cov_illus_01 cov_illus_02 cov_illus_03 cov_illus_04 cov_illus_05 cov_illus_06 cov_illus_07 cov_illus_08 cov_illus_09 cov_illus_10 ins_18 ins_21 ins_25 ins_26 cut_11_prism"
+    },
+    "chapter": {
+      "label": "章节底图、光影与纹理",
+      "ids": "ch_light_01 ch_light_02 ch_light_03 ch_light_04 ch_light_05 ch_light_06 ch_light_07 ch_light_08 ch_dark_01 ch_dark_02 ch_dark_03 ch_dark_04 ch_dark_05 ch_dark_06 ch_dark_07 ch_dark_08 ch_warm_01 ch_warm_02 ch_warm_03 ch_warm_04 ch_warm_05 ch_warm_06"
+    },
+    "emphasis": {
+      "label": "箭头、重点、文具与引号",
+      "ids": "mark_arch mark_swoop mark_loop mark_marker mark_flow mark_both mark_dash mark_branch mark_sun mark_mint mark_rose mark_circle mark_underline mark_wave mark_brackets mark_rays mark_washi mark_dot mark_note mark_note_ice mark_bookmark mark_ribbon mark_clip mark_pin mark_quote_open mark_quote_close mark_quote_serif_open mark_quote_serif_close"
+    },
+    "status": {
+      "label": "编号、进度、风险与前后对照",
+      "ids": "mark_step_1 mark_step_2 mark_step_3 mark_step_4 mark_step_5 mark_step_6 mark_chapter_01 mark_chapter_02 mark_chapter_03 mark_chapter_04 mark_chapter_05 mark_chapter_06 mark_yes mark_no mark_done mark_active mark_alert mark_hold mark_waiting mark_blocked mark_before mark_after mark_old mark_new mark_vs mark_vs_coral mark_chevrons mark_change"
+    },
+    "decor": {
+      "label": "光晕、纸纹与几何装饰",
+      "ids": "mark_glow_blue mark_glow_peach mark_glow_lilac mark_paper_fiber mark_paper_grid mark_arc mark_dots mark_wave_corner"
+    },
+    "icons": {
+      "label": "图标 · 目标、证据、行动与状态",
+      "ids": "fas:bullseye fas:magnifying-glass fas:file-lines fas:clipboard-check fas:circle-check fas:list-check fas:check fas:arrow-right fas:triangle-exclamation fas:circle-exclamation fas:shield-halved fas:lock fas:flag fas:arrows-rotate fas:star fas:lightbulb fas:compass fas:clock fas:calendar fas:deadline"
+    },
+    "analysis": {
+      "label": "图标 · 经营、数据与技术",
+      "ids": "fas:chart-line fas:chart-bar fas:chart-pie fas:arrow-trend-up fas:arrow-trend-down fas:trophy fas:briefcase fas:building fas:coins fas:wallet fas:scale-balanced fas:handshake fas:globe fas:microchip fas:server fas:database fas:cloud fas:code fas:terminal fas:network-wired fas:layer-group fas:cubes fas:gears fas:gear fas:robot fas:brain fas:bug fas:rocket"
+    },
+    "factory": {
+      "label": "图标 · 制造、供应链与能源",
+      "ids": "fas:bolt fas:battery-full fas:car fas:industry fas:wrench fas:gauge-high fas:leaf fas:vision-scan fas:caliper fas:trace-code fas:root-cause fas:rework fas:conveyor fas:warehouse fas:pallet fas:mobile-robot fas:freight-truck fas:cargo-ship fas:delivery-check"
+    },
+    "team": {
+      "label": "图标 · 协作、培训与日常办公",
+      "ids": "fas:users fas:user fas:graduation-cap fas:book-open fas:house fas:location-dot fas:phone fas:envelope fas:office-folder fas:meeting-notes fas:pin-note fas:review-board fas:workshop fas:mail-send fas:team-chat fas:announcement fas:learning fas:tea-break fas:sprout"
+    }
+  },
+  "icons": {
+    "chart-line": "趋势折线",
+    "chart-bar": "柱状图",
+    "chart-pie": "饼图",
+    "arrow-trend-up": "增长趋势",
+    "arrow-trend-down": "下降趋势",
+    "bullseye": "目标",
+    "trophy": "奖杯",
+    "briefcase": "公文包",
+    "building": "办公楼",
+    "coins": "金币",
+    "wallet": "钱包",
+    "scale-balanced": "收支平衡",
+    "handshake": "合作",
+    "globe": "全球",
+    "microchip": "芯片",
+    "server": "服务器",
+    "database": "数据库",
+    "cloud": "云端",
+    "code": "代码",
+    "terminal": "终端",
+    "network-wired": "系统架构",
+    "layer-group": "分层",
+    "cubes": "模块",
+    "gears": "齿轮协作",
+    "gear": "设置",
+    "robot": "机器人",
+    "brain": "智能决策",
+    "bolt": "电力",
+    "battery-full": "动力电池",
+    "car": "汽车",
+    "industry": "工厂",
+    "wrench": "维修",
+    "gauge-high": "性能仪表",
+    "rocket": "火箭",
+    "shield-halved": "安全防护",
+    "lock": "权限管理",
+    "check": "确认",
+    "circle-check": "验收通过",
+    "triangle-exclamation": "风险提醒",
+    "circle-exclamation": "注意事项",
+    "bug": "程序缺陷",
+    "magnifying-glass": "搜索",
+    "clipboard-check": "检查表",
+    "list-check": "任务清单",
+    "users": "团队",
+    "user": "个人",
+    "graduation-cap": "毕业",
+    "book-open": "学习",
+    "lightbulb": "创意",
+    "compass": "方向",
+    "clock": "时间",
+    "calendar": "日历",
+    "flag": "里程碑",
+    "arrows-rotate": "循环更新",
+    "arrow-right": "下一步",
+    "file-lines": "文件",
+    "star": "收藏",
+    "leaf": "绿色低碳",
+    "house": "首页",
+    "location-dot": "位置",
+    "phone": "电话",
+    "envelope": "邮件",
+    "office-folder": "文件归档",
+    "meeting-notes": "会议纪要",
+    "pin-note": "便利贴",
+    "review-board": "评审看板",
+    "workshop": "共创工作坊",
+    "mail-send": "发送邮件",
+    "team-chat": "团队沟通",
+    "announcement": "通知",
+    "deadline": "截止日期",
+    "learning": "在线学习",
+    "tea-break": "茶歇",
+    "sprout": "成长",
+    "vision-scan": "视觉检测",
+    "caliper": "精密测量",
+    "trace-code": "追溯码",
+    "root-cause": "原因分析",
+    "rework": "返工",
+    "conveyor": "输送线",
+    "warehouse": "仓库",
+    "pallet": "托盘",
+    "mobile-robot": "搬运机器人",
+    "freight-truck": "货运卡车",
+    "cargo-ship": "货轮",
+    "delivery-check": "交付验收"
+  },
+  "uses": {
+    "fas:bullseye": "聚焦、指标",
+    "fas:file-lines": "原文、证据",
+    "fas:clipboard-check": "核对、验证",
+    "fas:circle-check": "完成、结果",
+    "fas:magnifying-glass": "查找、洞察",
+    "fas:gears": "自动化、联动",
+    "fas:layer-group": "分层、隔离",
+    "fas:terminal": "执行脚本",
+    "fas:code": "开发、接口",
+    "fas:shield-halved": "保护、合规",
+    "fas:list-check": "步骤、验收",
+    "fas:arrows-rotate": "迭代、闭环",
+    "fas:brain": "推理、判断",
+    "fas:database": "状态存储",
+    "fas:flag": "关键节点",
+    "fas:root-cause": "问题定位",
+    "vec_library": "检索、复用",
+    "vec_acceptance": "交付、完成",
+    "vec_handover": "责任边界",
+    "vec_tradeoff": "对比、取舍",
+    "vec_permission": "安全、授权",
+    "vec_archive": "记录、追溯",
+    "vec_innovation": "持续改进",
+    "vec_discussion": "协同、反馈",
+    "cut_08_shield_ok": "防护、验证",
+    "cut_20_analytics_lens": "检索、分析",
+    "cut_12_gears": "流程协作",
+    "cut_24_puzzle": "整合、协作",
+    "cut_34_database": "信息存储",
+    "cut_36_workflow": "编排、自动化",
+    "cut_10_target": "目标、聚焦",
+    "cut_22_hourglass": "时效、资源约束",
+    "cut_40_milestone_steps": "阶段推进",
+    "cut_41_quality_beacon": "风险提醒",
+    "ins_11": "模块化、解耦",
+    "ch_dark_09": "质量控制"
+  }
+}

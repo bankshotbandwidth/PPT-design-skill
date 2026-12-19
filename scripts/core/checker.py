@@ -20,6 +20,7 @@ from typing import Any
 from PIL import Image
 
 from ..shared.browser_engine import get_browser_launch_args, make_intranet_route_blocker
+from .layout_solver import sparse_body
 from .schema import (
     CheckIssue,
     page_heading,
@@ -1047,6 +1048,7 @@ def check_deck_full(
     spare = []
     small_images = []
     mixed_space = []
+    sparse = []
     dom_end = None
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
@@ -1076,6 +1078,9 @@ def check_deck_full(
                         readings = page.evaluate(SLIDE_DOM_INSPECTOR_JS)
                         if isinstance(readings, dict):
                             if pdata.get("pageType") == "content":
+                                span = sparse_body(pdata, readings.get("painted", {}))
+                                if span:
+                                    sparse.append(dict(page=pnum, **span))
                                 gap = _mixed_space(pdata, readings.get("painted", {}))
                                 if gap:
                                     mixed_space.append(dict(page=pnum, **gap))
@@ -1159,6 +1164,7 @@ def check_deck_full(
         "dom_ms": round(((dom_end or perf_counter()) - dom_start) * 1000, 1),
         **preview,
         **({"text_space": spare[:3]} if spare else {}),
+        **({"sparse_body": sorted(sparse, key=lambda s: s["span_pct"])[:6]} if sparse else {}),
         **({"mixed_space": sorted(mixed_space, key=lambda x: -x["empty_pct"])[:3]} if mixed_space else {}),
         **({"image_scale": sorted(small_images, key=lambda x: (-x["count"], x["scale"]))[:4]}
            if small_images else {}),

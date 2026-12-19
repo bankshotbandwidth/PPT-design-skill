@@ -37,6 +37,9 @@ CATEGORY_ALIASES = {
     "cutouts": "cutouts_png",
     "cutouts_png": "cutouts_png",
     "3d": "cutouts_png",
+    "mark": "marks",
+    "marks": "marks",
+    "排版辅助": "marks",
 }
 
 # Business & engineering synonym clusters so queries like "储能/大模型/降本/出海" reliably hit 3D cutouts & covers
@@ -85,20 +88,51 @@ PRECISION_INDUSTRIAL_CUTOUTS = {
     "cut_27_adas_highway", "cut_28_e_motor", "cut_29_offroad_suv", "cut_32_neural_net",
     "cut_33_dashboard", "cut_34_database", "cut_35_multi_device", "cut_36_workflow",
     "cut_41_quality_beacon", "cut_42_logistics", "cut_45_esg_leaf", "cut_49_headset", "cut_50_gateway",
+    "cut_52_agv",
 }
 FRIENDLY_CLAY_CUTOUTS = {
     "cut_04_rocket", "cut_10_target", "cut_23_paper_plane", "cut_24_puzzle",
     "cut_31_ai_agent", "cut_39_okr_calendar", "cut_40_milestone_steps", "cut_46_speech_bubbles",
 }
-PLAYFUL_QUERY_CUES = ("卡通", "吉祥物", "小机器人", "培训", "新人", "课程", "活动", "大赛", "比赛", "趣味", "火箭", "拼图", "纸飞机")
+PLAYFUL_QUERY_CUES = ("黏土", "粘土", "柔彩", "办公", "卡通", "吉祥物", "小机器人", "培训", "新人", "课程", "活动", "大赛", "比赛", "趣味", "火箭", "拼图", "纸飞机")
 
 
-def _cutout_style_tier(item_id: str) -> str:
+def _cutout_style_tier(item: dict[str, Any]) -> str:
+    if item.get("style_tier") in ("friendly", "precision", "editorial"):
+        return item["style_tier"]
+    item_id = item.get("id")
     if item_id in PRECISION_INDUSTRIAL_CUTOUTS:
         return "precision"
     if item_id in FRIENDLY_CLAY_CUTOUTS:
         return "friendly"
     return "editorial"
+
+ICON_KEYWORDS = {
+    "office-folder": ("归档", "文件夹", "文档管理"),
+    "meeting-notes": ("会议纪要", "周会", "例会"),
+    "pin-note": ("便签", "待办"),
+    "review-board": ("项目看板", "复盘", "项目管理"),
+    "workshop": ("汇报", "分享会", "讲座"),
+    "mail-send": ("邮件", "发送"),
+    "team-chat": ("沟通", "反馈", "讨论"),
+    "announcement": ("公告", "通知", "宣讲"),
+    "deadline": ("截止", "排期", "日程"),
+    "learning": ("培训", "学习", "课程"),
+    "tea-break": ("茶歇", "咖啡", "午间"),
+    "sprout": ("成长", "培养", "新人"),
+    "vision-scan": ("视觉检测", "机器视觉", "质检"),
+    "caliper": ("卡尺", "尺寸测量", "精密测量"),
+    "trace-code": ("追溯", "条码", "扫码"),
+    "root-cause": ("根因", "鱼骨图", "8d"),
+    "rework": ("返工", "复检", "整改"),
+    "conveyor": ("输送线", "产线", "流水线"),
+    "warehouse": ("仓库", "仓储"),
+    "pallet": ("托盘", "码垛"),
+    "mobile-robot": ("agv", "amr", "线边配送", "搬运机器人"),
+    "freight-truck": ("货运", "卡车", "陆运"),
+    "cargo-ship": ("滚装船", "出海", "海运"),
+    "delivery-check": ("签收", "交付", "验收"),
+}
 
 SCENARIO_DEFAULT_ICONS: dict[str, list[str]] = {
     "01-management-report": ["fas:chart-line", "fas:bullseye", "fas:arrow-trend-up", "fas:trophy", "fas:calendar", "fas:users", "fas:clipboard-check", "fas:flag"],
@@ -134,7 +168,7 @@ def _normalize_scenario(scenario: str | None) -> str:
 # Separate Latin words even at Chinese boundaries. Filenames, paths and scenario
 # codes are not descriptions. Only descriptive words from the ID are searchable.
 _WORD = re.compile(r"[a-z0-9]+|[一-鿿]+")
-_TERMS = {term for group in SYNONYM_GROUPS for term in group if term[0] >= "一" and len(term) >= 2}
+_TERMS = {term for group in (*SYNONYM_GROUPS, *ICON_KEYWORDS.values()) for term in group if term[0] >= "一" and len(term) >= 2}
 
 
 def _expand_tokens(query: str) -> tuple[list[str], list[str]]:
@@ -146,7 +180,7 @@ def _expand_tokens(query: str) -> tuple[list[str], list[str]]:
     return direct, list(related)
 
 
-def _matches(tokens: list[str], tag: str, words: set[str]) -> list[str]:
+def _matches(tokens: list[str] | tuple[str, ...], tag: str, words: set[str]) -> list[str]:
     return [t for t in tokens if (t in tag if t[0] >= "一" else t in words)]
 
 
@@ -211,8 +245,10 @@ def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[
         "tag": it.get("tag", it.get("name", "")),
         "tone": it.get("tone", ""),
     }
+    if cat == "marks":
+        compact["size"] = [it["width"], it["height"]]
     if cat == "cutouts_png":
-        compact["style_tier"] = _cutout_style_tier(item_id)
+        compact["style_tier"] = _cutout_style_tier(it)
     if it.get("accent"):
         compact["accent"] = it["accent"]
     if fallback:
@@ -263,21 +299,20 @@ def query_curated_media(
     *, palette: dict | None = None,
 ) -> list[dict[str, Any]]:
     """Query offline curated_media manifest with semantic synonym expansion & zero-empty fallback."""
-    if not MANIFEST_PATH.is_file():
+    mapped = CATEGORY_ALIASES.get((category or "").strip().lower())
+    # Small decorative elements are opt-in and never compete with scene images.
+    marks = mapped == "marks"
+    catalog = MANIFEST_PATH.parent / "marks" / "index.json" if marks else MANIFEST_PATH
+    if not catalog.is_file():
         return []
-    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    all_cats = ("covers_16x9", "chapters_16x9", "insets_4x3", "cutouts_png")
-    if category:
-        mapped = CATEGORY_ALIASES.get(category.strip().lower(), category.strip())
-        cats = (mapped,) if mapped in data else all_cats
-    else:
-        cats = all_cats
+    data = json.loads(catalog.read_text(encoding="utf-8"))
+    cats = (mapped,) if mapped else ("covers_16x9", "chapters_16x9", "insets_4x3", "cutouts_png")
 
     direct_tokens, syn_tokens = _expand_tokens(query or "")
     scen_q = _normalize_scenario(scenario)
     tone_q = (tone or "").strip().lower()
 
-    scored: list[tuple[bool, float, int, int, dict[str, Any]]] = []
+    scored: list[tuple[bool, bool, float, int, int, dict[str, Any]]] = []
     fallback_pool: list[tuple[float, int, dict[str, Any]]] = []
     order_idx = 0
 
@@ -298,13 +333,14 @@ def query_curated_media(
 
             tag_l = str(it.get("tag") or "").lower()
             words = set(_WORD.findall(tag_l + " " + str(it.get("id", "")).lower().partition("_")[2]))
-            words = {w for w in words if not w.isdigit()}
+            if not marks:
+                words = {w for w in words if not w.isdigit()}
 
             cool_bonus = 0.6 if (cat == "covers_16x9" and tone_q != "dark" and it.get("id") in COOL_LIGHT_COVERS) else 0.0
             scen_bonus = 1.2 if (scen_q and scen_match) else 0.0
             style_adj = 0.0
             if cat == "cutouts_png":
-                tier = _cutout_style_tier(str(it.get("id") or ""))
+                tier = _cutout_style_tier(it)
                 wants_playful = (scen_q == "06-education-training") or any(cue in (query or "").lower() for cue in PLAYFUL_QUERY_CUES)
                 if wants_playful:
                     style_adj = 0.9 if tier == "friendly" else (0.4 if tier == "editorial" else 0.0)
@@ -313,7 +349,7 @@ def query_curated_media(
             fallback_pool.append((-(scen_bonus + cool_bonus + style_adj), order_idx, _compact_item(cat, it, fallback=True)))
 
             direct = _matches(direct_tokens, tag_l, words)
-            related = _matches(syn_tokens, tag_l, words)
+            related = [] if marks else _matches(syn_tokens, tag_l, words)
             if direct_tokens and not (direct or related):
                 continue
             item = _compact_item(cat, it)
@@ -330,12 +366,17 @@ def query_curated_media(
                                    for k in ("primary", "accent") if palette.get(k))
                 except (ValueError, AttributeError):
                     pass
-            scored.append((not direct, -score, distance, order_idx, item))
+            # Exact cutout names should beat partial matches even on a formal theme.
+            exact = cat == "cutouts_png" and bool(direct) and (query or "").strip().lower() in tag_l
+            scored.append((not direct, not exact, -score, distance, order_idx, item))
 
     limit = max(1, min(20, int(top)))
     if scored:
         scored.sort()
         return [row[-1] for row in scored[:limit]]
+
+    if marks:
+        return []
 
     # Zero-empty fallback: always return best scenario/tone candidates so the agent never gives up on visuals
     fallback_pool.sort(key=lambda x: (x[0], x[1]))
@@ -361,7 +402,11 @@ def recommend_deck_media(
     # Pick 8 relevant offline vector icons
     icons = list(SCENARIO_DEFAULT_ICONS.get(scen_norm, SCENARIO_DEFAULT_ICONS["01-management-report"]))
     raw_tokens, syn_tokens = _expand_tokens(query or "")
-    extra_icons: list[str] = []
+    words = set(raw_tokens)
+    extra_icons = [
+        f"fas:{key}" for key, terms in ICON_KEYWORDS.items()
+        if _matches(terms, query or "", words)
+    ]
     for tk in raw_tokens + syn_tokens:
         for ik in ICON_PATHS:
             if len(tk) >= 2 and tk in ik.split("-"):

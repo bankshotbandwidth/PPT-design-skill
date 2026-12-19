@@ -1,0 +1,452 @@
+{
+  "marks": [
+    {
+      "id": "mark_arch",
+      "file": "marks/mark_arch.svg",
+      "tag": "上弧箭头 箭头与流程 弧形箭头 手绘箭头 指向",
+      "width": 240,
+      "height": 74
+    },
+    {
+      "id": "mark_swoop",
+      "file": "marks/mark_swoop.svg",
+      "tag": "下弧箭头 箭头与流程 弧形箭头 手绘箭头",
+      "width": 240,
+      "height": 80
+    },
+    {
+      "id": "mark_loop",
+      "file": "marks/mark_loop.svg",
+      "tag": "回旋箭头 箭头与流程 手绘箭头 循环 复盘",
+      "width": 240,
+      "height": 80
+    },
+    {
+      "id": "mark_marker",
+      "file": "marks/mark_marker.svg",
+      "tag": "笔触箭头 箭头与流程 手绘箭头 水平",
+      "width": 240,
+      "height": 60
+    },
+    {
+      "id": "mark_flow",
+      "file": "marks/mark_flow.svg",
+      "tag": "单向连接 箭头与流程 流程连接线 流程箭头 单向箭头",
+      "width": 240,
+      "height": 72
+    },
+    {
+      "id": "mark_both",
+      "file": "marks/mark_both.svg",
+      "tag": "双向连接 箭头与流程 流程连接线 双向箭头 协作",
+      "width": 240,
+      "height": 72
+    },
+    {
+      "id": "mark_dash",
+      "file": "marks/mark_dash.svg",
+      "tag": "虚线连接 箭头与流程 流程连接线 虚线箭头",
+      "width": 240,
+      "height": 72
+    },
+    {
+      "id": "mark_branch",
+      "file": "marks/mark_branch.svg",
+      "tag": "分支连接 箭头与流程 流程连接线 分叉箭头 分流",
+      "width": 230,
+      "height": 94
+    },
+    {
+      "id": "mark_sun",
+      "file": "marks/mark_sun.svg",
+      "tag": "柠檬黄荧光笔 标注与强调 荧光笔划线 高亮 色带",
+      "width": 278,
+      "height": 42
+    },
+    {
+      "id": "mark_mint",
+      "file": "marks/mark_mint.svg",
+      "tag": "薄荷绿荧光笔 标注与强调 荧光笔划线 高亮 色带",
+      "width": 278,
+      "height": 42
+    },
+    {
+      "id": "mark_rose",
+      "file": "marks/mark_rose.svg",
+      "tag": "珊瑚粉荧光笔 标注与强调 荧光笔划线 高亮 色带",
+      "width": 278,
+      "height": 42
+    },
+    {
+      "id": "mark_circle",
+      "file": "marks/mark_circle.svg",
+      "tag": "手绘圈选 标注与强调 重点圈选 手绘圆圈 椭圆 红圈",
+      "width": 288,
+      "height": 98
+    },
+    {
+      "id": "mark_underline",
+      "file": "marks/mark_underline.svg",
+      "tag": "双笔下划线 标注与强调 手绘下划线 双线",
+      "width": 284,
+      "height": 32
+    },
+    {
+      "id": "mark_wave",
+      "file": "marks/mark_wave.svg",
+      "tag": "波浪下划线 标注与强调 手绘下划线 波浪线",
+      "width": 280,
+      "height": 30
+    },
+    {
+      "id": "mark_brackets",
+      "file": "marks/mark_brackets.svg",
+      "tag": "重点方括号 标注与强调 重点圈选 标注框",
+      "width": 280,
+      "height": 94
+    },
+    {
+      "id": "mark_rays",
+      "file": "marks/mark_rays.svg",
+      "tag": "醒目三笔 标注与强调 强调线 手绘重点",
+      "width": 92,
+      "height": 86
+    },
+    {
+      "id": "mark_washi",
+      "file": "marks/mark_washi.svg",
+      "tag": "条纹胶带 便签与文具 和纸胶带",
+      "width": 232,
+      "height": 58
+    },
+    {
+      "id": "mark_dot",
+      "file": "marks/mark_dot.svg",
+      "tag": "点点胶带 便签与文具 和纸胶带",
+      "width": 232,
+      "height": 58
+    },
+    {
+      "id": "mark_note",
+      "file": "marks/mark_note.svg",
+      "tag": "奶黄便利贴 便签与文具 便签 便条 折角",
+      "width": 184,
+      "height": 154
+    },
+    {
+      "id": "mark_note_ice",
+      "file": "marks/mark_note_ice.svg",
+      "tag": "雾蓝便利贴 便签与文具 便签 便条 折角",
+      "width": 184,
+      "height": 154
+    },
+    {
+      "id": "mark_bookmark",
+      "file": "marks/mark_bookmark.svg",
+      "tag": "丝带书签 便签与文具 书签 标记",
+      "width": 84,
+      "height": 122
+    },
+    {
+      "id": "mark_ribbon",
+      "file": "marks/mark_ribbon.svg",
+      "tag": "横向书签 便签与文具 书签 旗帜",
+      "width": 178,
+      "height": 74
+    },
+    {
+      "id": "mark_clip",
+      "file": "marks/mark_clip.svg",
+      "tag": "蓝色回形针 便签与文具 曲别针 回形针",
+      "width": 78,
+      "height": 160
+    },
+    {
+      "id": "mark_pin",
+      "file": "marks/mark_pin.svg",
+      "tag": "珊瑚图钉 便签与文具 固定 大头针",
+      "width": 84,
+      "height": 118
+    },
+    {
+      "id": "mark_quote_open",
+      "file": "marks/mark_quote_open.svg",
+      "tag": "前引号 引号与引用 引用 金句",
+      "width": 110,
+      "height": 81
+    },
+    {
+      "id": "mark_quote_close",
+      "file": "marks/mark_quote_close.svg",
+      "tag": "后引号 引号与引用 引用 金句",
+      "width": 110,
+      "height": 81
+    },
+    {
+      "id": "mark_quote_serif_open",
+      "file": "marks/mark_quote_serif_open.svg",
+      "tag": "衬线前引号 引号与引用 引用 金句",
+      "width": 110,
+      "height": 81
+    },
+    {
+      "id": "mark_quote_serif_close",
+      "file": "marks/mark_quote_serif_close.svg",
+      "tag": "衬线后引号 引号与引用 引用 金句",
+      "width": 110,
+      "height": 81
+    },
+    {
+      "id": "mark_step_1",
+      "file": "marks/mark_step_1.svg",
+      "tag": "圆点序号1 序号与章节 数字序号 步骤 1",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_step_2",
+      "file": "marks/mark_step_2.svg",
+      "tag": "圆点序号2 序号与章节 数字序号 步骤 2",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_step_3",
+      "file": "marks/mark_step_3.svg",
+      "tag": "圆点序号3 序号与章节 数字序号 步骤 3",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_step_4",
+      "file": "marks/mark_step_4.svg",
+      "tag": "圆点序号4 序号与章节 数字序号 步骤 4",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_step_5",
+      "file": "marks/mark_step_5.svg",
+      "tag": "圆点序号5 序号与章节 数字序号 步骤 5",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_step_6",
+      "file": "marks/mark_step_6.svg",
+      "tag": "圆点序号6 序号与章节 数字序号 步骤 6",
+      "width": 96,
+      "height": 96
+    },
+    {
+      "id": "mark_chapter_01",
+      "file": "marks/mark_chapter_01.svg",
+      "tag": "章节编号01 序号与章节 大数字 章号 01",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_chapter_02",
+      "file": "marks/mark_chapter_02.svg",
+      "tag": "章节编号02 序号与章节 大数字 章号 02",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_chapter_03",
+      "file": "marks/mark_chapter_03.svg",
+      "tag": "章节编号03 序号与章节 大数字 章号 03",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_chapter_04",
+      "file": "marks/mark_chapter_04.svg",
+      "tag": "章节编号04 序号与章节 大数字 章号 04",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_chapter_05",
+      "file": "marks/mark_chapter_05.svg",
+      "tag": "章节编号05 序号与章节 大数字 章号 05",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_chapter_06",
+      "file": "marks/mark_chapter_06.svg",
+      "tag": "章节编号06 序号与章节 大数字 章号 06",
+      "width": 130,
+      "height": 86
+    },
+    {
+      "id": "mark_yes",
+      "file": "marks/mark_yes.svg",
+      "tag": "同意标识 状态标识 YES 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_no",
+      "file": "marks/mark_no.svg",
+      "tag": "否决标识 状态标识 NO 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_done",
+      "file": "marks/mark_done.svg",
+      "tag": "完成标识 状态标识 已完成 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_active",
+      "file": "marks/mark_active.svg",
+      "tag": "进行中标识 状态标识 进行中 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_alert",
+      "file": "marks/mark_alert.svg",
+      "tag": "风险预警标识 状态标识 有风险 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_hold",
+      "file": "marks/mark_hold.svg",
+      "tag": "暂缓标识 状态标识 已暂缓 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_waiting",
+      "file": "marks/mark_waiting.svg",
+      "tag": "待确认标识 状态标识 待确认 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_blocked",
+      "file": "marks/mark_blocked.svg",
+      "tag": "受阻标识 状态标识 受阻 状态",
+      "width": 200,
+      "height": 70
+    },
+    {
+      "id": "mark_before",
+      "file": "marks/mark_before.svg",
+      "tag": "改进前 前后对比 BEFORE 对照",
+      "width": 220,
+      "height": 76
+    },
+    {
+      "id": "mark_after",
+      "file": "marks/mark_after.svg",
+      "tag": "改进后 前后对比 AFTER 对照",
+      "width": 220,
+      "height": 76
+    },
+    {
+      "id": "mark_old",
+      "file": "marks/mark_old.svg",
+      "tag": "优化前 前后对比 优化前 对照",
+      "width": 220,
+      "height": 76
+    },
+    {
+      "id": "mark_new",
+      "file": "marks/mark_new.svg",
+      "tag": "优化后 前后对比 优化后 对照",
+      "width": 220,
+      "height": 76
+    },
+    {
+      "id": "mark_vs",
+      "file": "marks/mark_vs.svg",
+      "tag": "对决圆标 前后对比 VS 对照",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "id": "mark_vs_coral",
+      "file": "marks/mark_vs_coral.svg",
+      "tag": "对比圆标 前后对比 VS 对照",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "id": "mark_chevrons",
+      "file": "marks/mark_chevrons.svg",
+      "tag": "递进双箭头 前后对比 前后变化 对比箭头",
+      "width": 124,
+      "height": 84
+    },
+    {
+      "id": "mark_change",
+      "file": "marks/mark_change.svg",
+      "tag": "变化指向 前后对比 前后变化 对比箭头",
+      "width": 186,
+      "height": 78
+    },
+    {
+      "id": "mark_glow_blue",
+      "file": "marks/mark_glow_blue.svg",
+      "tag": "湖蓝光晕 背景与装饰 柔和渐变光晕 背景 氛围",
+      "width": 200,
+      "height": 200
+    },
+    {
+      "id": "mark_glow_peach",
+      "file": "marks/mark_glow_peach.svg",
+      "tag": "暖杏光晕 背景与装饰 柔和渐变光晕 背景 氛围",
+      "width": 200,
+      "height": 200
+    },
+    {
+      "id": "mark_glow_lilac",
+      "file": "marks/mark_glow_lilac.svg",
+      "tag": "丁香光晕 背景与装饰 柔和渐变光晕 背景 氛围",
+      "width": 200,
+      "height": 200
+    },
+    {
+      "id": "mark_paper_fiber",
+      "file": "marks/mark_paper_fiber.svg",
+      "tag": "亚麻纸肌理 背景与装饰 纸张肌理 纸纹 背景 纹理",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "id": "mark_paper_grid",
+      "file": "marks/mark_paper_grid.svg",
+      "tag": "方格纸肌理 背景与装饰 纸张肌理 纸纹 背景 纹理",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "id": "mark_arc",
+      "file": "marks/mark_arc.svg",
+      "tag": "同心扇形 背景与装饰 抽象几何装饰 页角",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "id": "mark_dots",
+      "file": "marks/mark_dots.svg",
+      "tag": "渐变点阵 背景与装饰 抽象几何装饰 点阵",
+      "width": 126,
+      "height": 72
+    },
+    {
+      "id": "mark_wave_corner",
+      "file": "marks/mark_wave_corner.svg",
+      "tag": "叠浪页角 背景与装饰 抽象几何装饰 波纹 页脚",
+      "width": 320,
+      "height": 100
+    }
+  ]
+}

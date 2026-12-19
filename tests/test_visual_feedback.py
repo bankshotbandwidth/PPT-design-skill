@@ -162,7 +162,7 @@ class VisualFeedback(unittest.TestCase):
         from scripts.core.patch_deck import review_compiled_pages
         deck = self.build([dict(slug="cover", macro="cover_editorial", title="智能座舱")])
         review, = review_compiled_pages(deck / "deck.pptd")["pages"]
-        self.assertIn("cockpit", review["alternatives"]["cutout"])
+        self.assertNotIn("alternatives", review)  # The author chooses, even for a direct tag match.
         _, pages, _ = validate_deck_static(deck)
         self.assertNotIn("image", [e.get("elementType") for e in pages[0][2]["elements"]])
 

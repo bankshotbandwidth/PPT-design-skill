@@ -219,6 +219,34 @@ def _box_padding(node):
     return (10., 12., 10., 12.) if painted else (6., 0., 6., 0.)
 
 
+def _open_row(children, widths, height):
+    """Give a single, unstyled row hierarchy when the tallest paragraph fits comfortably."""
+    if len(children) < 2 or min(widths) < 200 or height < 250:
+        return None
+    allowed = {"id", "type", "title", "body", "icon", "text_color", "muted_color", "accent_color"}
+    if any(c.keys() - allowed or c.get("type", "box") != "box" or not c.get("title")
+           or not c.get("body") for c in children):
+        return None
+    if any(c.get("icon") for c in children) and not all(c.get("icon") for c in children):
+        return None
+    # Reserve a separate line for author-selected icons. No guessed decoration.
+    icon = min(60., height * .15) if children[0].get("icon") else 0.
+    lead = icon * 1.45
+    for title, body in ((22, 17), (20, 16), (18, 14)):
+        if any(_est_text_w(str(c["title"]), title) > w * .88 or "\n" in str(c["title"])
+               for c, w in zip(children, widths)):
+            continue
+        lines = max(estimate_block_height(str(c["body"]), w * .90, body, body * 1.35)
+                    for c, w in zip(children, widths))
+        gap = title * .76
+        used = lead + math.ceil(title * 1.38) + 3 + gap + lines
+        if used <= height * .70:
+            top = (height - used) * .38
+            return [dict(c, title_size=title, body_size=body, padding=[top, 0, 6, 0],
+                         _lead_icon=icon, _text_gap=gap) for c in children]
+    return None
+
+
 def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> tuple[list[dict], float]:
     """Fit peer boxes together so the wordiest column constrains the shared type scale."""
     # A label and its explanation share a centreline. Never move an explicitly aligned row.
@@ -310,6 +338,64 @@ def estimate_block_height(text: str, width: float, size: float, leading: float) 
             lines += wraps
             used += span - wraps * width
     return math.ceil(lines * leading + (len(paragraphs) - 1) * size * .25)
+
+
+def sparse_body(page, painted=None):
+    """Measure the vertical span of ordinary text. A hint, never an export gate.
+
+    Compile estimates only auto-layout text. DOM verification uses painted line
+    extents and can assess manual text too, independent of the text frame height.
+    """
+    if (page.get("pageType") != "content" or not page.get("bodyBounds")
+            or page.get("macro") in ("quote_manifesto", "chapter_divider", "closing_loop")
+            or (page.get("background") or {}).get("type") == "image"):
+        return None
+    x, y, w, h = page["bodyBounds"]
+    if h <= 0 or w <= 0:
+        return None
+    spans, sizes = [], []
+    for el in page["elements"]:
+        key = el["elementId"]
+        if key.startswith(("footer_", "header_", "so_what_", "watermark_")) or key in (
+                "action_title", "page_subtitle", "kicker", "motif_bar", "brand_logo"):
+            continue
+        left, top, width, height = el["bounds"]
+        if top + height <= y or top >= y+h or left + width <= x or left >= x+w:
+            continue
+        kind = el["elementType"]
+        if kind != "text":
+            if (kind in ("chart", "table") or kind == "line" and any(el.get("arrow") or [])
+                    or kind in ("icon", "image") and height >= h * .12
+                    or kind == "shape" and not key.endswith(("_bg", "_panel", "_frame"))
+                    and height >= h * .15 and width >= w * .08):
+                return None
+            continue
+        content = el.get("content") or {}
+        text = str(content.get("text") or "").strip()
+        if not text:
+            continue
+        size = float(content.get("fontSize") or 0)
+        if size >= 26 or content.get("style") in ("$quote", "$bigNum"):
+            return None
+        if painted is None:
+            if not size or not el.get("layoutBounds") or content.get("align", [])[-1:] != ["top"]:
+                return None
+            bottom = top + estimate_block_height(text, max(1, width), size, size * 1.35)
+        else:
+            if key not in painted:
+                return None
+            _, top, _, bottom = painted[key]
+        spans.append((max(y, top), min(y+h, bottom)))
+        sizes.append(size)
+    if len(spans) < 2:
+        return None
+    above = (min(t for t, _ in spans)-y)/h
+    below = (y+h-max(b for _, b in spans))/h
+    span = 1 - above - below
+    if span > .38 or min(above, below) < .16:
+        return None
+    return dict(span_pct=round(100*span), top_pct=round(100*above), bottom_pct=round(100*below),
+                flat_type=bool(min(sizes) and max(sizes) < 1.2 * min(sizes)))
 
 
 def fit_rows(available: float, minima: list[float]) -> list[float]:
@@ -755,11 +841,14 @@ class LayoutSolver:
             if not children:
                 return
 
+            fluid = (parent_dark is None and not any(k in node for k in
+                      ("bounds", "title", "padding", "fill", "surface", "border", "connectors", "connect")))
             if ntype == "row":
                 gap = _label_gap(self.labels, children, "width", iw, float(node.get("gap", 14.0)))
                 widths = _distribute_sizes(iw, children, gap, "width")
                 children = _align_text_columns(children, widths, ih)
-                children, scale = _fit_peer_row(children, widths, ih)
+                peers = _open_row(children, widths, ih) if fluid else None
+                children, scale = (peers, 1.) if peers else _fit_peer_row(children, widths, ih)
                 cx = ix
                 for ch, cw in zip(children, widths):
                     self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark, type_scale=scale)
@@ -779,9 +868,13 @@ class LayoutSolver:
                 nrows = max(1, math.ceil(len(children) / cols))
                 cw = (iw - gap * (cols - 1)) / cols
                 ch_h = (ih - rgap * (nrows - 1)) / nrows
-                children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
-                if nrows == 1 and all(c.get("title") and c.get("body") and not c.get("metric") for c in children):
-                    children, _ = _fit_peer_row(children, [cw] * len(children), ch_h)
+                peers = _open_row(children, [cw] * cols, ch_h) if fluid and len(children) == cols else None
+                if peers:
+                    children = peers
+                else:
+                    children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
+                    if nrows == 1 and all(c.get("title") and c.get("body") and not c.get("metric") for c in children):
+                        children, _ = _fit_peer_row(children, [cw] * len(children), ch_h)
                 for idx, ch in enumerate(children):
                     r = idx // cols
                     c = idx % cols
@@ -885,7 +978,8 @@ class LayoutSolver:
             tx = ix
             tw = iw
             if icon_name:
-                ic_sz = min(18.0, max(13.0, t_fs + 3.0))
+                lead_icon = node.get("_lead_icon")
+                ic_sz = lead_icon or min(18.0, max(13.0, t_fs + 3.0))
                 self.elements.append({
                     "elementId": f"{prefix}_icon",
                     "elementType": "icon",
@@ -893,8 +987,11 @@ class LayoutSolver:
                     "iconName": icon_name,
                     "fill": {"type": "solid", "color": accent_col if not dark_fill else "#FFFFFF"},
                 })
-                tx = ix + ic_sz + 7.0
-                tw = max(12.0, iw - ic_sz - 7.0)
+                if lead_icon:
+                    cur_y += ic_sz * 1.45
+                else:
+                    tx = ix + ic_sz + 7.0
+                    tw = max(12.0, iw - ic_sz - 7.0)
             if badge_txt:
                 bw_pill = min(tw * 0.42, max(40.0, _est_text_w(badge_txt, 9.5) + 14.0))
                 self.elements.append({
@@ -945,7 +1042,7 @@ class LayoutSolver:
                         "align": [h_al, v_al],
                     },
                 })
-                cur_y += t_h + 4.0 + extra
+                cur_y += t_h + node.get("_text_gap", 4.0) + extra
 
         # Body or concise list lines
         rem_h = max(12.0, by + bh - pb - cur_y)

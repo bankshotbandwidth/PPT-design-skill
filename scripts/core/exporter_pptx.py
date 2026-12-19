@@ -378,6 +378,82 @@ def _png_picture_bytes(path):
     raise ValueError("Missing PNG end chunk")
 
 
+def _curated_vector_group(slide, source: Path, bounds, mode, position):
+    """Keep flat SVG illustrations editable, including unmodified deck-local copies."""
+    if source.match("vec_*.svg"):
+        folder = "insets_4x3"
+    elif source.match("mark_*.svg"):
+        folder = "marks"
+    else:
+        return None
+    master = SKILL_ROOT / "assets" / "curated_media" / folder / source.name
+    if not master.is_file() or master.is_symlink() or source.stat().st_size != master.stat().st_size:
+        return None
+    raw = master.read_bytes()
+    if source != master and source.read_bytes() != raw:
+        return None
+    svg = etree.fromstring(raw, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+    if not len(svg) or set(svg.attrib) != {"width", "height", "viewBox"}:
+        return None
+    # Only our shipped SVG dialect reaches this point. Do not interpret external SVG.
+    ns = "{http://www.w3.org/2000/svg}"
+    fills = {}
+    layers = []
+    for child in svg:
+        if child.tag == ns + "defs":
+            for gradient in child.findall(ns + "radialGradient"):
+                fills["url(#" + gradient.get("id") + ")"] = {
+                    "type": "gradient", "gradientType": "radial",
+                    "stops": [{"color": s.get("stop-color"), "alpha": float(s.get("stop-opacity", 1)),
+                               "position": float(s.get("offset"))} for s in gradient.findall(ns + "stop")],
+                }
+        elif child.tag == ns + "text" and child.text:
+            layers.append((child, None))
+        elif child.tag == ns + "path" and child.get("d") and set(child.attrib) <= {"d", "fill", "fill-opacity"}:
+            color = child.get("fill", "")
+            fill = fills.get(color)
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                fill = {"type": "solid", "color": color, "alpha": float(child.get("fill-opacity", 1))}
+            if not fill:
+                return None
+            layers.append((child, fill))
+        else:
+            return None
+    if not layers:
+        return None
+    left, top, vw, vh = map(float, svg.get("viewBox").split())
+    x, y, w, h = bounds
+    if left or top or vw <= 0 or vh <= 0 or (mode == "cover" and abs(w * vh - h * vw) > .01):
+        return None
+    if mode == "contain":
+        scale = min(w / vw, h / vh)
+        fx, fy = parse_fit_position(position)
+        x, y = x + (w - vw * scale) * fx, y + (h - vh * scale) * fy
+        w, h = vw * scale, vh * scale
+    group = slide.shapes.add_group_shape()
+    group.name = source.stem
+    for layer, fill in layers:
+        if fill is None:
+            # Keep short labels editable. The center is in SVG viewBox coordinates.
+            cx, cy = float(layer.get("x")) / vw, float(layer.get("y")) / vh
+            size = float(layer.get("font-size")) * min(w / vw, h / vh)
+            half = min(cx, 1 - cx) * w
+            box = group.shapes.add_textbox(Pt(x + cx*w - half), Pt(y + cy*h - .65*size),
+                                           Pt(2*half), Pt(1.3*size))
+            clear_default_effects_ooxml(box._element)
+            _write_rich_text_frame(box.text_frame, layer.text,
+                                   {"fontSize": size, "color": layer.get("fill"), "bold": True,
+                                    "lineHeightPx": size * 1.18}, ["center", "middle"], False, {})
+            continue
+        shape = group.shapes.add_shape(MSO_SHAPE.RECTANGLE, Pt(x), Pt(y), Pt(w), Pt(h))
+        clear_default_effects_ooxml(shape._element)
+        props = shape._element.spPr
+        set_custom_svg_geometry(props, [vw, vh], layer.get("d"))
+        apply_fill_ooxml(props, fill, {})
+        apply_border_ooxml(props, None, {})
+    return group
+
+
 def _native_png_placement(path, bounds, position, mask=None):
     """Return the painted rectangle and optional native mask, or None for raster clipping."""
     if path.suffix.lower() != ".png":
@@ -630,6 +706,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
     blank_layout = prs.slide_layouts[6]
     svg_pool = _SvgRasterizerPool()
     media_count = 0
+    vector_count = 0
     skipped_images: list[str] = []
     used_fonts: set[str] = set()
 
@@ -789,6 +866,14 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                 if img_p is not None:
                     fit_mode, fit_pos = image_fill_fit(el)
                     crop = el.get("crop")
+                    if (img_p.suffix.lower() == ".svg" and not crop and not el.get("cropShape")
+                            and not el.get("rotation") and not el.get("border")
+                            and not el.get("shadow") and float(el.get("opacity", 1)) == 1):
+                        group = _curated_vector_group(slide, img_p, (bx, by, bw, bh), fit_mode, fit_pos)
+                        if group is not None:
+                            _apply_morph_anchor_name(group, el)
+                            vector_count += 1
+                            continue
                     placement = None
                     if (fit_mode == "contain" and not crop
                             and not el.get("rotation") and not el.get("border")):
@@ -966,10 +1051,12 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
             # Count references, not distinct files. Multiple shapes can share one picture.
             counts = {"native_charts": 0, "native_tables": 0}
             embedded = 0
+            vectors = 0
             for slide_part in slides:
                 xml = etree.fromstring(package.read(slide_part))
                 counts["native_charts"] += sum(1 for _ in xml.iter(qn("c:chart")))
                 counts["native_tables"] += sum(1 for _ in xml.iter(qn("a:tbl")))
+                vectors += sum(1 for g in xml.iter(qn("p:grpSp")) if g.find(".//" + qn("a:custGeom")) is not None)
                 refs = [blip.get(qn("r:embed")) for blip in xml.iter(qn("a:blip"))]
                 if refs:
                     folder, filename = posixpath.split(slide_part)
@@ -981,6 +1068,10 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                         if target not in package.NameToInfo or not package.getinfo(target).file_size:
                             raise ValueError(f"Missing embedded image in {slide_part}: {rid}")
                     embedded += len(refs)
+            if vectors != vector_count:
+                raise ValueError("Saved PPTX vector count does not match the deck")
+            if vectors:
+                counts["native_illustrations"] = vectors
             if embedded != media_count:
                 raise ValueError("Saved PPTX image count does not match the deck")
             if report is not None:
@@ -1038,7 +1129,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
         report.update({
             "pages": len(loaded_pages),
             **counts,
-            "media_count": media_count,
+            "media_count": media_count + vector_count,
             "skipped_images": skipped_images,
             "fonts": sorted(used_fonts),
         })

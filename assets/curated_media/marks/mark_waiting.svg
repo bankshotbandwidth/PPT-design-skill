@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="70" viewBox="0 0 200 70">
+<path fill="#E5EAF4" d="M34 2H166Q198 2 198 34V36Q198 68 166 68H34Q2 68 2 36V34Q2 2 34 2Z"/>
+<path fill="#48566D" d="M15 35A21 21 0 1 1 57 35A21 21 0 1 1 15 35Z"/>
+<path fill="#FFFFFF" d="M23.2 35A2.8 2.8 0 1 1 28.8 35A2.8 2.8 0 1 1 23.2 35Z"/>
+<path fill="#FFFFFF" d="M33.2 35A2.8 2.8 0 1 1 38.8 35A2.8 2.8 0 1 1 33.2 35Z"/>
+<path fill="#FFFFFF" d="M43.2 35A2.8 2.8 0 1 1 48.8 35A2.8 2.8 0 1 1 43.2 35Z"/>
+<text x="122" y="35" dy=".35em" text-anchor="middle" font-family="Arial, Microsoft YaHei, sans-serif" font-size="30" font-weight="bold" fill="#48566D">待确认</text>
+</svg>

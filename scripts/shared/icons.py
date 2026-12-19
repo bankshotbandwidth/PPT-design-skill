@@ -83,6 +83,32 @@ ICON_PATHS: Dict[str, str] = {
     "location-dot": '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     "phone": '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>',
     "envelope": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    # Everyday office work
+    "office-folder": '<path d="M2 18V5H9L12 8H21V11 M2 19L5 11H22L19 19Z"/>',
+    "meeting-notes": '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7H7 M3 12H7 M3 17H7 M11 8H16 M11 12H16 M11 16H14"/>',
+    "pin-note": '<path d="M13 3L21 11 M14 4L7 9L4 9L15 20V17L20 10 M9 15L3 21"/>',
+    "review-board": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4V20 M15 4V20 M5 8H6 M5 12H6 M12 8H12.2 M18 8H19 M18 12H19 M18 16H19"/>',
+    "workshop": '<path d="M2 4H22 M4 4V17H20V4 M12 17V21 M9 22L12 20L15 22 M8 12L11 9L14 12L17 8"/>',
+    "mail-send": '<path d="M2 10L22 3L15 22L11 14L2 10Z M11 14L22 3"/>',
+    "team-chat": '<path d="M13 14H9L4 18V14H2V4H16V10 M9 16V18H15L20 22V18H22V10H16 M6 8H11"/>',
+    "announcement": '<path d="M3 9H9L18 4V18L9 14H3Z M9 9V14L11 21H7L5 14 M21 9V13"/>',
+    "deadline": '<path d="M9 21H3V5H20V9 M3 9H20 M7 3V6 M16 3V6 M16 14V17L18 18"/><circle cx="16" cy="17" r="5"/>',
+    "learning": '<path d="M2 8L12 3L22 8L12 13Z M6 11V17Q12 22 18 17V11 M22 9V16"/>',
+    "tea-break": '<path d="M3 9H17V13Q17 19 12 19H8Q3 19 3 13Z M17 10H19C23 10 23 16 17 16 M2 22H20 M7 6L6 3 M13 6L12 3"/>',
+    "sprout": '<path d="M12 21V14Q12 4 22 4Q22 14 12 14 M12 17Q2 17 2 8Q12 8 12 17 M5 21H19"/>',
+    # Inspection, quality review and fulfilment
+    "vision-scan": '<path d="M3 8V3H8 M16 3H21V8 M21 16V21H16 M8 21H3V16 M4 12Q12 2 20 12Q12 22 4 12Z"/><circle cx="12" cy="12" r="2"/>',
+    "caliper": '<path d="M3 3V15L6 19V8H21V5H3 M11 5V3 M11 8V19L14 15V8 M17 8V10 M20 8V10"/>',
+    "trace-code": '<path d="M3 8V4H7 M17 4H21V8 M3 16V20H7 M17 20H21V16 M7 9V15 M10 9V15 M14 9V15 M17 9V15"/>',
+    "root-cause": '<path d="M2 12H22 M5 5L10 12L5 19 M12 5L17 12L12 19 M2 5H5 M2 19H5 M9 5H12 M9 19H12"/>',
+    "rework": '<path d="M3 10A9 9 0 0 1 18 5L21 8 M21 3V8H16 M21 14A9 9 0 0 1 6 19L3 16 M3 21V16H8 M8 12L11 15L16 10"/>',
+    "conveyor": '<rect x="2" y="13" width="20" height="6" rx="3"/><path d="M7 13V4H17V13 M12 4V7 M6 16h.01 M12 16h.01 M18 16h.01 M6 19V21 M18 19V21"/>',
+    "warehouse": '<path d="M2 21V8L12 3L22 8V21H2Z M6 21V11H18V21 M6 14H18 M6 17H18"/>',
+    "pallet": '<path d="M2 18H22 M4 18V21 M12 18V21 M20 18V21 M3 15V9H21V15H3Z M12 9V15 M7.5 9V3H16.5V9 M12 3V5"/>',
+    "mobile-robot": '<rect x="2" y="11" width="20" height="7" rx="2"/><path d="M6 11V4H18V11 M10 4V6H14V4 M6 18V20H8V18 M16 18V20H18V18 M6 14.5H9 M17 14.5h.01"/>',
+    "freight-truck": '<path d="M4 17H2V5H14V17H8 M14 9H18L22 13V17H20 M14 13H22 M14 17H16"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/>',
+    "cargo-ship": '<path d="M6 17L2 12L12 9L22 12L18 17 M12 9V16 M5 11V6H19V11 M9 6V3H15V6 M2 20Q5 22 8 19Q12 22 16 19Q19 22 22 20"/>',
+    "delivery-check": '<path d="M12 22L3 17V7L12 2L21 7V12 M3 7L12 12L21 7 M12 12V22 M7.5 4.5L16.5 9.5 M15 18L17.5 20.5L22 15.5"/>',
 }
 
 ALIASES = {

@@ -416,10 +416,13 @@ slides:
 
 
 def test_p1_visual_upgrade_features() -> None:
-    """Verify P1 features: 24 transparent cutouts, 5 native vector infographic macros, arch/cutout/badge & auto_palette."""
+    """Verify P1 features: transparent cutouts, 5 native vector infographic macros, arch/cutout/badge & auto_palette."""
     manifest = json.loads((ROOT / "assets" / "curated_media" / "manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest.get("cutouts_png", [])) == 50, "Expected 50 transparent PNG cutouts"
-    assert manifest.get("total") == 156, f"Expected total=156, got {manifest.get('total')}"
+    groups = ("covers_16x9", "chapters_16x9", "insets_4x3", "cutouts_png")
+    files = [item["file"] for group in groups for item in manifest[group]]
+    assert len(manifest["cutouts_png"]) >= 65
+    assert manifest["total"] == len(files) == len(set(files)) >= 200
+    assert all((ROOT / "assets" / "curated_media" / file).is_file() for file in files)
     assert (ROOT / "assets" / "curated_media" / "cutouts_sheet.jpg").exists()
 
     d = WORK / "p1_showcase_deck"

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="70" viewBox="0 0 200 70">
+<path fill="#FFE2E8" d="M34 2H166Q198 2 198 34V36Q198 68 166 68H34Q2 68 2 36V34Q2 2 34 2Z"/>
+<path fill="#BD3043" d="M15 35A21 21 0 1 1 57 35A21 21 0 1 1 15 35Z"/>
+<path fill="#FFFFFF" d="M24 27L28 23L36 31L44 23L48 27L40 35L48 43L44 47L36 39L28 47L24 43L32 35Z"/>
+<text x="122" y="35" dy=".35em" text-anchor="middle" font-family="Arial, Microsoft YaHei, sans-serif" font-size="30" font-weight="bold" fill="#BD3043">受阻</text>
+</svg>

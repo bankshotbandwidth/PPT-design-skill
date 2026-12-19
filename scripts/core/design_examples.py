@@ -302,7 +302,7 @@ def example_result(root: Path, names: list[str]) -> dict:
         brands = {key: spec["name"] for key, spec in load_brand_registry().get("brands", {}).items()}
         return {"ok": True, "available": sorted(choices), "variants": ALLOWED_VARIANTS, "usage": USAGE,
                 "gallery": "assets/themes/design_gallery.jpg",
-                "media": "example --query 关键词 -o choices.jpg → read_image 看构图与素材，返回 image / cutout 内页组合。可加 --theme 编号取色板，版式名放前面，--spec 批查字段，--text 放入原文要点",
+                "media": "media --category catalog 看分类，按页意选 image / cutout 和图标。兼容 example --query 关键词 -o choices.jpg 看构图，--text 放入原文要点",
                 "brands": brands, "themes": [
             {"number": i, "id": key, "name": data["name"]}
             for i, (key, data) in enumerate(load_themes().items(), 1)
@@ -318,7 +318,9 @@ def example_result(root: Path, names: list[str]) -> dict:
         examples[name] = {"source": source, "blueprint": {**data, "slides": [slide]}}
     result = {"ok": not unknown, "examples": examples}
     if quick:
+        from ..shared.media_catalog import menu
         result.update(_quick_guide(choices))
+        result["media_groups"] = menu()
     macros = list(dict.fromkeys(s.get("macro", "layout" if "layout" in s else "canvas")
                                for e in examples.values() for s in e["blueprint"]["slides"]))
     usage = {m: USAGE[m] for m in macros if m in USAGE}
