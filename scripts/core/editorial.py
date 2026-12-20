@@ -171,6 +171,8 @@ def _series(spec, page, top, bottom, dark, meta, header):
         out.append({"elementId": f"series_img_{i+1}", "elementType": "image", "bounds": list(box),
                     "src": item["image"], "fit": make_image_fit(mode, item.get("image_position"))})
 
+    body_size = 13
+
     def caption(i, x, width, size):
         # Measure the whole group first. The same block can sit above, below or beside its picture.
         item = items[i]
@@ -190,8 +192,8 @@ def _series(spec, page, top, bottom, dark, meta, header):
             lines.append(_text(f"series_tag_{i+1}", (x, 0, tag_w - 5, 26), tag, tag_size, accent, bold=True))
         body = str(item["body"]).strip() if item.get("body") is not None else ""
         if body:
-            bh = estimate_block_height(body, width, 13, 13 * meta["body_leading"]) + 6
-            lines.append(_text(f"series_body_{i+1}", (x, th + 6, width, bh), body, 13, muted, wrap=True))
+            bh = estimate_block_height(body, width, body_size, body_size * meta["body_leading"]) + 6
+            lines.append(_text(f"series_body_{i+1}", (x, th + 6, width, bh), body, body_size, muted, wrap=True))
             th += 6 + bh
         return lines, th
 
@@ -269,11 +271,18 @@ def _series(spec, page, top, bottom, dark, meta, header):
     story = layout == "storyboard"
     gap = 7 if story else 20
     width = (864 - (n - 1) * gap) / n
-    captions = [caption(i, 48 + i * (width + gap), width - (9 if story else 0),
-                        16 if n == 4 else 18) for i in range(n)]
-    ih = height - max(ch for _, ch in captions) - 16
+    # If a small change keeps the whole caption row on one line, avoid short tails.
+    longest = max(_est_text_w(item.get("body"), 1) for item in items)
+    single = int((width - (9 if story else 0)) / max(1, longest))
+    start = 20 - n
+    for body_size in range(single if start - 3 <= single < start else start, 12, -1):
+        captions = [caption(i, 48 + i * (width + gap), width - (9 if story else 0),
+                            body_size + 4) for i in range(n)]
+        ih = height - max(ch for _, ch in captions) - 16
+        if ih >= height * .53:
+            break
     if story:
-        ih = min(ih, height * .65)
+        ih = min(ih, height * .65, max(70, height - max(ch for _, ch in captions) - 42))
     for i, (lines, ch) in enumerate(captions):
         above = not story and i % 2 == 1
         x = 48 + i * (width + gap)

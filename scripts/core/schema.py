@@ -76,6 +76,62 @@ def cell_attributes(cell, table, styles, row, col, count):
     return result
 
 
+def table_display_rows(el, colors):
+    """Apply the same status emphasis to plain three-line cells in both backends."""
+    rows = el.get("rows") or []
+    if el.get("style") != "$threeLine" or len(rows) < 2:
+        return rows
+    if any(len(row) != len(rows[0]) or any(
+            isinstance(c, dict) and ("rowSpan" in c or "colSpan" in c) for c in row)
+            for row in rows):
+        return rows
+
+    def text(cell):
+        return str(cell.get("text", "") if isinstance(cell, dict) else cell).strip()
+
+    columns = [i for i, h in enumerate(rows[0]) if text(h).endswith("状态")]
+    if len(columns) != 1:
+        return rows
+    col = columns[0]
+    # Match the stated outcome only. Never derive a failure from a low number or a substring.
+    good = {"达标", "正常", "通过", "已完成", "已闭环"}
+    late = {"滞后", "逾期", "延期", "异常", "未达标", "不通过", "阻塞"}
+    active = {"进行中", "爬坡中", "验证中", "待确认"}
+    known = good | late | active
+    if not any(text(row[col]) in known for row in rows[1:]):
+        return rows
+    bg = colors.get("bg", "#FFFFFF")
+    dark = contrast_ratio(bg, "#FFFFFF") >= 4.5
+
+    def ink(token, light_ink, dark_ink):
+        tone = colors.get(token)
+        return tone if tone and contrast_ratio(tone, bg) >= 4.5 else (light_ink if dark else dark_ink)
+
+    danger = ink("danger", "#FFABA5", "#A61B22")
+    success = ink("success", "#6EE7B7", "#006B50")
+    progress = ink("warning", "#FFD27D", "#955000")
+    center = ["center", "middle"]
+    result = []
+    for i, row in enumerate(rows):
+        status = text(row[col])
+        if i and status not in known:
+            result.append(row)
+            continue
+        cells = [dict(c) if isinstance(c, dict) else {"text": str(c)} for c in row]
+        target = cells[col]
+        target.setdefault("align", center)
+        if i and not {"fill", "color", "textStyle", "bold"}.intersection(target):
+            target["bold"] = True
+            if status in late:
+                target.update(fill={"type": "solid", "color": danger}, color=bar_label_color(danger))
+                if col and not {"fill", "color", "textStyle", "bold"}.intersection(cells[0]):
+                    cells[0].update(bold=True, color=danger)
+            else:
+                target["color"] = success if status in good else progress
+        result.append(cells)
+    return result
+
+
 def chart_order(el):
     """Both backends start a mixed chart with the column plot. Preserve order within a plot."""
     series = el.get("series") or []
@@ -125,6 +181,39 @@ def bar_label_color(fill: str) -> str:
 def show_combo_values(values: list[str]) -> bool:
     # Apply the existing native label density policy to both renderers.
     return len(values) < 7 and (len(values) < 5 or max(map(len, values)) < 5)
+
+
+def combo_label_sizes(el):
+    """Size a simple column/line pair within the narrowest bar and plot height."""
+    series = el.get("series") or []
+    rows = (el.get("data") or {}).get("rows") or []
+    if len(series) != 2 or {s.get("type") for s in series} != {"bar", "line"} or not rows:
+        return 8.5, 9.5
+    width, height = el["bounds"][2:]
+    # Reserve both axes and allow for Office's default gap between columns.
+    inner = (width - 96) * .38 / len(rows) - 8
+    digits = max((len(str(v)) for row in rows for v in row if isinstance(v, (int, float))), default=0)
+    size = min(14, int(height / 21), int(inner / max(3, .65 * (digits + 1))))
+    return max(8.5, size), max(9.5, size)
+
+
+def chart_reading_size(el):
+    """Shared point-label size for plain, single-series plots with space to grow."""
+    series = el.get("series") or []
+    rows = (el.get("data") or {}).get("rows") or []
+    if len(series) != 1 or not rows or series[0].get("type", "bar") not in ("line", "bar"):
+        return 9
+    axis = el.get("yAxis") or {}
+    if not isinstance(axis, dict) or axis.get("type") == "category" or any(
+            el.get(k) or series[0].get(k) for k in ("stack", "growth_bridge", "growthBridge",
+                                                  "target_line", "targetLine", "yAxisIndex")):
+        return 9
+    width, height = el["bounds"][2:]
+    # Budget for the widest label, category or value, including wide glyphs.
+    longest = max((sum(1 if ord(c) > 127 else .62 for c in str(value))
+                   for row in rows for value in row), default=0)
+    slot = (width - 72) / len(rows)
+    return max(9, min(17, int(height / 16), int(slot / max(4, longest + 1))))
 
 
 def chart_range(values: list[float], secondary: bool = False) -> tuple[float, float]:

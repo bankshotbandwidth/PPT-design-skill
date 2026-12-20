@@ -30,11 +30,11 @@ from ..shared.browser_engine import (
 )
 from ..shared.icons import get_icon_svg
 from .schema import (
-    DEFAULT_CHART_PALETTE, RICH_TEXT, cell_attributes, text_attributes, chart_order, waterfall_geometry,
+    DEFAULT_CHART_PALETTE, RICH_TEXT, cell_attributes, table_display_rows, text_attributes, chart_order, waterfall_geometry,
     chart_hole_percent,
     chart_series_color,
     lower_line_labels,
-    chart_range,
+    chart_range, chart_reading_size, combo_label_sizes,
     page_heading,
     secondary_series,
     secondary_scale,
@@ -576,7 +576,7 @@ def _render_table_el(el: dict[str, Any], theme: dict[str, Any], deck_root: Path)
 
     cwidths = el.get("columnWidths") or []
     rheights = el.get("rowHeights") or []
-    rows = el.get("rows") or []
+    rows = table_display_rows(el, tc)
     nrows = len(rows)
 
     colgroup = "".join(f'<col style="width:{w*100:.2f}%">' for w in cwidths)
@@ -677,11 +677,13 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
 
     # Floating callout bubbles over bars are disabled for WYSIWYG parity with PPTX export (prevents label collision)
     hl_callouts = {}
-    top_pad = 30 if title_txt else 14
+    reading = chart_reading_size(el)
+    top_pad = (30 if title_txt else 14) + (reading - 9) * 2
     legend_cfg = el.get("legend", True)
     show_legend = legend_cfg is not False and (not isinstance(legend_cfg, dict) or legend_cfg.get("show", True))
     series_types_all = {str(s.get("type", "bar")) for s in series}
     mixed = {"bar", "line"} <= series_types_all
+    bar_size, line_size = combo_label_sizes(el)
     has_dual_axis = any(secondary_series(s, mixed) for s in series)
     if has_dual_axis:
         # A point can be exactly on the top tick. Reserve the label ascent above it.
@@ -694,7 +696,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
 
     parts: list[str] = []
     if title_txt:
-        parts.append(f'<text x="4" y="18" font-size="13" font-weight="700" fill="{text_col}">{html_lib.escape(title_txt)}</text>')
+        parts.append(f'<text x="4" y="{max(18, reading+3)}" font-size="{max(13, reading+1)}" font-weight="700" fill="{text_col}">{html_lib.escape(title_txt)}</text>')
 
     first_type = series[0].get("type", "bar")
     is_horiz_bar = (first_type == "bar") and ((el.get("yAxis") or {}).get("type") == "category")
@@ -977,7 +979,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             tv = vmin + (vmax - vmin) * ti / 4.0
             ty = _y_pos(tv)
             parts.append(f'<line x1="{left_pad}" y1="{ty:.1f}" x2="{left_pad + plot_w}" y2="{ty:.1f}" stroke="{grid_col}" stroke-width="0.6" stroke-dasharray="3,3"/>')
-            parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="end" fill="{muted_col}">{tv:.0f}</text>')
+            parts.append(f'<text x="{left_pad - 6}" y="{ty + 3:.1f}" font-size="{max(10, reading-5)}" text-anchor="end" fill="{muted_col}">{tv:.0f}</text>')
             if axis:
                 stv = svmin + (svmax - svmin) * ti / 4.0
                 parts.append(f'<text x="{left_pad + plot_w + 6}" y="{ty + 3:.1f}" font-size="10" text-anchor="start" fill="{muted_col}">{axis.label(stv)}</text>')
@@ -996,7 +998,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
             is_hl_cat = bool(hl_cats) and cat in hl_cats
             cat_fill = text_col if is_hl_cat else muted_col
             cat_fw = ' font-weight="700"' if is_hl_cat else ""
-            parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="10.5"{cat_fw} text-anchor="middle" fill="{cat_fill}">{html_lib.escape(cat)}</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{top_pad + plot_h + 16:.1f}" font-size="{max(10.5, reading-3)}"{cat_fw} text-anchor="middle" fill="{cat_fill}">{html_lib.escape(cat)}</text>')
 
         lower_labels = lower_line_labels(el)
         # Draw bar series
@@ -1054,9 +1056,9 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                         continue
                     if has_dual_axis and bar_h >= 22:
                         ink = bar_label_color(bar_fill)
-                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{base_y - 8:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{ink}">{val:g}</text>')
+                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{base_y - 8:.1f}" font-size="{bar_size}" font-weight="700" text-anchor="middle" fill="{ink}">{val:g}</text>')
                     else:
-                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="9.5" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
+                        parts.append(f'<text x="{x0 + bw_i/2 - 1:.1f}" y="{y_top - 4:.1f}" font-size="{max(9.5, reading)}" font-weight="{lbl_fw}" text-anchor="middle" fill="{lbl_fill}">{val:g}</text>')
                     # Focus callout pill + downward pointer arrow above highlighted bar
                     if bar_idx == 0 and cat_name in hl_callouts:
                         ctext = hl_callouts[cat_name]
@@ -1110,7 +1112,7 @@ def _render_chart_svg(el: dict[str, Any], theme: dict[str, Any]) -> str:
                     for ci, (x, y, val) in zip(point_ids, pts):
                         label_y = y + 15 if (s_idx, ci) in lower_labels else y - 8
                         parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.8" fill="#FFFFFF" stroke="{col}" stroke-width="2.2"/>')
-                        parts.append(f'<text x="{x:.1f}" y="{label_y:.1f}" font-size="9.5" font-weight="700" text-anchor="middle" fill="{col}">{line_axis.label(val) if line_axis else format(val, "g")}</text>')
+                        parts.append(f'<text x="{x:.1f}" y="{label_y:.1f}" font-size="{max(line_size, reading)}" font-weight="700" text-anchor="middle" fill="{col}">{line_axis.label(val) if line_axis else format(val, "g")}</text>')
 
         # Optional target_line threshold overlay (dashed horizontal benchmark + collision-free top-right header pill)
         tl_cfg = el.get("target_line") or el.get("targetLine")

@@ -77,29 +77,19 @@ slides:
   # 6. KPI 指标行 kpi_editorial_row（metrics 上限 4；delta 可省略；底部 takeaway 与 so_what 二选一）
   - slug: kpi_board
     macro: kpi_editorial_row
-    kicker: "01 · 量化达成"
-    title: "核心性能与成本指标全面超额达成年度目标"
-    subtitle: "统计口径：2026 Q1–Q4 生产集群 P99 实测均值"
-    tags: ["性能突破", "降本增效"]
+    title: "时延达标，吞吐量比目标少 200 次/秒"
     metrics:
       - value: "18 ms"
-        label: "端到端推理时延"
-        delta: "-46%"
-        note: "核心链路 P99 稳定低于 20 ms 阈值。"
-        icon: "fas:bolt"
-      - value: "3.4x"
-        label: "集群有效吞吐"
-        delta: "+240%"
-        note: "显存池化与动态合批显著抬升吞吐。"
-        icon: "fas:microchip"
-      - value: "99.99%"
-        label: "核心服务可用性"
-        delta: "0 重大故障"
-        note: "多活容灾演练实现秒级自动切流。"
-        icon: "fas:shield-halved"
-    takeaway_label: "核心结论"
-    takeaway: "统一平台底座已在 6 个生产集群稳定运行，单位算力成本较年初下降 31%。"
-    source: "来源：内部性能监控平台年度汇总"
+        label: "P99 响应时延"
+        delta: "上限 20 ms，低于上限 2 ms"
+        note: "较上轮缩短 4 ms"
+      - value: "3,800 次/秒"
+        label: "峰值吞吐量"
+        delta: "目标 4,000 次/秒，达成率 95%"
+        note: "较上轮增加 600 次/秒"
+    takeaway_label: "测试条件"
+    takeaway: "两轮均使用同一批请求与相同设备，错误率保持在 0.1%。"
+    source: "模拟压测数据"
 
   # 7. 左图右洞察 chart_left_insights（左原生 Excel 图表，右大数+insights 上限 4）
   - slug: chart_trend

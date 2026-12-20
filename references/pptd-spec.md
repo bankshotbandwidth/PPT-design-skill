@@ -73,7 +73,7 @@ effects:
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
 - `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，左栏可放 image，右栏 items 与 cutout 二选一）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
-- `kpi_editorial_row` 支持 1–4 项 `metrics: [{value, label, delta, note, icon}]`，以及 `takeaway_label, takeaway`（或 `so_what`）和 `source`。并列指标沿用原横排，可用 `pill_deltas`。有一个明确结论时才加 `hero: {value, label, note}`，每条证据放回各自的 `metrics` 项，变化量用普通文字。主数字默认居左，可选 `variant: hero_right` 或 `hero_left`。没有 `hero` 时保留并列排版，不会自动提升第一项。
+- `kpi_editorial_row` 支持 1–4 项 `metrics: [{value, label, delta, note, icon}]`，以及 `takeaway_label, takeaway`（或 `so_what`）和 `source`。同级读数横排，共用能放下最长项的字号。目标和差距写在各自 note，变化写 delta，可用 `pill_deltas`。增减本身不代表好坏。有一个明确结论时才加 `hero: {value, label, note}`，每条证据放回各自的 `metrics` 项，变化量用普通文字。主数字默认居左，可选 `variant: hero_right` 或 `hero_left`。没有 `hero` 时保留并列排版，不会自动提升第一项。
 
 主数字须提供 `value` 和 `label`，`note` 可省略。将正负号、小数位和单位写入带引号的原值，区分百分比与百分点。核对分母、基期、统计口径和来源，程序不推算主数字。数字背景只用于需要强调的短数值。完整同材料对照见 `references/metric-evidence-example.yaml`。
 
@@ -120,6 +120,7 @@ items:
 ```
 - `timeline_horizontal`：阶段时间轴，支持 `variant: horizontal（横向箭头轴）| vertical_steps（纵向阶梯编号流，适合详述）`；字段：`variant, stages: [{time, title, desc, highlight}]`（上限 5 阶段）
 - `table_three_line`：极简三线表 + 底部建议条；字段：`headers: [str], rows: [[str]], columnWidths: [float](和为 1.0), note`
+  - 表头用“状态”或“达成状态”等以“状态”结尾的名称。仅有一列状态时，常见明确结果会自动区分。达标用绿色，滞后突出对象名与状态底色，爬坡中用琥珀色。保留原词，未提供状态时不要猜测。
 - `architecture_layers` 默认使用平面分层，可选 `variant: isometric`。字段为 `layers: [{name, highlight, modules: [str | {name, detail}]}]`。说明统一写 `detail`，只有显式指定变体时才兼容 `desc`（上限 4 层、每层上限 5 模块）
 - `image_left_points` 按 `variant: image_left`（默认）或 `image_right` 选择主图位置，透明主体还可用 `contour`。用户提供的普通主图默认完整显示，图库照片保留原来构图。照片需要铺满时写 `image_fit: cover`，指定形状遮罩仍默认铺满。图片、窗口、图注和角标共同换位，保留图片方向。字段包括 `image, image_fit: cover|contain|fill, image_position: center|top|bottom|..., image_shape: arch|pill|roundRect|ellipse|cutout, image_frame: window, frame_title, image_caption, floating_badge: {value, label, color}, points: [{heading, body}]`（上限 5 条）。底板可选 `rectangle`（默认）、`circle` 或 `none`。前两者可配 `color`，省略时取主题主色。对照样例见 `references/product-showcase-example.yaml`。
 

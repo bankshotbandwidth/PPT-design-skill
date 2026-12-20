@@ -24,6 +24,7 @@ from .deck_writer import compose_slide_page, staged_deck, write_compiled_deck
 from .layout_solver import (
     _est_text_w as _estimate_text_width_pt,
     estimate_block_height,
+    compact_reading_size, reading_size, metric_size, format_metric as _format_metric_unit_html,
     fit_rows,
     validate_blueprint_null_keys,
     validate_layout_inputs,
@@ -39,7 +40,7 @@ from .layout_variants import (
     expand_timeline_variant,
     expand_toc_variant,
     image_points_layout,
-    expand_metric_evidence,
+    expand_metric_evidence, metric_row_layout,
     reserve_title_space,
     resolve_macro_variant,
 )
@@ -91,11 +92,6 @@ def _cap_items(
     )
 
 
-_METRIC_UNIT_RE = re.compile(
-    r"^([~≈±+\-¥$€]?\s*\d[\d,.\s/~–—-]*?(?:[kKmMbBtT](?=\s+[a-zA-Z])|[×xX+]+(?=\s+[\u4e00-\u9fff]))?)"
-    r"(\s*(?:[%‰×xX+]+|/[a-zA-Z\u4e00-\u9fff]+|[a-zA-Z]+(?:[\s/][a-zA-Z]+)?[\+]*|[\u4e00-\u9fff]{1,4}[\+$%‰+]*))$"
-)
-
 _PROTECTED_CJK_COMPOUNDS = {
     "底座", "规划", "方案", "复盘", "大赛", "边界", "跃迁", "演进", "升级", "架构",
     "平台", "报告", "体系", "战略", "创新", "闭环", "攻坚", "治理", "协同", "生态",
@@ -104,25 +100,6 @@ _PROTECTED_CJK_COMPOUNDS = {
     "基地", "中心", "工程", "研发", "管理", "系统", "产线", "工厂", "质量", "品质",
     "技术", "产品", "数据", "智能", "安全", "能源", "汽车", "电动", "制造", "经营",
 }
-
-
-def _format_metric_unit_html(raw_val: Any, base_fs: float) -> str:
-    """Split hero KPI numerals and trailing units into dual-scale inline typography while preserving exact plain text."""
-    s = str(raw_val if raw_val is not None else "").strip()
-    if not s or "<" in s or ">" in s:
-        return s
-    m = _METRIC_UNIT_RE.match(s)
-    if not m:
-        return s
-    num_part, unit_part = m.group(1), m.group(2)
-    unit_stripped = unit_part.strip()
-    if not unit_stripped or any(ch.isdigit() for ch in unit_stripped):
-        return s
-    # Keep single compact symbols (%, ×, +) slightly larger (0.56x) and word/CJK units crisp (0.48x)
-    ratio = 0.56 if all(ch in "%‰×xX+" for ch in unit_stripped) else 0.48
-    unit_fs = round(max(12.5, float(base_fs) * ratio), 1)
-    import html as _html
-    return f'<p>{_html.escape(num_part)}<span style="font-size:{unit_fs:g}px;">{_html.escape(unit_part)}</span></p>'
 
 
 def _balance_display_title(raw_title: Any, font_size: float, box_w: float) -> str:
@@ -800,28 +777,36 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     # Keep thesis, supporting text and optional artwork inside the same available field.
     cutout = spec.get("cutout")
     metric = str(spec.get("left_metric") or "").strip()
-    thesis = _balance_display_title(spec.get("left_heading"), 18, 232)
     body = str(spec.get("left_body") or "").strip()
     leading = deck_meta["body_leading"]
-    thesis_h = estimate_block_height(thesis, 226, 18, 24) + 4 if thesis else 0
-    body_h = estimate_block_height(body, 216, 13, 13 * leading) + 4 if body else 0
-    used = (68 if metric else 0) + thesis_h + (body_h + 10 if body else 0)
+    for body_fs in range(18, 12, -1):
+        thesis_fs = body_fs + 5
+        thesis = _balance_display_title(spec.get("left_heading"), thesis_fs, 232)
+        thesis_h = estimate_block_height(thesis, 226, thesis_fs, thesis_fs * 1.34) + 4 if thesis else 0
+        body_h = estimate_block_height(body, 216, body_fs, body_fs * leading) + 4 if body else 0
+        used = thesis_h + (body_h + 10 if body else 0)
+        room = field_h - used - (154 if cutout else 32)
+        if room >= (100 if metric else 0):
+            break
+    metric_fs = metric_size([metric], 232, max(48, min(84, (room - 8) / 1.28)))
+    metric_h = round(metric_fs * 1.28)
+    used += metric_h + 8 if metric else 0
     y = top_y + (18 if cutout else max(12, (field_h - used) / 2))
     if metric:
-        els.append(_stage_text("left_metric", [64, y, 232, 58], _format_metric_unit_html(metric, 48),
-                               "$bigNum", 48, "$primary", leading=1))
+        els.append(_stage_text("left_metric", [64, y, 232, metric_h], _format_metric_unit_html(metric, metric_fs),
+                               "$bigNum", metric_fs, "$primary", leading=1))
         els[-1]["content"]["wrap"] = False
-        y += 68
+        y += metric_h + 8
     if thesis:
         els.append(_stage_text("left_thesis", [64, y, 232, thesis_h], thesis,
-                               "$heading", 18, "$primary", leading=1.33))
+                               "$heading", thesis_fs, "$primary", leading=1.33))
         y += thesis_h
     if body:
         # Let natural line breaks use slack. Reserve real height for supplied artwork.
         free = bot_y - y - 24
         body_h = max(20, min(body_h + 12, free - 84) if cutout else free)
         els.append(_stage_text("left_body", [64, y + 10, 232, body_h], body,
-                               "$body", 13, "$muted", leading=leading, valign="top"))
+                               "$body", body_fs, "$muted", leading=leading, valign="top"))
         y += body_h + 10
     if cutout:
         els.append({"elementId": "left_cutout", "elementType": "image",
@@ -830,14 +815,19 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
 
     # Centre each heading with its own evidence. A long point can borrow spare height.
     points = _cap_items(list(spec.get("points") or []), 5, deck_meta, page_num, "asymmetric_3_7", "points")
-    rows = []
-    for i, point in enumerate(points, 1):
-        pt = point if isinstance(point, dict) else {"heading": point}
-        head = str(pt.get("heading") or "")
-        detail = str(pt.get("body") or "")
-        head_h = estimate_block_height(head, 480, 16, 21) + 3 if head else 0
-        detail_h = estimate_block_height(detail, 480, 12.5, 12.5 * leading) + 2 if detail else 0
-        rows.append((str(pt.get("tag", f"{i:02d}")), head, detail, head_h, detail_h))
+    preferred = compact_reading_size((str(p.get("body") or "") for p in points if isinstance(p, dict)), 486, 18)
+    for detail_fs in (*range(preferred, 13, -1), 12.5):
+        head_fs = detail_fs + 4
+        rows = []
+        for i, point in enumerate(points, 1):
+            pt = point if isinstance(point, dict) else {"heading": point}
+            head = str(pt.get("heading") or "")
+            detail = str(pt.get("body") or "")
+            head_h = estimate_block_height(head, 480, head_fs, head_fs * 1.3) + 3 if head else 0
+            detail_h = estimate_block_height(detail, 480, detail_fs, detail_fs * leading) + 2 if detail else 0
+            rows.append((str(pt.get("tag", f"{i:02d}")), head, detail, head_h, detail_h))
+        if sum(max(26, h + d + 4) + 12 for *_, h, d in rows) <= field_h:
+            break
     heights = fit_rows(field_h, [max(26, h + d + 4) + 12 for *_, h, d in rows])
     y = top_y
     for i, ((tag, head, detail, head_h, detail_h), row_h) in enumerate(zip(rows, heights), 1):
@@ -846,11 +836,11 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
                                "$heading", 15 if len(tag) > 3 else 18, "$accent"))
         if head:
             els.append(_stage_text(f"pt_head_{i}", [426, start, 486, head_h], head,
-                                   "$heading", 16, "$text", leading=1.3))
+                                   "$heading", head_fs, "$text", leading=1.3))
         if detail:
             body_y = start + head_h + (4 if head else 0)
             els.append(_stage_text(f"pt_body_{i}", [426, body_y, 486, max(20, y + row_h - body_y - 5)],
-                                   detail, "$body", 12.5, "$muted", leading=leading, valign="top"))
+                                   detail, "$body", detail_fs, "$muted", leading=leading, valign="top"))
         y += row_h
         if i < len(rows):
             els.append({"elementId": f"pt_rule_{i}", "elementType": "line",
@@ -889,65 +879,58 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
     gap = 14.0
     col_w = (864.0 - gap * (n - 1)) / n
     takeaway_txt = str(spec.get("takeaway") or spec.get("so_what") or spec.get("synthesis") or "").strip()
-    card_h = 330.0
+    tk_h = 0
     if takeaway_txt:
-        needed = estimate_block_height(takeaway_txt, 718, 13, 13 * deck_meta["body_leading"])
-        tk_h = min(92, max(64, needed + 16))
-        card_h = min(282, 492 - top_y - 18 - tk_h)
-
+        for tk_size in (18, 16, 14, 13):
+            needed = estimate_block_height(takeaway_txt, 704, tk_size, tk_size * deck_meta["body_leading"])
+            if needed <= 76:
+                break
+        tk_h = min(96, max(64, needed + 20))
+    card_h = 492 - top_y - (18 + tk_h if tk_h else 0)
     if hero is not None:
-        card_h = 492 - top_y - (18 + tk_h if takeaway_txt else 0)
         els.extend(expand_metric_evidence(variant, hero, metrics, top_y, top_y + card_h,
                                           deck_meta, _format_metric_unit_html))
+    elif metrics:
+        # All peers share a baseline and line reservations, including optional notes.
+        inner_w = col_w - 24
+        label_fs, kpi_fs, note_fs, label_h, val_h, delta_h, offset = metric_row_layout(
+            metrics, inner_w, card_h, deck_meta["body_leading"])
 
     for i, m in enumerate(metrics if variant == "row" else ()):
         x = 48.0 + i * (col_w + gap)
-        inner_x = x + 18.0
-        inner_w = col_w - 36.0
-
-        # Tonal surface field per KPI column (clean elevation + projector-safe 0.6pt hairline)
-        els.append({
-            "elementId": f"kpi_bg_{i+1}",
-            "elementType": "shape",
-            "bounds": [round(x, 1), top_y, round(col_w, 1), card_h],
-            "shapeName": "rect",
-            "fill": _surface_field_fill(deck_meta, elevated=True),
-            "border": _surface_field_border(deck_meta, elevated=True),
-        })
-
-        # Top 3pt structural bar + optional vector icon
-        bar_col = "$primary" if i == 0 else "$accent"
-        els.append({
-            "elementId": f"kpi_top_{i+1}",
-            "elementType": "shape",
-            "bounds": [round(x, 1), top_y, round(col_w, 1), 3],
-            "shapeName": "rect",
-            "fill": {"type": "solid", "color": bar_col},
-        })
+        inner_x = x + 12
+        label_y = top_y + offset
+        value_y = label_y + label_h + 4
+        detail_y = value_y + val_h + 6
+        bar_col = "$darkAccent" if deck_meta.get("is_dark_theme") else "$primary"
+        if i:
+            els.append({"elementId": f"kpi_rule_{i+1}", "elementType": "line",
+                        "bounds": [x - gap / 2, top_y + 12, 1, card_h - 24],
+                        "viewBox": [1, card_h - 24], "points": f"0,0 0,{card_h - 24}",
+                        "border": {"style": "solid", "width": .85, "color": "$line"}})
         has_icon = bool(m.get("icon"))
         if has_icon:
             els.append({
                 "elementId": f"kpi_icon_{i+1}",
                 "elementType": "icon",
-                "bounds": [round(inner_x + inner_w - 22, 1), top_y + 14, 20, 20],
+                "bounds": [round(inner_x + inner_w - 22, 1), label_y + 2, 20, 20],
                 "iconName": str(m["icon"]),
                 "fill": {"type": "solid", "color": bar_col},
             })
         els.append({
             "elementId": f"kpi_label_{i+1}",
             "elementType": "text",
-            "bounds": [round(inner_x, 1), top_y + 16, round(inner_w - (28 if has_icon else 0), 1), 22],
-            "content": {"style": "$muted", "fontSize": 12, "bold": True, "text": str(m.get("label", "")), "align": ["left", "top"]},
+            "bounds": [round(inner_x, 1), label_y, round(inner_w - (28 if has_icon else 0), 1), label_h],
+            "content": {"style": "$heading", "fontSize": label_fs, "bold": True, "text": str(m.get("label", "")), "align": ["left", "top"]},
         })
-        kpi_fs = 42 if n <= 3 else 34
         els.append({
             "elementId": f"kpi_val_{i+1}",
             "elementType": "text",
-            "bounds": [round(inner_x, 1), top_y + 46, round(inner_w, 1), 60],
+            "bounds": [round(inner_x, 1), value_y, round(inner_w, 1), val_h],
             "content": {
                 "style": "$bigNum",
                 "fontSize": kpi_fs,
-                "color": "$primary",
+                "color": bar_col,
                 "text": _format_metric_unit_html(m.get("value", ""), kpi_fs),
                 "align": ["left", "middle"],
                 "wrap": False,
@@ -955,17 +938,17 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
         })
         if m.get("delta"):
             delta_s = str(m["delta"])
-            d_col = "$danger" if delta_s.startswith("-") else "$success"
+            d_col = bar_col
             if spec.get("pill_deltas", False):
                 p_els, _ = _make_pastel_pill(
                     f"kpi_delta_pill_{i+1}",
                     delta_s,
                     inner_x,
-                    top_y + 110,
+                    detail_y,
                     color=d_col,
                     bg_alpha=0.12,
-                    font_size=11.0,
-                    height=22.0,
+                    font_size=min(15, note_fs),
+                    height=delta_h - 4,
                     min_w=56.0,
                     max_w=inner_w,
                 )
@@ -974,16 +957,16 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
                 els.append({
                     "elementId": f"kpi_delta_{i+1}",
                     "elementType": "text",
-                    "bounds": [round(inner_x, 1), top_y + 112, round(inner_w, 1), 22],
-                    "content": {"style": "$heading", "fontSize": 12, "color": d_col, "text": delta_s, "align": ["left", "top"]},
+                    "bounds": [round(inner_x, 1), detail_y, round(inner_w, 1), delta_h - 3],
+                    "content": {"style": "$heading", "fontSize": note_fs, "color": d_col, "text": delta_s, "align": ["left", "top"]},
                 })
         if m.get("note"):
-            note_h = max(68.0, card_h - 152.0)
+            note_h = top_y + card_h - detail_y - delta_h
             els.append({
                 "elementId": f"kpi_note_{i+1}",
                 "elementType": "text",
-                "bounds": [round(inner_x, 1), top_y + 140, round(inner_w, 1), round(note_h, 1)],
-                "content": {"style": "$body", "fontSize": 12, "color": "$muted", "text": str(m["note"]), "align": ["left", "top"]},
+                "bounds": [round(inner_x, 1), detail_y + delta_h, round(inner_w, 1), round(note_h, 1)],
+                "content": {"style": "$body", "fontSize": note_fs, "color": "$text", "text": str(m["note"]), "align": ["left", "top"]},
             })
 
     # Compact bottom synthesis takeaway band (consistent with _make_synthesis_strip, no oversized empty box)
@@ -993,8 +976,7 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
             "elementId": "takeaway_bg",
             "elementType": "shape",
             "bounds": [48, tk_y, 864, tk_h],
-            "shapeName": "roundRect",
-            "adjustments": [5000],
+            "shapeName": "rect",
             "fill": _surface_field_fill(deck_meta, elevated=True),
             "border": _surface_field_border(deck_meta, elevated=True),
         })
@@ -1009,13 +991,13 @@ def _expand_kpi_editorial_row(spec: dict[str, Any], page_num: int, total_pages: 
             "elementId": "takeaway_tag",
             "elementType": "text",
             "bounds": [66, tk_y + 10, 108, tk_h - 20],
-            "content": {"style": "$kicker", "fontSize": 11, "text": str(spec.get("takeaway_label") or spec.get("so_what_label") or "核心结论"), "align": ["left", "middle"]},
+            "content": {"style": "$kicker", "fontSize": 14, "text": str(spec.get("takeaway_label") or spec.get("so_what_label") or "核心结论"), "align": ["left", "middle"]},
         })
         els.append({
             "elementId": "takeaway_body",
             "elementType": "text",
             "bounds": [178, tk_y + 8, 718, tk_h - 16],
-            "content": {"style": "$body", "fontSize": 13, "text": takeaway_txt, "align": ["left", "middle"]},
+            "content": {"style": "$body", "fontSize": tk_size, "text": takeaway_txt, "align": ["left", "middle"]},
         })
 
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
@@ -1043,60 +1025,46 @@ def _expand_chart_left_insights(spec: dict[str, Any], page_num: int, total_pages
         "border": {"style": "solid", "width": 0.75, "color": "$line"},
     })
 
-    if spec.get("callout_number"):
-        els.append({
-            "elementId": "callout_num",
-            "elementType": "text",
-            "bounds": [616, top_y + 4, 296, 56],
-            "content": {"style": "$bigNum", "fontSize": 44, "text": _format_metric_unit_html(spec["callout_number"], 44), "align": ["left", "top"], "wrap": False},
-        })
-        if spec.get("callout_label"):
-            els.append({
-                "elementId": "callout_lbl",
-                "elementType": "text",
-                "bounds": [616, top_y + 62, 296, 22],
-                "content": {"style": "$muted", "fontSize": 12, "bold": True, "text": str(spec["callout_label"]), "align": ["left", "top"]},
-            })
-        ins_y = top_y + 98
-    else:
-        ins_y = top_y + 6
-
     insights = _cap_items(list(spec.get("insights") or []), 4, deck_meta, page_num, "chart_left_insights", "insights")
-    n = max(1, len(insights))
-    row_h = (bot_y - ins_y) / n
-    for i, ins in enumerate(insights):
-        y = ins_y + i * row_h
-        ih = ins.get("heading", "") if isinstance(ins, dict) else ""
-        ib = ins.get("body", "") if isinstance(ins, dict) else str(ins)
-        if ih:
-            els.append({
-                "elementId": f"ins_h_{i+1}",
-                "elementType": "text",
-                "bounds": [616, y + 4, 296, 22],
-                "content": {"style": "$heading", "fontSize": 13.5, "color": "$primary", "text": ih, "align": ["left", "top"]},
-            })
-            els.append({
-                "elementId": f"ins_b_{i+1}",
-                "elementType": "text",
-                "bounds": [616, y + 28, 296, max(24, row_h - 36)],
-                "content": {"style": "$body", "fontSize": 12, "color": "$muted", "text": ib, "align": ["left", "top"]},
-            })
-        else:
-            els.append({
-                "elementId": f"ins_b_{i+1}",
-                "elementType": "text",
-                "bounds": [616, y + 6, 296, max(24, row_h - 14)],
-                "content": {"style": "$body", "fontSize": 12.5, "text": ib, "align": ["left", "top"]},
-            })
-        if i < n - 1:
-            els.append({
-                "elementId": f"ins_r_{i+1}",
-                "elementType": "line",
-                "bounds": [616, y + row_h - 6, 296, 1],
-                "viewBox": [296, 1],
-                "points": "0,0 296,0",
-                "border": {"style": "solid", "width": 0.5, "color": "$line"},
-            })
+    rows = [(item.get("heading", ""), item.get("body", "")) if isinstance(item, dict)
+            else ("", str(item)) for item in insights]
+    number = spec.get("callout_number")
+    label = str(spec.get("callout_label") or "") if number else ""
+    leading = deck_meta["body_leading"]
+    # Prefer a slightly smaller common scale when it saves whole lines in narrow captions.
+    captions = [label, *(body for _, body in rows)]
+    start = compact_reading_size(captions, 296, 18)
+    for size in range(start, 11, -1):
+        num_fs = metric_size([number], 296, 3.5 * size) if number else 0
+        num_h = round(num_fs * 1.34)
+        label_h = estimate_block_height(label, 290, size, size * 1.4) + 4 if label else 0
+        ins_y = top_y + num_h + label_h + (16 if number else 6)
+        heads = [estimate_block_height(h, 290, size + 2, (size + 2) * 1.35) + 4 if h else 0
+                 for h, _ in rows]
+        minima = [hh + estimate_block_height(b, 290, size, size * leading) + 14
+                  for hh, (_, b) in zip(heads, rows)]
+        if sum(minima) <= bot_y - ins_y:
+            break
+    if number:
+        els.append(_stage_text("callout_num", [616, top_y + 4, 296, num_h],
+                               _format_metric_unit_html(number, num_fs), "$bigNum", num_fs, "$primary"))
+        els[-1]["content"]["wrap"] = False
+        if label:
+            els.append(_stage_text("callout_lbl", [616, top_y + 4 + num_h, 296, label_h],
+                                   label, "$heading", size, "$text", leading=1.35))
+
+    y = ins_y
+    for i, ((head, detail), hh, rh) in enumerate(zip(rows, heads, fit_rows(bot_y - ins_y, minima)), 1):
+        if head:
+            els.append(_stage_text(f"ins_h_{i}", [616, y + 4, 296, hh], head,
+                                   "$heading", size + 2, "$primary", leading=1.35, valign="top"))
+        els.append(_stage_text(f"ins_b_{i}", [616, y + 4 + hh, 296, max(18, rh - hh - 10)],
+                               detail, "$body", size, "$text", leading=leading, valign="top"))
+        y += rh
+        if i < len(rows):
+            els.append({"elementId": f"ins_r_{i}", "elementType": "line",
+                        "bounds": [616, y - 2, 296, 1], "viewBox": [296, 1], "points": "0,0 296,0",
+                        "border": {"style": "solid", "width": .5, "color": "$line"}})
 
     els.extend(synth_els)
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
@@ -1110,6 +1078,14 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
     panel_h = bot_y - top_y
     left = spec.get("left") or {}
     right = spec.get("right") or {}
+
+    columns = [[(item.get("heading", ""), item.get("body", "")) if isinstance(item, dict)
+                else ("", str(item)) for item in (col.get("items") or [])] for col in (left, right)]
+    body_size = reading_size(columns, 380, panel_h - 62, deck_meta["body_leading"])
+    heading_size = body_size + 2
+    offset = max(27, round(heading_size * 1.45) + 6)
+    title_size = min(21, max(17, int(330 / max(1, *[_estimate_text_width_pt(c.get("title"), 1)
+                                                  for c in (left, right)]))))
 
     for col_idx, (col, x_start, bar_color) in enumerate([(left, 48, "$muted"), (right, 492, "$primary")]):
         w = 420
@@ -1145,7 +1121,7 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
             "elementId": f"cmp_title_{col_idx}",
             "elementType": "text",
             "bounds": [inner_x + (28 if has_col_icon else 0), top_y + 15, inner_w - (28 if has_col_icon else 0), 28],
-            "content": {"style": "$heading", "fontSize": 17, "color": "$primary" if col_idx == 1 else "$text", "text": str(col.get("title", "")), "align": ["left", "top"]},
+            "content": {"style": "$heading", "fontSize": title_size, "color": "$primary" if col_idx == 1 else "$text", "text": str(col.get("title", "")), "align": ["left", "top"]},
         })
         col_field = "left.items" if col_idx == 0 else "right.items"
         col_parent = str(col.get("title") or ("left" if col_idx == 0 else "right")).strip()
@@ -1168,21 +1144,21 @@ def _expand_two_col_compare(spec: dict[str, Any], page_num: int, total_pages: in
                 els.append({
                     "elementId": f"cmp_{col_idx}_h_{i}",
                     "elementType": "text",
-                    "bounds": [inner_x, y + 4, inner_w, 22],
-                    "content": {"style": "$heading", "fontSize": 13.5, "text": ih, "align": ["left", "top"]},
+                    "bounds": [inner_x, y + 4, inner_w, offset - 6],
+                    "content": {"style": "$heading", "fontSize": heading_size, "text": ih, "align": ["left", "top"]},
                 })
                 els.append({
                     "elementId": f"cmp_{col_idx}_b_{i}",
                     "elementType": "text",
-                    "bounds": [inner_x, y + 27, inner_w, max(20, row_h - 34)],
-                    "content": {"style": "$body", "fontSize": 12, "color": "$muted", "text": ib, "align": ["left", "top"]},
+                    "bounds": [inner_x, y + offset, inner_w, max(20, row_h - offset - 7)],
+                    "content": {"style": "$body", "fontSize": body_size, "color": "$muted", "text": ib, "align": ["left", "top"]},
                 })
             else:
                 els.append({
                     "elementId": f"cmp_{col_idx}_b_{i}",
                     "elementType": "text",
                     "bounds": [inner_x, y + 6, inner_w, max(24, row_h - 14)],
-                    "content": {"style": "$body", "fontSize": 13, "text": ib, "align": ["left", "top"]},
+                    "content": {"style": "$body", "fontSize": max(13, body_size), "text": ib, "align": ["left", "top"]},
                 })
             if i < n - 1:
                 els.append({
@@ -1304,6 +1280,16 @@ def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: i
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bottom = synth_els[0]["bounds"][1] - 12 if synth_els else (444 if spec.get("note") else 486)
     table_h = bottom - top_y
+    # Use a single scale, respecting actual column fractions and native cell margins.
+    for size in range(18, 12, -1):
+        if all(estimate_block_height(cell["text"], max(1, 864 * w - 18), size, size * 1.46)
+               <= table_h * fraction - 10
+               for row, fraction in zip(t_rows, row_heights)
+               for cell, w in zip(row, col_widths)):
+            for row in t_rows:
+                for cell in row:
+                    cell["fontSize"] = size
+            break
     els.append({
         "elementId": "editorial_table",
         "elementType": "table",
@@ -1328,7 +1314,7 @@ def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: i
             "elementId": "table_note",
             "elementType": "text",
             "bounds": [62, top_y + table_h + 10, 850, 42],
-            "content": {"style": "$body", "fontSize": 12.5, "text": str(spec["note"]), "align": ["left", "middle"]},
+            "content": {"style": "$body", "fontSize": 15 if _estimate_text_width_pt(spec["note"], 15) < 830 else 12.5, "text": str(spec["note"]), "align": ["left", "middle"]},
         })
 
     return {"pageType": "content", "background": {"type": "solid", "color": "$bg"}, "elements": els}
@@ -1478,6 +1464,13 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
     image_x, points_x, img_w, text_w, heights = image_points_layout(
         variant, ratio, img_h, bot_y - top_y, labels, h_fs, b_fs, b_off, deck_meta["body_leading"])
 
+    # Grow text only inside the existing column. Preserve the image aspect and all row bounds.
+    spare_size = reading_size([labels], text_w, min(heights, default=0) * n,
+                              deck_meta["body_leading"])
+    if spare_size > b_fs:
+        b_fs, h_fs = spare_size, spare_size + 2
+        b_off = round(h_fs * 1.45) + 6
+
     if img_src:
         if is_window_frame:
             # Minimalist Apple/Cleanroom native window mockup frame for UI/code/architecture screenshots
@@ -1620,13 +1613,13 @@ def _expand_image_left_points(spec: dict[str, Any], page_num: int, total_pages: 
         els.append({
             "elementId": f"ip_num_{i+1}",
             "elementType": "text",
-            "bounds": [points_x, y + 4, 34, 24],
+            "bounds": [points_x, y + 4, 34, b_off - 4],
             "content": {"style": "$heading", "fontSize": h_fs, "color": "$accent", "text": f"{i+1:02d}", "align": ["left", "top"], "wrap": False},
         })
         els.append({
             "elementId": f"ip_h_{i+1}",
             "elementType": "text",
-            "bounds": [points_x + 40, y + 4, text_w, 22 if is_compact else 24],
+            "bounds": [points_x + 40, y + 4, text_w, b_off - 4],
             "content": {"style": "$heading", "fontSize": h_fs, "text": ph, "align": ["left", "top"]},
         })
         if pb:

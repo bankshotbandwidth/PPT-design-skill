@@ -15,14 +15,14 @@ from typing import Any
 from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
+from pptx.enum.chart import XL_DATA_LABEL_POSITION, XL_CHART_TYPE, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 from .schema import DEFAULT_CHART_PALETTE as DEFAULT_PALETTE, chart_hole_percent, parse_hex_rgba, resolve_color
-from .schema import chart_order, waterfall_geometry, bar_label_color, chart_series_color, lower_line_labels, secondary_series, secondary_scale, show_combo_values
+from .schema import chart_reading_size, combo_label_sizes, chart_order, waterfall_geometry, bar_label_color, chart_series_color, lower_line_labels, secondary_series, secondary_scale, show_combo_values
 from .shape_ooxml import apply_border_ooxml, apply_fill_ooxml, clear_default_effects_ooxml, set_preset_geometry
 
 def _parse_chart_highlight(el: dict[str, Any], scfg: dict[str, Any]) -> tuple[set[str], str | None, str, dict[str, str]]:
@@ -247,38 +247,45 @@ def _add_chart_growth_bridge(
         run.font.color.rgb = RGBColor(255, 255, 255)
 
 
-def _contrast_bar_labels(ser):
-    """Override the white in-base labels only where the actual bar fill is light."""
+def _value_labels(node, position, visible="1"):
+    """Office clients may ignore inherited flags when a point overrides text style."""
+    etree.SubElement(node, qn("c:dLblPos"), val=position)
+    for flag in ("showLegendKey", "showVal", "showCatName", "showSerName", "showPercent"):
+        etree.SubElement(node, qn("c:" + flag), val=visible if flag == "showVal" else "0")
+
+
+def _contrast_bar_labels(ser, size):
+    """If one bar needs a contrast override, give every point complete display settings."""
     def color(node):
         rgb = node.find("/".join(map(qn, ("c:spPr", "a:solidFill", "a:srgbClr"))))
         return "#" + rgb.get("val") if rgb is not None else "#000000"
 
     base = color(ser)
     overrides = {int(pt.find(qn("c:idx")).get("val")): color(pt) for pt in ser.findall(qn("c:dPt"))}
+    inks = {pt.get("idx"): bar_label_color(overrides.get(int(pt.get("idx")), base))
+            for pt in ser.find(qn("c:val")).iter(qn("c:pt"))}
+    if all(ink == "#FFFFFF" for ink in inks.values()):
+        return
     labels = etree.Element(qn("c:dLbls"))
-    for pt in ser.find(qn("c:val")).iter(qn("c:pt")):
-        idx = pt.get("idx")
-        ink = bar_label_color(overrides.get(int(idx), base))
-        if ink == "#FFFFFF":
-            continue
+    for idx, ink in inks.items():
         label = etree.SubElement(labels, qn("c:dLbl"))
         etree.SubElement(label, qn("c:idx"), val=idx)
         tx = etree.SubElement(label, qn("c:txPr"))
         etree.SubElement(tx, qn("a:bodyPr"))
         etree.SubElement(tx, qn("a:lstStyle"))
         para = etree.SubElement(etree.SubElement(tx, qn("a:p")), qn("a:pPr"))
-        style = etree.SubElement(para, qn("a:defRPr"), sz="850", b="1")
+        style = etree.SubElement(para, qn("a:defRPr"), sz=size, b="1")
         etree.SubElement(etree.SubElement(style, qn("a:solidFill")), qn("a:srgbClr"), val=ink[1:])
-        etree.SubElement(label, qn("c:dLblPos"), val="inBase")
-        etree.SubElement(label, qn("c:showVal"), val="1")
-    if len(labels):
-        ser.find(qn("c:cat")).addprevious(labels)
+        _value_labels(label, "inBase")
+    _value_labels(labels, "inBase")
+    ser.find(qn("c:cat")).addprevious(labels)
 
 
 def _upgrade_to_dual_axis_combo_ooxml(
     chart,
     series: list[dict[str, Any]],
     lower_labels: set[tuple[int, int]],
+    label_sizes: tuple[float, float],
     palette: list[str],
     tc: dict[str, str],
 ) -> None:
@@ -360,10 +367,8 @@ def _upgrade_to_dual_axis_combo_ooxml(
             for point in below:
                 label = etree.SubElement(labels, _cq("dLbl"))
                 etree.SubElement(label, _cq("idx"), val=str(point))
-                etree.SubElement(label, _cq("dLblPos"), val="b")
-                etree.SubElement(label, _cq("showVal"), val="1")
-            etree.SubElement(labels, _cq("dLblPos"), val="t")
-            etree.SubElement(labels, _cq("showVal"), val="1")
+                _value_labels(label, "b")
+            _value_labels(labels, "t")
             ser_el.insert(insert_pos + 2, labels)
 
         # Smooth line = 0 (crisp analytical segments, placed after <c:val> per CT_LineSer)
@@ -373,7 +378,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
 
         lineChart.append(ser_el)
 
-    # Data labels on lineChart: positioned ABOVE points in crisp 9.5pt bold line accent color
+    bar_size, line_size = (str(round(x * 100)) for x in label_sizes)
     line_col_hex = "C0563E"
     if line_indices:
         scfg_first = series[line_indices[0]]
@@ -386,18 +391,13 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(tx_dl, _aq("lstStyle"))
     p_dl = etree.SubElement(tx_dl, _aq("p"))
     pPr_dl = etree.SubElement(p_dl, _aq("pPr"))
-    rPr_dl = etree.SubElement(pPr_dl, _aq("defRPr"), sz="950", b="1")
+    rPr_dl = etree.SubElement(pPr_dl, _aq("defRPr"), sz=line_size, b="1")
     sf_dl = etree.SubElement(rPr_dl, _aq("solidFill"))
     etree.SubElement(sf_dl, _aq("srgbClr"), val=line_col_hex)
-    etree.SubElement(dlbls, _cq("dLblPos"), val="t")
-    etree.SubElement(dlbls, _cq("showLegendKey"), val="0")
-    etree.SubElement(dlbls, _cq("showVal"), val="1")
-    etree.SubElement(dlbls, _cq("showCatName"), val="0")
-    etree.SubElement(dlbls, _cq("showSerName"), val="0")
-    etree.SubElement(dlbls, _cq("showPercent"), val="0")
+    _value_labels(dlbls, "t")
 
     # Bar data labels: hide when dense (>=7 bars or >=5 bars with >=5-digit values) so values NEVER collide on x-axis;
-    # otherwise place cleanly inside bar base (inBase) in crisp 8.5pt bold.
+    # otherwise place cleanly inside bar base (inBase).
     bar_sers = list(barChart.findall(_cq("ser")))
     bar_val_texts: list[str] = []
     if bar_sers:
@@ -407,7 +407,7 @@ def _upgrade_to_dual_axis_combo_ooxml(
     show_bar_vals = "1" if show_combo_values(bar_val_texts) else "0"
     if show_bar_vals == "1":
         for ser in bar_sers:
-            _contrast_bar_labels(ser)
+            _contrast_bar_labels(ser, bar_size)
 
     bar_dlbls = barChart.find(_cq("dLbls"))
     if bar_dlbls is not None:
@@ -418,15 +418,10 @@ def _upgrade_to_dual_axis_combo_ooxml(
     etree.SubElement(b_tx, _aq("lstStyle"))
     b_p = etree.SubElement(b_tx, _aq("p"))
     b_pPr = etree.SubElement(b_p, _aq("pPr"))
-    b_rPr = etree.SubElement(b_pPr, _aq("defRPr"), sz="850", b="1")
+    b_rPr = etree.SubElement(b_pPr, _aq("defRPr"), sz=bar_size, b="1")
     b_sf = etree.SubElement(b_rPr, _aq("solidFill"))
     etree.SubElement(b_sf, _aq("srgbClr"), val="FFFFFF")
-    etree.SubElement(bar_dlbls, _cq("dLblPos"), val="inBase")
-    etree.SubElement(bar_dlbls, _cq("showLegendKey"), val="0")
-    etree.SubElement(bar_dlbls, _cq("showVal"), val=show_bar_vals)
-    etree.SubElement(bar_dlbls, _cq("showCatName"), val="0")
-    etree.SubElement(bar_dlbls, _cq("showSerName"), val="0")
-    etree.SubElement(bar_dlbls, _cq("showPercent"), val="0")
+    _value_labels(bar_dlbls, "inBase", show_bar_vals)
     # Insert bar_dlbls right before <c:gapWidth> or <c:axId>
     ins_idx = len(barChart)
     for k, ch in enumerate(list(barChart)):
@@ -735,6 +730,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         graphic_frame = slide.shapes.add_chart(ctype, Pt(bx), Pt(chart_by), Pt(bw), Pt(chart_bh), cdata)
         chart = graphic_frame.chart
 
+    reading = chart_reading_size(el)
     # Kimi De-Default Chart Styling (clean, restrained, zero Office 2007 clutter)
     title_raw = el.get("title")
     title_txt = title_raw.get("text", "") if isinstance(title_raw, dict) else (str(title_raw) if title_raw else "")
@@ -742,7 +738,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         chart.has_title = True
         chart.chart_title.text_frame.text = title_txt
         for p in chart.chart_title.text_frame.paragraphs:
-            p.font.size = Pt(12)
+            p.font.size = Pt(max(12, reading + 1))
             p.font.bold = True
             p.font.color.rgb = _rgb("$text", tc, "#18211E")
     else:
@@ -754,7 +750,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
     if chart.has_legend:
         chart.legend.position = XL_LEGEND_POSITION.RIGHT if first_type == "pie" else XL_LEGEND_POSITION.BOTTOM
         chart.legend.include_in_layout = False
-        chart.legend.font.size = Pt(9.5)
+        chart.legend.font.size = Pt(max(9.5, reading - 4))
         chart.legend.font.color.rgb = _rgb("$muted", tc, "#5C6863")
 
     if first_type == "pie" and chart_hole_percent(series[0]):
@@ -837,7 +833,11 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                 plot.has_data_labels = False
             elif first_type not in ("scatter", "bubble"):
                 plot.has_data_labels = True
-                plot.data_labels.font.size = Pt(9)
+                plot.data_labels.font.size = Pt(reading)
+                if reading > 9:
+                    plot.data_labels.font.bold = True
+                    if first_type == "line":
+                        plot.data_labels.position = XL_DATA_LABEL_POSITION.ABOVE
                 plot.data_labels.font.color.rgb = _rgb("$text", tc, "#18211E")
 
         # Strip Office 2007 beveled 3D chart style (c14:style val="118" / c:style val="18") for crisp flat WPS rendering
@@ -856,7 +856,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         is_horiz_c = isinstance(el.get("yAxis"), dict) and el["yAxis"].get("type") == "category"
         if first_type != "pie" and hasattr(chart, "value_axis"):
             va = chart.value_axis
-            va.tick_labels.font.size = Pt(9)
+            va.tick_labels.font.size = Pt(max(9, reading - 5))
             va.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
             va.has_major_gridlines = True
             va.major_gridlines.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
@@ -900,7 +900,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
                         pass
         if first_type not in ("pie", "scatter", "bubble") and hasattr(chart, "category_axis"):
             ca = chart.category_axis
-            ca.tick_labels.font.size = Pt(9.5)
+            ca.tick_labels.font.size = Pt(max(9.5, reading - 3))
             ca.tick_labels.font.color.rgb = _rgb("$muted", tc, "#5C6863")
             ca.format.line.color.rgb = _rgb("$line", tc, "#D6D0C0")
             if first_type == "radar":
@@ -911,7 +911,7 @@ def export_chart_to_slide(slide, el: dict[str, Any], theme: dict[str, Any]) -> N
         # Upgrade mixed bar + line series into genuine native dual-axis combo chart
         series_types = {str(s.get("type", "bar")) for s in series}
         if "bar" in series_types and "line" in series_types:
-            _upgrade_to_dual_axis_combo_ooxml(chart, series, lower_line_labels(el), palette, tc)
+            _upgrade_to_dual_axis_combo_ooxml(chart, series, lower_line_labels(el), combo_label_sizes(el), palette, tc)
 
         elif series_types == {"line"}:
             _split_line_axes(chart, series, tc, lower_line_labels(el))

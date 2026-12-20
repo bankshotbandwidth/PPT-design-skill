@@ -39,7 +39,7 @@ from .schema import (
     deck_write_lock,
     format_css_object_position,
     image_fill_fit,
-    find_pptd_entry, RICH_TEXT, text_attributes, cell_attributes,
+    find_pptd_entry, RICH_TEXT, text_attributes, cell_attributes, table_display_rows,
     parse_fit_position,
     parse_hex_rgba,
     record_deck_export,
@@ -936,7 +936,7 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
                     shp_ic.rotation = float(el["rotation"])
 
             elif et == "table":
-                rows_data = list(el.get("rows") or [])
+                rows_data = table_display_rows(el, tc)
                 if not rows_data:
                     continue
                 cwidths = list(el.get("columnWidths") or [])

@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable
 
-from .layout_solver import _est_text_w, estimate_block_height, fit_rows
+from .layout_solver import _est_text_w, estimate_block_height, fit_rows, metric_size
 from .schema import cap_items_with_feedback, make_image_fit
 
 
@@ -136,7 +136,15 @@ def reserve_title_space(header, deck_meta, top):
         style = deck_meta.get("page_title_style", {})
         size = float(style.get("fontSize", 24))
         line = float(style.get("lineHeightPx") or size * float(style.get("lineHeight", 1.25)))
-        height = estimate_block_height(title["content"]["text"], title["bounds"][2], size, line)
+        text = title["content"]["text"]
+        # Preserve the header contract for compact pages and manually positioned figures.
+        fit = min(int((title["bounds"][3] - 4) / 1.15),
+                  int(title["bounds"][2] * .94 / max(1, _est_text_w(text, 1))))
+        if fit > size and "\n" not in text and not style.get("lineHeightPx"):
+            size = title["content"]["fontSize"] = fit
+            title["content"]["lineHeight"] = 1.15
+            line = 1.15 * fit
+        height = estimate_block_height(text, title["bounds"][2], size, line)
         extra = max(0, height + 4 - title["bounds"][3])
         if extra:
             title["bounds"][3] += extra
@@ -279,6 +287,29 @@ def resolve_macro_variant(
     return chosen
 
 
+def metric_row_layout(metrics, width, height, leading):
+    """Reserve the maximum caption depth per line so unlike units never stagger the row."""
+    values = [item.get("value") for item in metrics]
+    preferred = (104, 86, 60, 46)[len(values) - 1]
+    for note in range((21, 20, 17, 16)[len(values) - 1], 11, -1):
+        label = note + 3
+        def depth(field, size):
+            return max((estimate_block_height(str(item[field]), width - 28 if
+                        field == "label" and item.get("icon") else width * .96,
+                        size, size * max(1.42, leading)) + 6
+                        for item in metrics if item.get(field)), default=0)
+        lh = max(24, depth("label", label))
+        dh = depth("delta", note)
+        reserve = lh + dh + depth("note", note) + 10
+        cap = min(preferred, (height - reserve - 12) / 1.35)
+        if cap >= preferred * .72 or note == 12:
+            value = metric_size(values, width, cap)
+            if value < 14:
+                raise ValueError("KPI row is too dense. Shorten the captions or use fewer columns.")
+            vh = math.ceil(value * 1.35)
+            return label, value, note, lh, vh, dh, int((height - reserve - vh) * .42)
+
+
 def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, format_metric):
     """The author supplies one conclusion and its evidence. Never infer a result from the row."""
 
@@ -295,7 +326,7 @@ def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, forma
         value = str(raw).strip()
         if number:
             # Reserve width for the entire signed value including the unit. No reformatting/rounding.
-            size = min(size, int((box[2] - 8) / max(.5, _est_text_w(value, 1) * 1.15)))
+            size = metric_size([value], box[2] - 4, size)
             if size < 14:
                 raise ValueError(f"{key}: value too wide for the metric column. Use a wider layout.")
             value = format_metric(value, size)
@@ -309,19 +340,23 @@ def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, forma
                        "border": {"style": "solid", "width": .75, "color": "$line"}})
 
     note = hero.get("note")
-    label_h = max(32, estimate_block_height(str(hero["label"]), focus_w, 19, 27) + 6)
-    note_h = max(26, estimate_block_height(str(note), focus_w, 13, 20) + 6) if note is not None else 0
-    available = height - label_h - note_h
-    value_h = min(available - 12, available / 2 + 62)
-    if value_h < 72:
+    for note_size in range(20, 12, -1):
+        label_size = note_size + 3
+        label_h = estimate_block_height(str(hero["label"]), focus_w, label_size, label_size * 1.4) + 6
+        note_h = estimate_block_height(str(note), focus_w, note_size, note_size * 1.5) + 6 if note else 0
+        value_h = min(154, height - label_h - note_h - 16)
+        if value_h >= 118:
+            break
+    if value_h < 60:
         raise ValueError("KPI hero has too little room. Shorten the heading or split the page.")
     color = "$darkAccent" if deck_meta.get("is_dark_theme") else "$primary"
-    text("kpi_hero_value", (focus_x, top, focus_w, value_h), hero["value"],
-         min(88, int(value_h * .55)), "$bigNum", color, "center", number=True, valign="bottom")
-    text("kpi_hero_label", (focus_x, top + value_h, focus_w, label_h),
-         hero["label"], 19, "$heading", "$text", "center")
-    text("kpi_hero_note", (focus_x, top + value_h + label_h + 4, focus_w, note_h),
-         note, 13, "$body", "$muted", "center")
+    start = top + (height - label_h - note_h - value_h - 8) / 2
+    text("kpi_hero_label", (focus_x, start, focus_w, label_h),
+         hero["label"], label_size, "$heading", "$text", "center")
+    text("kpi_hero_value", (focus_x, start + label_h, focus_w, value_h), hero["value"],
+         int(value_h * .64), "$bigNum", color, "center", number=True)
+    text("kpi_hero_note", (focus_x, start + label_h + value_h + 6, focus_w, note_h),
+         note, note_size, "$body", "$text", "center")
 
     for i, item in enumerate(metrics, 1):
         row_h = height / len(metrics)
@@ -341,16 +376,16 @@ def expand_metric_evidence(variant, hero, metrics, top, bottom, deck_meta, forma
                            "iconName": str(item["icon"]), "fill": {"type": "solid", "color": color}})
             tx, tw = tx + 28, tw - 28
         note = item.get("note")
-        line_h = 12.5 * deck_meta["body_leading"]
-        nh = max(24, estimate_block_height(str(note), tw, 12.5, line_h) + 5) if note is not None else 0
-        lh = max(26, estimate_block_height(str(item.get("label", "")), tw, 15, 21) + 4)
+        line_h = 14 * deck_meta["body_leading"]
+        nh = max(24, estimate_block_height(str(note), tw, 14, line_h) + 5) if note is not None else 0
+        lh = max(26, estimate_block_height(str(item.get("label", "")), tw, 16, 22) + 4)
         if lh + nh + 8 > row_h:
             deck_meta["style_warnings"].append(
                 f"P{deck_meta['_cur_page']} metrics[{i-1}]: dense evidence, check wrapping or split the page")
         ny = y + max(3, (row_h - lh - nh) / 2)
-        text(f"kpi_label_{i}", (tx, ny, tw, lh), item.get("label"), 15, "$heading")
+        text(f"kpi_label_{i}", (tx, ny, tw, lh), item.get("label"), 16, "$heading")
         text(f"kpi_note_{i}", (tx, ny + lh, tw, max(1, min(nh, y + row_h - ny - lh - 3))),
-             note, 12.5, "$body", "$muted")
+             note, 14, "$body", "$muted")
     return result
 
 
@@ -1277,9 +1312,13 @@ def expand_closing_variant(variant, spec, steps, deck_meta, balance_title):
     subtitle = balance_title(subtitle, 16, width)
     sub_h = estimate_block_height(subtitle, width * .96, 16, 22) + 4 if subtitle else 0
     gap = (10 if banner else 20) if subtitle else 0
-    step_heights = [estimate_block_height(step, width - 56, 15, 21) + 16 for step in steps]
     top = 334 if banner else 86
     bottom = (465 if banner else 424) if byline else (516 if banner else 454)
+    for step_size in range(21, 14, -1):
+        step_heights = [estimate_block_height(step, width - 72, step_size, step_size * 1.4) + 16
+                        for step in steps]
+        if sum(step_heights) + sub_h + gap + 130 <= bottom - top:
+            break
     room = max(46, bottom - top - sub_h - gap - sum(step_heights) - (30 if steps else 0))
     title, size, height = fit_display_title(
         spec.get("title") or ("下一步" if steps else "谢谢"), width, room,
@@ -1297,7 +1336,7 @@ def expand_closing_variant(variant, spec, steps, deck_meta, balance_title):
     for i, (step, h) in enumerate(zip(steps, step_heights), 1):
         text = f'<p><span style="color:{accent};"><strong>{i:02d}</strong></span>   {step}</p>'
         els.append(_stage_text(f"close_act_{i}", [x, step_y, width, h], text,
-                               "$body", 15, ink, leading=1.4))
+                               "$body", step_size, ink, leading=1.4))
         step_y += h
     if byline:
         els.append(_stage_text("close_meta", [x, 474 if banner else 438, width, 36],

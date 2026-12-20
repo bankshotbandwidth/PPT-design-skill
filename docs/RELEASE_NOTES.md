@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.7 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.8 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.8/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.8](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.8) | 按版面放大关键数字，修复组合图标签重叠，突出表格中的明确异常 |
 | [v4.7](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7) | 模型自主选用 350 件素材，正文排版可检测大幅留白 |
 | [v4.6.1](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6.1) | 修订离线图片读取与写锁超时，打包前后双重检查 |
 | [v4.6](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6) | 保留组合图主次轴与缺测值，给横向截图更多空间 |
@@ -29,6 +30,42 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.8 · 放大关键读数，修复组合图标签重叠，突出表格异常
+
+本版面向需要投屏讲解的经营复盘、项目进展与培训材料。延续 16 套主题、29 个宏和 350 件离线素材，保留原生可编辑的文字、表格和图表。
+
+### 主要变化
+
+- **同等重要的数字并排读。** 两个指标各有目标时，可用同级字号并列展示实际值、目标与差距。只有一项需要优先看时，仍可突出主指标。数字与单位按可用宽度排版，百分号、正负号随数字保留。
+- **组合图只显示需要的读数。** 修复浅色柱与深色柱并存时，部分办公软件在柱顶额外显示月份、系列名及图例键，遮住折线标签的问题。柱底文字随底色切换黑白，图表按可用空间放大读数。
+- **更容易找到异常对象。** 普通三线表只有一列以“状态”结尾时，按明确状态区分达标、滞后与进行中。异常状态加深底色并突出首列对象，保留状态原文。没有给定状态时不按数值高低猜测。
+- **减少讲解页的小字与孤字换行。** 双栏、图文、决策页和表格根据空间调整字号，同级说明保持一致。按时间或步骤讲解时，可选同向排列的图文序列。
+
+### 与 v4.7 的对照
+
+使用相同的五页虚构蓝图，分别通过 v4.7 和 v4.8 部署包离线导出。以下为该样稿的实际字号，单位为磅。内容更长或数据更密时，字号会随版面调整。
+
+| 样稿读数 | v4.7 | v4.8 |
+| --- | ---: | ---: |
+| 两项同级主数字 | 42 | 86 |
+| 目标说明 | 12 | 20 |
+| 四行表格正文 | 12 | 18 |
+| 审批金额 | 48 | 84 |
+| 单系列柱图读数 | 9 | 17 |
+
+### 验证范围与限制
+
+- **单智能体实跑**　v4.7 和 v4.8 开发候选分别制作经营复盘、新人培训各一份，每份 5 页，两个版本均交付 2/2。样本量较小，培训稿仍出现重复修改和小字。本次发布前的组合图、表格与正文换行修订采用离线回放复测，未重新调用模型。
+- **发布包离线回放**　用最终包重新导出上述候选的两份蓝图，共 10 页。另以项目交付、采购、质量整改、运维四组虚构内容复测 8 页，核对 42 个图表数据点和 64 个表格单元格，内容保持一致。
+- **工程验证**　281 项自动化测试通过，含 8 项安全与打包专项。独立边界脚本和 6 项核心流程通过。干净解压后 7 个固定场景共 39 页通过，0 错误、0 告警。待入包源码和临时 ZIP 均通过本地扫描。
+- **仍需留意**　密集图可能保留小字号或隐藏柱底标签。自定义状态词及“风险等级”等列不会自动推断异常。长文换行、业务结论与数据口径仍需复核。WPS 实机与内部 SkillHub 复扫待验证。详见[问题记录](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.8/docs/ISSUE_FIX_LOG.md)。
+
+### 部署与回退
+
+下载 [byd-ppt-maker.zip](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.8/byd-ppt-maker.zip) 上传至 SkillHub。GitHub 自动生成的 Source code 供源码查阅。如需回退，请使用 [v4.7 原始部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip)。
+
+部署包共 336 个文件，71,954,930 字节（68.62 MiB）。SHA-256 为 `8d010ca3ab7a8cf5c6f283fe73230110d37e92b496e4fe318cdd87c51997adeb`。
 
 ## v4.7 · 模型自主选用 350 件素材，正文排版可检测大幅留白
 

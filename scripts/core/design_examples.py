@@ -236,7 +236,7 @@ USAGE = {
     "image_left_points": "单图配 ≤5 条要点，细节需看清时优先单图通栏",
     "image_detail": "细节放大或位置标注",
     "timeline_horizontal": "时间轴 ≤5 个阶段",
-    "kpi_editorial_row": "主指标与 ≤4 项指标",
+    "kpi_editorial_row": "同一问题的并列读数，独立目标各占一栏，背景数据归入 takeaway",
     "chart_left_insights": "趋势图配 ≤4 条解读",
     "table_three_line": "精确查数和多条件对照",
     "progress_bars_board": "目标进度 ≤6 项",
@@ -267,8 +267,8 @@ def _quick_guide(choices):
     skip = {"macro", "slug", "title", "section", "kicker", "subtitle", "variant", "source", "dark"}
     guide = {}
     alternatives = {
-        "closing_loop": "行动用 next_steps[] 与图片二选一",
-        "kpi_editorial_row": "主指标可用 hero{value,label,note}",
+        "closing_loop": "行动用 next_steps[] 与图片二选一，需拍板用 asymmetric_3_7",
+        "kpi_editorial_row": "同级只填 metrics，唯一主指标才加 hero{value,label,note}",
         "image_detail": "或 callouts[{at,heading,body,side}]",
         "bento_asymmetric": "或 tiles[]",
         "progress_bars_board": "对比用 items[].before/after",

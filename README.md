@@ -1,10 +1,12 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.7）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.8）
 
-[下载 V4.7 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.7/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
+[下载 V4.8 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.8/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
 
 [下载素材投票网页](https://raw.githubusercontent.com/bankshotbandwidth/PPT-design-skill/main/tools/ppt-vote/PPT素材评选.html) · [查看评选工具与使用说明](tools/ppt-vote/)（独立工具，不随 SkillHub 部署包分发）
 
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
+
+V4.8 让同级指标和目标说明在投屏时更容易读清，修复混色柱线图多余标签遮挡，突出三线表中已明确的异常状态。保留 16 套主题、29 个宏和 350 件离线素材。干净部署包通过 7 个场景、39 页回归。密集图、长文与自定义状态词仍需复核。详见 [V4.8 验证结果与已知限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.8)。
 
 V4.7 支持从 17 类、350 件离线素材中自主选图，跨页复用素材 ID，按可见文字检查正文留白。三组实跑均导出，耗时及 Token 仍高于选材改造前。部署包保留完整图库，大小 68.62 MiB。详见 [V4.7 验证结果与已知限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7)。
 

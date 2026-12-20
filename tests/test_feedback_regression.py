@@ -248,8 +248,13 @@ class Feedback(unittest.TestCase):
         with ZipFile(out) as z:
             root = etree.fromstring(z.read("ppt/charts/chart1.xml"))
         labels = root.findall(".//{*}barChart/{*}ser/{*}dLbls/{*}dLbl")
-        self.assertEqual([x.find("{*}idx").get("val") for x in labels], ["0"])
-        self.assertEqual(labels[0].find(".//{*}srgbClr").get("val"), "000000")
+        self.assertEqual([x.find("{*}idx").get("val") for x in labels], ["0", "1"])
+        self.assertEqual([x.find(".//{*}srgbClr").get("val") for x in labels], ["000000", "FFFFFF"])
+        for node in labels + [labels[0].getparent()]:
+            self.assertEqual(node.find("{*}dLblPos").get("val"), "inBase")
+            self.assertEqual(node.find("{*}showVal").get("val"), "1")
+            for flag in ("showLegendKey", "showCatName", "showSerName", "showPercent"):
+                self.assertEqual(node.find("{*}" + flag).get("val"), "0")
 
     def test_combo_threshold_cannot_silently_use_wrong_axis(self):
         metric = {"elementType": "chart", "elementId": "trend", "bounds": [60, 80, 760, 400],

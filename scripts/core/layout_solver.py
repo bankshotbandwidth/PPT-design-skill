@@ -212,6 +212,40 @@ def _est_text_w(text: str, font_size: float) -> float:
     return w
 
 
+_METRIC_UNIT_RE = re.compile(
+    r"^([~≈±−+\-¥$€]?\s*\d[\d,.\s/~–—-]*?(?:[kKmMbBtT](?=\s+[a-zA-Z])|[×xX+]+(?=\s+[\u4e00-\u9fff]))?)"
+    r"(\s*(?:[%‰×xX+]+|/[a-zA-Z\u4e00-\u9fff]+|[a-zA-Z]+(?:[\s/][a-zA-Z]+)?[\+]*|[\u4e00-\u9fff]{1,4}[\+$%‰+]*))$"
+)
+
+def _metric_parts(raw, size):
+    text = str(raw if raw is not None else "").strip()
+    match = _METRIC_UNIT_RE.fullmatch(text)
+    if not match or match[2].strip() in ("%", "‰", "×", "+"):
+        return text, "", size
+    return match[1], match[2], min(size, max(12.5, min(26, size * .43)))
+
+
+def format_metric(raw, size):
+    """Keep compact signs with their number and preserve the exact editable string."""
+    import html
+    number, unit, small = _metric_parts(raw, size)
+    if not unit:
+        return number
+    return f'<p>{html.escape(number)}<span style="font-size:{small:g}px;">{html.escape(unit)}</span></p>'
+
+
+def metric_size(values, width, ceiling):
+    """Fit all peers at the same optical size, including signs, gaps and mixed-script units."""
+    for size in range(int(ceiling), 0, -1):
+        for raw in values:
+            number, unit, small = _metric_parts(raw, size)
+            if _est_text_w(number, size) + _est_text_w(unit, small) > width * .93:
+                break
+        else:
+            return size
+    return 1
+
+
 def _box_padding(node):
     if node.get("padding") is not None:
         return _parse_padding(node["padding"])
@@ -280,7 +314,7 @@ def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> t
             tw -= min(tw * .42, max(40, _est_text_w(str(child["badge"]), 9.5) + 14)) + 6
         # Keep one-line headings on one line where possible. Budget for browser font differences.
         if metric:
-            metric_limit = min(metric_limit, w * .92 / _est_text_w(metric, 1))
+            metric_limit = min(metric_limit, metric_size([metric], w, 88))
             scale = min(scale, metric_limit / 26)
         if not fixed_type and title and _est_text_w(title, 13) <= tw * .9:
             scale = min(scale, tw * .9 / _est_text_w(title, 13))
@@ -307,7 +341,7 @@ def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> t
     # The tightest column bounds the shared metric size and optical top margin.
     # Keep most of the free area for breathing room and real-font wrapping.
     size = 26 * scale
-    growth = max(0, min(metric_limit - size, size * .55, spare / 4)) if metrics else 0
+    growth = max(0, min(metric_limit - size, 86 - size, spare * .44)) if metrics else 0
     offset = (spare - 1.25 * growth) / 3 if metrics else spare / 2
     result = []
     for c in children:
@@ -315,14 +349,12 @@ def _fit_peer_row(children: list[dict], widths: list[float], height: float) -> t
         peer = dict(c, padding=[pt + offset, pr, pb, pl])
         if metrics:
             peer["metric_size"] = _r1(size + growth)
+            peer["_fit_metric"] = True
         result.append(peer)
     return result, scale
 
 
-def estimate_block_height(text: str, width: float, size: float, leading: float) -> float:
-    """Cheap compile-time estimate. Keep Latin words together and honour hard breaks.
-    The existing real-font DOM pass is authoritative for the final fit.
-    """
+def _wrapped_line_counts(text, width, size):
     plain = re.sub(r"<[^>]+>", "", re.sub(r"<(?:br|/p)\s*/?>", "\n", text, flags=re.I))
     paragraphs = plain.rstrip("\n").split("\n")
     lines = 0
@@ -337,7 +369,37 @@ def estimate_block_height(text: str, width: float, size: float, leading: float) 
             wraps = max(0, math.ceil(span / width) - 1)
             lines += wraps
             used += span - wraps * width
-    return math.ceil(lines * leading + (len(paragraphs) - 1) * size * .25)
+    return lines, len(paragraphs)
+
+
+def estimate_block_height(text: str, width: float, size: float, leading: float) -> float:
+    """Cheap compile-time estimate. Keep Latin words together and honour hard breaks.
+    The existing real-font DOM pass is authoritative for the final fit.
+    """
+    lines, paragraphs = _wrapped_line_counts(text, width, size)
+    return math.ceil(lines * leading + (paragraphs - 1) * size * .25)
+
+
+def compact_reading_size(texts, width, preferred):
+    """Trade up to two points for fewer wraps. The glyph widths already include CJK slack."""
+    paragraphs = [text for text in texts if text]
+
+    def lines(size):
+        return sum(_wrapped_line_counts(text, width, size)[0] for text in paragraphs)
+
+    return min(range(preferred, max(12, preferred - 3), -1), key=lines)
+
+
+def reading_size(columns, width, height, leading, *, preferred=18):
+    """Share a scale across aligned columns of (heading, paragraph) pairs."""
+    for size in range(preferred, 12, -1):
+        head = size + 2
+        if all(_est_text_w(title, head) < width * .94 and
+               estimate_block_height(body, width * .94, size, size * leading) + 16
+               + (head * 1.45 + 3 if title else 0) <= height / len(items)
+               for items in columns for title, body in items):
+            return compact_reading_size((body for items in columns for _, body in items), width, size)
+    return 12
 
 
 def sparse_body(page, painted=None):
@@ -599,7 +661,7 @@ def fit_figure_chrome(spec, header, title_style, body):
     title_text = title["content"]["text"]
     label = kicker["content"]["text"] if kicker else ""
     width = 864 - (_est_text_w(label, 12) + 48 if label else 0)
-    size = float(title_style.get("fontSize", 24))
+    size = float(title["content"].get("fontSize") or title_style.get("fontSize", 24))
     if "\n" in title_text + label or _est_text_w(title_text, size) * 1.12 > width:
         return body
     title["bounds"] = [48, 16, width, 36]
@@ -965,7 +1027,7 @@ class LayoutSolver:
                     "fontSize": m_fs,
                     "bold": True,
                     "color": accent_col if not dark_fill else "#FFFFFF",
-                    "text": metric_val,
+                    "text": format_metric(metric_val, m_fs) if node.get("_fit_metric") else metric_val,
                     "align": [str(node.get("align") or "left"), "middle"],
                     "wrap": False,
                 },

@@ -22,12 +22,12 @@
 
 | 读者想看 | 候选 | 排版判断 |
 | --- | --- | --- |
-| 规模、进展 | `kpi_editorial_row`、`hero`、`progress_bars_board`、`pictogram_stats` | 有目标才画达成率，分母不明列原数 |
+| 规模、进展 | `kpi_editorial_row`、`hero`、`progress_bars_board`、`pictogram_stats` | 两项都要对目标时只填 metrics，等大、同序。唯一主指标才放 hero，佐证放 metrics。分母不明列原数 |
 | 变化、位次、前后用量 | `chart_left_insights`、`rank_change`、`before_after` | 趋势用原生图表，保留原名次。不同单位分轴 |
 | 两个选项、决策条件 | `two_col_compare`、`columns`、`matrix_2x2`、`table_three_line` | 四象限需要两个独立维度。条件和例外多就保留表格 |
 | 复盘、里程碑、交接 | `improvement_chain`、`timeline_horizontal`、`horizontal`、`swimlane` | 只有先后关系用时间轴，责任交接用泳道。原因待查就保留调查状态 |
 | 层级、归属、闭环 | `architecture_layers`、`nested_architecture`、`hub_spoke`、`flywheel_cycle` | 同层归属不等于调用方向。逐级收窄或上下分级才用 `funnel_pyramid`、`funnel` |
-| 看图理解 | `image_left_points`、`image_series`、`feature_image`、`image_detail` | 多图各有所指。单图标位置用 `callouts`，看证据细节用 `detail`。先看原图再选点 |
+| 看图理解 | `image_left_points`、`image_series`、`feature_image`、`image_detail` | 时间、步骤用 storyboard 同向读，平行展示可用 alternating。单图标位置用 `callouts`，看证据细节用 `detail`。先看原图再选点 |
 | 主次、总览、原话 | `asymmetric_3_7`、`bento_asymmetric`、`quote_manifesto` | 同等重要才等分。原话有出处才署名 |
 | 导航、分节、收束 | `toc_editorial`、`chapter_divider`、`closing_loop` | 短稿可直接开讲。没有下一步就别虚构负责人或期限 |
 
