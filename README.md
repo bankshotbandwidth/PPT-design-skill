@@ -4,6 +4,8 @@
 
 [下载素材投票网页](https://raw.githubusercontent.com/bankshotbandwidth/PPT-design-skill/main/tools/ppt-vote/PPT素材评选.html) · [查看评选工具与使用说明](tools/ppt-vote/)（独立工具，不随 SkillHub 部署包分发）
 
+[下载 MiniMax PPT Skill 完整 ZIP](https://github.com/bankshotbandwidth/PPT-design-skill/raw/refs/heads/main/dist/minimax-pptx-generator.zip)（横评使用的 `pptx-generator` 1.0，[上游源码](https://github.com/MiniMax-AI/skills/tree/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/pptx-generator)，MIT）。解压后保留 `pptx-generator/` 目录。包内有原版 `SKILL.md`、5 份参考文档和 MiniMax 许可。PptxGenJS 等运行依赖按原文另装。此包独立存放，未并入自研部署包。
+
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
 
 V4.11 让模型按每页要讲清的内容安排正文、数字与图表，保留 16 套主题、29 个宏和 350 件离线素材。三组对照各跑 3 个场景，共导出 9 份、45 页。实验版 12 页正文中有 10 页自主排版，仓储讲解用上了透明设备配图，经营审批金额的字号却变小了。详见 [V4.11 实跑与限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.11) 和[正文画布示例](references/body-canvas.md)。
