@@ -268,7 +268,12 @@ def _quick_guide(choices):
     guide = {}
     alternatives = {
         "closing_loop": "行动用 next_steps[] 与图片二选一，需拍板用 asymmetric_3_7",
-        "kpi_editorial_row": "同级只填 metrics，唯一主指标才加 hero{value,label,note}",
+        "kpi_editorial_row": "同级只填 metrics，唯一主指标才加 hero{value,label,note}。goal_pair 或 gap_focus 用 metrics[{label,value,target,gap,note,tone}]，仅异常用 tone=alert",
+        "chart_left_insights": "不同量纲用 chart_pair 或 chart_stack，改填 charts[两份带 title 的图]。chart_wide 用 chart+insights",
+        "table_three_line": "emphasis[{row, column, tone}] 用首列原文、表头、alert/watch/focus。table_brief 或 table_side 另配 focus{label,value,note}",
+        "asymmetric_3_7": "待批用 approval_top 或 approval_side，改填 approval{label,value,note} 与 actions[{action,owner,due,target}]",
+        "image_left_points": "操作用 image_steps，主体居中用 image_center",
+        "image_series": "三图有主次用 image_lead",
         "image_detail": "或 callouts[{at,heading,body,side}]",
         "bento_asymmetric": "或 tiles[]",
         "progress_bars_board": "对比用 items[].before/after",
@@ -283,6 +288,7 @@ def _quick_guide(choices):
         guide[name] = use + " · " + " ".join(keys)
     return {
         "guide": guide,
+        "case_lookup": "example cases 目标 分图 表格 审批 培训 可选关键词和 -o 新文件.jpg，example 变体名 批查蓝图。",
         "syntax": "蓝图根 theme_id、slides。每页 slug、title、macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
         "layouts": {
             "单图附录": {"title": "图中最重要的发现", "layout": {"elementType": "image", "src": "原图.png"}},
@@ -397,3 +403,68 @@ def lookup_fields(root: Path, names: list[str], *, full=False, examples=()) -> d
             **({"omitted": omitted, "expand": "--full"} if omitted else {}),
             "matched_fields": [n for n in dict.fromkeys(names) if n not in missing],
             "unknown": missing, **({"error_type": "UnknownField"} if missing else {})}
+
+
+# Index only. Each result is rendered from the same registered YAML used by example NAME.
+CASE_INDEX = {
+    "goal_pair": "双指标 · 两项目标同等重要，逐项对照实际与差距",
+    "gap_focus": "单指标 · 先看缺口或超限，再核对目标和实际",
+    "chart_pair": "并排分图 · 两个量纲，两张趋势图各用自己的单位",
+    "chart_stack": "上下分图 · 依同一时间顺序查峰值和波动",
+    "chart_wide": "通栏图表 · 长序列单图配下方解读",
+    "table_brief": "表格异常 · 上方点名风险，下方保留整表",
+    "table_side": "表格强调 · 侧栏讲一个数字，窄表查来源",
+    "approval_top": "决策审批 · 上方待批预算，下方查行动与分工",
+    "approval_side": "决策审批 · 左侧主张或金额，右侧逐项对齐负责人和节点",
+    "image_steps": "图文培训 · 一幅横图带两到四步操作",
+    "image_center": "图文培训 · 主体居中，周围解释两或四个要点",
+    "image_lead": "图文培训 · 三张图，一张主图配两个细节",
+}
+
+
+def case_gallery(root, terms, theme=None, output=None):
+    """Only render known examples. The text index still works without a local browser."""
+    import re
+    from tempfile import TemporaryDirectory
+
+    words = [w for w in re.split(r"[,，\s]+", " ".join(terms).lower()) if w]
+    names = [k for k, desc in CASE_INDEX.items() if not words or any(w in k or w in desc for w in words)]
+    result = {"ok": True, "cases": {k: CASE_INDEX[k] for k in names},
+              "usage": "按名称批查可运行蓝图，如 example goal_pair chart_pair。案例数字均为虚构。"}
+    if not names:
+        result["hint"] = "无匹配。example cases 查看全部，支持目标、分图、表格、审批、培训等关键词。"
+    if not output or not names:
+        return result
+    if output.suffix.lower() not in (".jpg", ".jpeg") or output.exists():
+        raise ValueError("Use a new .jpg file for case previews")
+    try:
+        from .renderer_html import render_deck_screenshots
+        from .skeleton_expander import compile_blueprint_to_pptd
+        from .schema import local_raster
+        from PIL import Image, ImageDraw, ImageFont
+
+        slides = [v["blueprint"]["slides"][0] for v in lookup_examples(root, names).values()]
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            folder = Path(tmp)
+            src = folder / "cases.yaml"
+            src.write_text(yaml.safe_dump({"theme_id": theme or "2", "slides": slides}, allow_unicode=True),
+                           encoding="utf-8")
+            entry = compile_blueprint_to_pptd(src, folder / "deck")
+            render_deck_screenshots(entry.parent, folder / "shots", scale=1, make_sheet=False)
+            cols = min(3 if len(names)>6 else 2, len(names))
+            rows = (len(names)+cols-1)//cols
+            board = Image.new("RGB", (cols*660+20, rows*416+20), "#E6EDF3")
+            draw = ImageDraw.Draw(board)
+            font = ImageFont.truetype(str(root / "assets/fonts/13-Noto-Sans-SC.ttf"), 19)
+            for i, name in enumerate(names):
+                x, y = 20+i%cols*660, 20+i//cols*416
+                with local_raster(folder / "shots" / "pages" / f"page-{i+1}.png") as im:
+                    board.paste(im.convert("RGB").resize((640, 360), Image.Resampling.LANCZOS), (x, y+36))
+                draw.text((x, y), f"{i+1:02}   {name}   /   {CASE_INDEX[name].split(' · ')[0]}", font=font, fill="#173757")
+            with output.open("xb") as stream:
+                board.save(stream, "JPEG", quality=92)
+            result["contact_sheets"] = [output.as_posix()]
+    except Exception as exc:
+        result["sheet_warning"] = f"{type(exc).__name__}: use the text index and named examples"
+    return result

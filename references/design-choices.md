@@ -11,6 +11,20 @@
 - 一个主张配证据可用 `image_left_points` 加 `image: lib/vec_library`、`image_fit: contain`。同级短句可在 grid 的各个子项写 `{title: 核对, body: 对照原始记录, icon: "fas:clipboard-check"}`。大图表或真实截图已经能讲清时，不补装饰。
 - `review.pages[].light_body` 为编译估计。核验的 `sparse_body` 给出正文首末行跨度、上下留白占正文高度的百分比。flat_type 只代表字号接近。检查是否值得合页或补视觉依据，勿因提示强行配图或重导。
 
+## 按阅读任务查构图
+
+用 `ppt example cases` 查短目录，后加关键词如“分图”“表格”“培训”。用 `ppt example cases 审批 --theme 2 -o options.jpg` 看当前主题实图。再用 `ppt example approval_top approval_side` 批查一页蓝图。示例均为虚构，用原件替换全部标签和数字。
+
+| 读者先找什么 | 选哪种构图 | 什么时候换 |
+| --- | --- | --- |
+| 两项指标分别差多少 | `goal_pair` | 只盯一个差距用 `gap_focus`。无目标用普通横排 |
+| 两项趋势各怎么变 | `chart_pair` | 同时点上下查用 `chart_stack`。一种量纲多期读数用 `chart_wide` |
+| 哪个对象异常 | `table_brief` | 读者需要先了解单个数字的含义且表格较窄用 `table_side`。密表直接用原表加 emphasis |
+| 要不要批准 | `approval_top` | 需要依次跟进节点用 `approval_side`。未给审批事项时保留行动清单 |
+| 怎么操作 | `image_steps` | 围绕一个主体说明用 `image_center`。三图主次明确用 `image_lead` |
+
+相邻两页若同为趋势对照，可沿用同一构图和单位。若从看趋势转为找异常或做决策，就改变读者第一眼看到的内容。不要为轮换版式擅自改变主次或补填事实。
+
 ## 同一批材料可以怎么讲
 
 两轮各抽 1,000 张工单，首次人工回复平均耗时从 15 分钟缩至 9 分钟。只计工作时间，排除自动回复。
@@ -23,7 +37,7 @@
 | 读者想看 | 候选 | 排版判断 |
 | --- | --- | --- |
 | 规模、进展 | `kpi_editorial_row`、`hero`、`progress_bars_board`、`pictogram_stats` | 两项都要对目标时只填 metrics，等大、同序。唯一主指标才放 hero，佐证放 metrics。分母不明列原数 |
-| 变化、位次、前后用量 | `chart_left_insights`、`rank_change`、`before_after` | 趋势用原生图表，保留原名次。不同单位分轴 |
+| 变化、位次、前后用量 | `chart_left_insights`、`rank_change`、`before_after` | 趋势用原生图表，保留原名次。不同单位优先分图，必要时分轴 |
 | 两个选项、决策条件 | `two_col_compare`、`columns`、`matrix_2x2`、`table_three_line` | 四象限需要两个独立维度。条件和例外多就保留表格 |
 | 复盘、里程碑、交接 | `improvement_chain`、`timeline_horizontal`、`horizontal`、`swimlane` | 只有先后关系用时间轴，责任交接用泳道。原因待查就保留调查状态 |
 | 层级、归属、闭环 | `architecture_layers`、`nested_architecture`、`hub_spoke`、`flywheel_cycle` | 同层归属不等于调用方向。逐级收窄或上下分级才用 `funnel_pyramid`、`funnel` |

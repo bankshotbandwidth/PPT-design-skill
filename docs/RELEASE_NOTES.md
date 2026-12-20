@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.8 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.8/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.9 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.9/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.9](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.9) | 12 种可检索正文构图，支持目标差距、分图、表格异常标注和审批分工 |
 | [v4.8](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.8) | 按版面放大关键数字，修复组合图标签重叠，突出表格中的明确异常 |
 | [v4.7](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7) | 模型自主选用 350 件素材，正文排版可检测大幅留白 |
 | [v4.6.1](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.6.1) | 修订离线图片读取与写锁超时，打包前后双重检查 |
@@ -30,6 +31,46 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.9 · 12 种正文构图，支持目标差距、分图、异常标注与审批分工
+
+本版沿用原有 29 个宏，在 6 个常用宏中新增 12 种正文构图。保留 16 套主题、350 件离线素材和原生可编辑的文字、图表及表格。单智能体可以按页面任务查案例、选构图，复杂页面仍可使用弹性布局和自由画布。
+
+### 这次可以怎么用
+
+| 想让读者先看到什么 | 新增构图 | 适用场景 |
+| --- | --- | --- |
+| 目标差多少 | `goal_pair`、`gap_focus` | 两项同级逐一对照，或把一个缺口放大。可明确标红异常差距 |
+| 两条趋势怎么变 | `chart_pair`、`chart_stack`、`chart_wide` | 不同单位分图，按月份上下对照，或用通栏看长序列 |
+| 哪个对象需要关注 | `table_brief`、`table_side` | 保留原表，先看上方摘要或侧面重点。普通三线表也能按首列名称和表头指定强调格 |
+| 什么待批、谁来办 | `approval_top`、`approval_side` | 审批与行动分区，负责人、日期、验收目标各自对齐 |
+| 怎样操作或学习 | `image_steps`、`image_center`、`image_lead` | 横图带步骤、主体配要点、一张主图配两张辅图 |
+
+用 `ppt example cases` 查目录，`ppt example cases 分图 --theme 2 -o choices.jpg` 看当前主题的预览，`ppt example chart_pair` 获取可运行蓝图。没有可用浏览器时仍能查文字说明和样例。
+
+### 单智能体实跑
+
+使用 DeerFlow 和 DeepSeek V4.1 Flash 1017，分别用 v4.8、v4.9 首轮开发包、v4.9 最终包完成同三道虚构题。每题每版各跑一次，每份 5 页。三版均交付 3/3，共 9 份 45 页。模型自行选择主题和版式。另有一批隔离包名称与评测配置不一致，三次均未发出正式模型请求，未计入实跑。
+
+| 正文页中小于 16 磅的汉字占比 | v4.8 | v4.9 首轮 | v4.9 最终 |
+| --- | ---: | ---: | ---: |
+| 经营复盘 | 28% | 34% | 15% |
+| 新人培训 | 76% | 95% | 65% |
+| 采购风险 | 30% | 32% | 11% |
+
+以 LibreOffice 转出的 PDF 为准，折算到 960 磅画布。分母是每份稿件第 2–5 页的全部汉字，包含标题与注释。样本较少，内容和主题也随模型选择变化，结果仅供本组对照。
+
+### 验证与已知限制
+
+- **工程回归**　291 项自动化测试、独立边界测试和 6 项核心流程通过。发布前重跑 18 项安全、打包与构图专项，均通过。源码和临时 ZIP 通过本地安全扫描。
+- **固定样稿**　解压包通过 7 个场景共 39 页回归。另将 12 个案例逐一应用到 16 套主题，共 192 页。这两组均为 0 错误、0 告警。同源回放另核对两份首轮蓝图的 8 张正文页，文字、表格与图表数列一致。
+- **实跑限制**　最终包的 12 张正文页有 7 张使用新构图，共选中 4 种。经营与采购仍采用相同结构，各有 1 条连续通栏表格提示。培训正文页中文字号中位数为 14 磅。多次导出、原文限定词遗漏和擅自补充统计口径仍需复核。内网 WPS 与 SkillHub 平台复扫待验证。详见[问题记录](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.9/docs/ISSUE_FIX_LOG.md)。
+
+### 部署与回退
+
+请下载 [byd-ppt-maker.zip](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.9/byd-ppt-maker.zip) 上传至 SkillHub。GitHub 自动生成的 Source code 归档用于查阅源码。如需回退，请使用 [v4.8 原始部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.8/byd-ppt-maker.zip)。
+
+部署包共 339 个文件，71,968,918 字节（68.63 MiB）。SHA-256 为 `50d546f50775e426b5e5bf7caa12f625aebe6d8e2be2274af527e41483848380`。
 
 ## v4.8 · 放大关键读数，修复组合图标签重叠，突出表格异常
 

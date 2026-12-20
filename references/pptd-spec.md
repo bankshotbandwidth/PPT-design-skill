@@ -72,6 +72,16 @@ effects:
 - `cover_editorial`：无图用全宽标题，默认跟随主题明暗。浅色主题可用 `dark: false` 选淡底，`dark: true` 选深色渐变。透明主体用 `cutout` 完整置于右侧，场景用 `image` 全幅叠字，二选一；字段：`title, subtitle, kicker, tag, status_line, image, image_position, cutout, dark, title_size, org, author, date`
 - `toc_editorial`：目录页，支持 4 种构图 `variant: split_list（左锚点右列表）| grid_cards（2×2/2×3 顶线块阵）| columns（横向 3~5 栏，>5 项自动降级 grid_cards）| dark_split（左深实色+右章目，不消费 subtitle/tags/badge/source）`；字段：`toc_heading, toc_desc（grid_cards/columns 若已传 title/subtitle 则以 title/subtitle 为准）, variant, items: [{title, desc}]`（上限 6 项）
 - `chapter_divider`：章节转折页，支持 4 种构图 `variant: classic_line（全幅暗罩大字，不消费 items）| split_panel（左深大数字+右白底标题及可选 items≤4，左栏可放 image，右栏 items 与 cutout 二选一）| center_minimal（居中双线大号，不消费 image/cutout/items）| bottom_band（上 960×344 纯净画幅+下深色通栏带，不消费 cutout/items）`；字段：`number, title, subtitle, image, image_position, cutout, items, variant`
+**正文变体**　保留宏名，在同层写 `variant`。用 `ppt example cases` 检索，`ppt example 变体名` 取完整样例。新变体的主体字段按下表替换原组合，支持原页眉和一个 so_what。正文放不下用弹性布局或拆页。
+
+- `kpi_editorial_row` 的 `goal_pair` 写两项 `metrics: [{label, value, target, gap, note}]`，note 选填。target 含目标前缀，gap 写差距与方向。明确的异常项可加 `tone: alert`，省略时保留主题主色。`gap_focus` 把第一项 gap 放大，label 说明差距方向，value 与 target 交代实际和目标，可追加一项次要对照。各值含单位，保留 0。没有基准时用原宏。
+- `chart_left_insights` 的 `chart_pair` 或 `chart_stack` 用 `charts` 数组放两个完整原生图表配置，各带 title、data 和 series，标题写明单位。上下对照须核对时间顺序。单图 `chart_wide` 用 chart 与至多三条 insights。图名用可编辑文字，各图独立数据源。
+- `table_three_line` 任何构图都可加 `emphasis: [{row: 订单查询, column: 风险等级, tone: alert}]`。row 取唯一首列原文，column 取唯一表头。alert 突出已知异常，watch 留意，focus 中性强调。点名行以显式标注为准，未指定行保留明确状态词规则。重名或找不到时提示修正，不按行号猜测。`table_brief` 上方或 `table_side` 侧面另给 `focus: {label, value, note}`，value、note 可省。表格保持原顺序。
+- `asymmetric_3_7` 的 `approval_top` 和 `approval_side` 写 `approval: {label, value, note}` 与 `actions: [{action, owner, due, target}]`。前者 1–5 项，后者 1–4 项，可带 cutout。仅 label 和 action 必填，未知信息省略。批准前明确写待批。
+- `image_left_points` 的 `image_steps` 用一张 image 与 2–4 项 `points: [{heading, body}]`。`image_center` 用 2 或 4 项，按左上、右上、左下、右下读。`image_series` 的 `image_lead` 用三项 `items: [{image, heading, body}]`，第一张主图。正文可省，默认 contain，有意裁边的照片才用 image_fit 为 cover。
+
+**经典构图**
+
 - `asymmetric_3_7`：左 30% 核心判断/大数字（支持底部 3D 主体） + 右 65% 编号论据；字段：`left_metric, left_heading, left_body, cutout, points: [{tag, heading, body}]`（上限 5 条，`tag` 建议 2~4 字符短编号如 `01`）
 - `kpi_editorial_row` 支持 1–4 项 `metrics: [{value, label, delta, note, icon}]`，以及 `takeaway_label, takeaway`（或 `so_what`）和 `source`。同级读数横排，共用能放下最长项的字号。目标和差距写在各自 note，变化写 delta，可用 `pill_deltas`。增减本身不代表好坏。有一个明确结论时才加 `hero: {value, label, note}`，每条证据放回各自的 `metrics` 项，变化量用普通文字。主数字默认居左，可选 `variant: hero_right` 或 `hero_left`。没有 `hero` 时保留并列排版，不会自动提升第一项。
 

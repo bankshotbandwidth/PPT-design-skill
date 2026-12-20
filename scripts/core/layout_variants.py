@@ -203,6 +203,17 @@ LAYOUT_PROFILES: dict[str, dict[str, str]] = {
     },
 }
 
+# Explicit composition choices share the macro name and the editable page format.
+CONTENT_VARIANTS = {
+    "kpi_editorial_row": ("goal_pair", "gap_focus"),
+    "chart_left_insights": ("chart_pair", "chart_stack", "chart_wide"),
+    "table_three_line": ("table_brief", "table_side"),
+    "asymmetric_3_7": ("approval_top", "approval_side"),
+    "image_left_points": ("image_steps", "image_center"),
+    "image_series": ("image_lead",),
+}
+
+
 ALLOWED_VARIANTS: dict[str, tuple[str, ...]] = {
     "funnel_pyramid": ("funnel", "pyramid"),
     "feature_image": ("split", "panorama", "type_overlay"),
@@ -216,6 +227,8 @@ ALLOWED_VARIANTS: dict[str, tuple[str, ...]] = {
     "timeline_horizontal": ("horizontal", "vertical_steps"),
     "closing_loop": ("action_list", "center_signoff", "banner_echo"),
 }
+for _name, _extra in CONTENT_VARIANTS.items():
+    ALLOWED_VARIANTS[_name] = ALLOWED_VARIANTS.get(_name, ("classic",)) + _extra
 
 
 def resolve_macro_variant(
@@ -267,7 +280,8 @@ def resolve_macro_variant(
                 chosen = "center_signoff"
 
     # Resolve capability fallbacks up front so resolved_variants always reports the actual rendered variant.
-    if macro_name == "kpi_editorial_row" and (chosen == "row") != (spec.get("hero") is None):
+    if (macro_name == "kpi_editorial_row" and chosen not in CONTENT_VARIANTS[macro_name]
+            and (chosen == "row") != (spec.get("hero") is None)):
         deck_meta["style_warnings"].append(
             f"P{deck_meta['_cur_page']} KPI: {chosen} conflicts with hero input, using {default_v}")
         chosen = default_v

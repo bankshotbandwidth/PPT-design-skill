@@ -811,7 +811,19 @@ def _extract_layout_signature(pdata: dict[str, Any]) -> str | None:
         if marker in body_ids:
             return signature
     if "editorial_table" in body_ids:
-        return "table_three_line"
+        table = next(el for el in els if el.get("elementId") == "editorial_table")
+        box = table.get("bounds") or []
+        return "table_side" if len(box) == 4 and box[2] < 700 else "table_three_line"
+    if "chart_1" in body_ids:
+        charts = [el["bounds"] for el in els if el.get("elementType") == "chart"
+                  and isinstance(el.get("bounds"), list) and len(el["bounds"]) == 4]
+        if len(charts) == 2:
+            dx, dy = (abs(a-b) for a, b in zip(charts[0][:2], charts[1][:2]))
+            return "chart_pair" if dx > dy else "chart_stack"
+        if len(charts) == 1 and charts[0][2] > 700:
+            return "chart_wide"
+    if "lead_title" in body_ids and "series_img_1" in body_ids:
+        return "image_lead"
     if "ratio_before_total" in body_ids:
         return "before_after"
     if "series_img_1" in body_ids:

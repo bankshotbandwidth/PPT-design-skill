@@ -1,0 +1,131 @@
+# 虚构案例。目标方向与差值由作者给出。
+theme_id: swiss_navy_copper
+slides:
+  - slug: delivery
+    macro: kpi_editorial_row
+    variant: goal_pair
+    section: 交付复盘
+    title: 交付量还差 600 套，准时率高出目标 1.2 个百分点
+    metrics:
+      - {label: 本季交付量, value: 9400 套, target: 目标 10000 套, gap: 尚差 600 套, tone: alert, note: 较上季增加 800 套}
+      - {label: 准时交付率, value: 98.2%, target: 目标 97.0%, gap: 高出 1.2 个百分点, note: 较上季提高 0.5 个百分点}
+  - slug: lead_time
+    macro: kpi_editorial_row
+    variant: gap_focus
+    section: 到货时效
+    title: 交货周期超过约定上限，需复查在途环节
+    metrics:
+      - {label: 交货周期超出上限, value: 14 天, target: 最多 11 天, gap: 3 天, note: 本月已签收订单的平均值}
+  - slug: volume_quality
+    macro: chart_left_insights
+    variant: chart_pair
+    section: 交付走势
+    title: 出库量逐月上升，准时率在三月回升
+    charts:
+      - title: 出库量（箱）
+        data: {cols: [月, 出库量], rows: [[一月, 420], [二月, 560], [三月, 630]]}
+        series: [{type: bar, name: 出库量, encode: {x: 月, y: 出库量}}]
+      - title: 准时率（%）
+        data: {cols: [月, 准时率], rows: [[一月, 97], [二月, 86], [三月, 94]]}
+        series: [{type: line, name: 准时率, encode: {x: 月, y: 准时率}}]
+    so_what: 三月比二月多发 70 箱，准时率仍低于一月 3 个百分点。
+  - slug: peaks
+    macro: chart_left_insights
+    variant: chart_stack
+    section: 服务质量
+    title: 第五周工单量最高，等待时间也最长
+    charts:
+      - title: 工单量（件）
+        data: {cols: [周, 工单量], rows: [[W1, 50], [W2, 72], [W3, 86], [W4, 81], [W5, 118], [W6, 78]]}
+        series: [{type: bar, name: 工单量, encode: {x: 周, y: 工单量}}]
+      - title: 平均等待（分）
+        data: {cols: [周, 等待], rows: [[W1, 8], [W2, 12], [W3, 9], [W4, 11], [W5, 21], [W6, 12]]}
+        series: [{type: line, name: 等待, encode: {x: 周, y: 等待}}]
+  - slug: backlogs
+    macro: chart_left_insights
+    variant: chart_wide
+    section: 运营跟踪
+    title: 在途订单从五月高点回落，八月降至 76 单
+    chart:
+      title: 月末在途订单（单）
+      data: {cols: [月份, 在途], rows: [[一月, 56], [二月, 63], [三月, 81], [四月, 96], [五月, 123], [六月, 108], [七月, 92], [八月, 76]]}
+      series: [{type: bar, name: 在途, encode: {x: 月份, y: 在途}}]
+      highlight_categories: [五月]
+    insights: [五月在途订单达到 123 单。, 此后连续三个月下降。, 八月比五月少 47 单。]
+  - slug: service
+    macro: table_three_line
+    variant: table_brief
+    section: 服务复盘
+    title: 订单查询需要优先扩容，结算服务继续观察
+    focus: {value: 320 毫秒, label: 订单查询响应最慢, note: 本次只比较晚高峰的响应耗时。}
+    headers: [服务, 平均耗时, 风险等级, 下一步]
+    columnWidths: [24, 22, 21, 33]
+    rows:
+      - [订单查询, 320 毫秒, 高风险, 申请扩容]
+      - [支付结算, 210 毫秒, 观察, 复查晚高峰]
+      - [商品详情, 96 毫秒, 低风险, 保持现有配置]
+    emphasis:
+      - {row: 订单查询, column: 风险等级, tone: alert}
+      - {row: 支付结算, column: 风险等级, tone: watch}
+  - slug: quality
+    macro: table_three_line
+    variant: table_side
+    section: 质量跟进
+    title: 包装破损占本周问题的一半
+    focus: {label: 包装破损, value: 50%, note: 本周共收到 24 件反馈，其中 12 件涉及包装。}
+    headers: [反馈分类, 件数, 复查方向]
+    columnWidths: [36, 20, 44]
+    rows: [[标签褪色, 6, 核对油墨批次], [包装破损, 12, 复核缓冲材料], [说明缺页, 4, 核对装订工序], [其他, 2, 逐件回访]]
+    emphasis: [{row: 包装破损, column: 件数, tone: focus}]
+  - slug: trial
+    macro: asymmetric_3_7
+    variant: approval_top
+    section: 试点申请
+    title: 申请增加一套检测设备，先在东区验证
+    approval: {value: 45 万元, label: 待审批的试点预算, note: 仅含设备与安装费用，尚未下单。}
+    actions:
+      - {action: 确认场地, owner: 工程组, due: 5 月 6 日, target: 完成现场勘查}
+      - {action: 安装调试, owner: 设备组, due: 5 月 16 日, target: 完成空载试验}
+      - {action: 检查误报率, owner: 质量组, due: 5 月 28 日, target: 误报率低于 1%}
+  - slug: signoff
+    macro: asymmetric_3_7
+    variant: approval_side
+    section: 上线计划
+    title: 待确认首批试用范围，批准后分两步开放
+    approval: {label: 建议首批试用人数, value: 80 人, note: 待项目组审批}
+    cutout: lib/cut_59_stamp
+    actions:
+      - {action: 汇总试用名单, owner: 运营组, due: 6 月 3 日, target: 与各组确认人员名单}
+      - {action: 开通试用权限, owner: 平台组, due: 6 月 5 日, target: 逐项核对权限范围}
+      - {action: 组织首次回访, owner: 培训组, due: 6 月 12 日, target: 记录使用中遇到的问题}
+  - slug: workshop
+    macro: image_left_points
+    variant: image_steps
+    section: 现场实训
+    title: 第一次观察产线，沿着一个工件追踪三步
+    image: lib/ins_02
+    image_fit: cover
+    points:
+      - {heading: 认清来料, body: 记下工件进站时的编号。}
+      - {heading: 观察工序, body: 记录工件在本站的变化。}
+      - {heading: 对照结果, body: 找到下一站的验收记录。}
+  - slug: notes
+    macro: image_left_points
+    variant: image_center
+    section: 学习方法
+    title: 一份能交接的笔记要回答四个问题
+    image: lib/cut_57_notes
+    points:
+      - {heading: 要做什么, body: 写下期望交付的结果。}
+      - {heading: 谁来负责, body: 记下确认过的负责人。}
+      - {heading: 什么时候交, body: 把日期和时间写清楚。}
+      - {heading: 怎么验收, body: 附上可以核对的标准。}
+  - slug: training
+    macro: image_series
+    variant: image_lead
+    section: 线下培训
+    title: 集中讲解结束后，留出时间自学和整理笔记
+    items:
+      - {image: lib/ins_13, image_fit: cover, heading: 在讲堂听演示, body: 先看完整操作，再找出自己想试的步骤。}
+      - {image: lib/ins_24, image_fit: cover, heading: 到阅读区自学, body: 复查手册里的操作顺序。}
+      - {image: lib/ins_32, image_fit: cover, heading: 写下一个疑问, body: 把卡住的步骤带回课堂。}

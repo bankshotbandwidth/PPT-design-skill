@@ -90,15 +90,14 @@ def table_display_rows(el, colors):
         return str(cell.get("text", "") if isinstance(cell, dict) else cell).strip()
 
     columns = [i for i, h in enumerate(rows[0]) if text(h).endswith("状态")]
-    if len(columns) != 1:
-        return rows
-    col = columns[0]
+    col = columns[0] if len(columns) == 1 else None
     # Match the stated outcome only. Never derive a failure from a low number or a substring.
     good = {"达标", "正常", "通过", "已完成", "已闭环"}
     late = {"滞后", "逾期", "延期", "异常", "未达标", "不通过", "阻塞"}
     active = {"进行中", "爬坡中", "验证中", "待确认"}
     known = good | late | active
-    if not any(text(row[col]) in known for row in rows[1:]):
+    explicit = any(isinstance(c, dict) and c.get("emphasis") for row in rows[1:] for c in row)
+    if not explicit and (col is None or not any(text(row[col]) in known for row in rows[1:])):
         return rows
     bg = colors.get("bg", "#FFFFFF")
     dark = contrast_ratio(bg, "#FFFFFF") >= 4.5
@@ -110,24 +109,27 @@ def table_display_rows(el, colors):
     danger = ink("danger", "#FFABA5", "#A61B22")
     success = ink("success", "#6EE7B7", "#006B50")
     progress = ink("warning", "#FFD27D", "#955000")
-    center = ["center", "middle"]
+    inks = {"alert": danger, "watch": progress, "focus": ink("primary", "#BFE2FF", "#184E80"),
+            "good": success}
     result = []
     for i, row in enumerate(rows):
-        status = text(row[col])
-        if i and status not in known:
-            result.append(row)
-            continue
+        status = text(row[col]) if col is not None else ""
         cells = [dict(c) if isinstance(c, dict) else {"text": str(c)} for c in row]
-        target = cells[col]
-        target.setdefault("align", center)
-        if i and not {"fill", "color", "textStyle", "bold"}.intersection(target):
-            target["bold"] = True
-            if status in late:
-                target.update(fill={"type": "solid", "color": danger}, color=bar_label_color(danger))
-                if col and not {"fill", "color", "textStyle", "bold"}.intersection(cells[0]):
+        marks = {j: c["emphasis"] for j, c in enumerate(cells) if c.get("emphasis") in inks}
+        if i and not marks and status in known:
+            marks[col] = "alert" if status in late else "good" if status in good else "watch"
+        if col is not None and (not i or status in known):
+            cells[col].setdefault("align", ["center", "middle"])
+        for j, tone in marks.items():
+            target = cells[j]
+            if {"fill", "color", "textStyle", "bold"}.intersection(target):
+                continue
+            target.update(bold=True, color=inks[tone])
+            if tone in ("alert", "focus"):
+                target.update(fill={"type": "solid", "color": inks[tone]}, color=bar_label_color(inks[tone]))
+            if tone == "alert":
+                if 0 not in marks and not {"fill", "color", "textStyle", "bold"}.intersection(cells[0]):
                     cells[0].update(bold=True, color=danger)
-            else:
-                target["color"] = success if status in good else progress
         result.append(cells)
     return result
 
@@ -213,7 +215,9 @@ def chart_reading_size(el):
     longest = max((sum(1 if ord(c) > 127 else .62 for c in str(value))
                    for row in rows for value in row), default=0)
     slot = (width - 72) / len(rows)
-    return max(9, min(17, int(height / 16), int(slot / max(4, longest + 1))))
+    # Removing a redundant legend frees vertical space for labels in short plots.
+    height_budget = height / (12 if el.get("legend") is False and not el.get("title") else 16)
+    return max(9, min(17, int(height_budget), int(slot / max(4, longest + 1))))
 
 
 def chart_range(values: list[float], secondary: bool = False) -> tuple[float, float]:

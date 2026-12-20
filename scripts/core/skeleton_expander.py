@@ -45,6 +45,7 @@ from .layout_variants import (
     resolve_macro_variant,
 )
 from .media_resolver import DeckMediaLocalizer
+from .native_table import native_table
 from .schema import (
     HEX_RE,
     cap_items_with_feedback,
@@ -304,7 +305,7 @@ def _surface_field_border(deck_meta: dict[str, Any], elevated: bool = True) -> d
     return {"style": "solid", "width": 0.6 if elevated else 0.5, "color": "$line"}
 
 
-def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> list[dict[str, Any]]:
+def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any], *, size=12.5) -> list[dict[str, Any]]:
     """Grow upwards from the footer, leaving the main area usable even on overflow."""
     so_what = str(spec.get("so_what") or spec.get("synthesis") or "").strip()
     if not so_what:
@@ -313,8 +314,9 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
     acc_col = "$darkAccent" if is_dark else "$primary"
     txt_col = "$darkText" if is_dark else "$text"
     label = str(spec.get("so_what_label") or "核心结论").strip()
-    lbl_w = max(56.0, min(116.0, _estimate_text_width_pt(label, 11.0) + 12.0))
-    needed = estimate_block_height(so_what, 832 - lbl_w, 12.5, 12.5 * deck_meta["body_leading"])
+    label_size = max(11, size - 3)
+    lbl_w = max(56.0, min(116.0, _estimate_text_width_pt(label, label_size) + 12.0))
+    needed = estimate_block_height(so_what, 832 - lbl_w, size, size * deck_meta["body_leading"])
     # A footer can use up to 1/4 of the content area. Preserve longer text for check.
     height = min(92, max(38, needed + 16))
     top = 494 - height
@@ -341,7 +343,7 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
             "bounds": [62, top + 8, round(lbl_w, 1), height - 16],
             "content": {
                 "style": "$kicker",
-                "fontSize": 11,
+                "fontSize": label_size,
                 "bold": True,
                 "color": acc_col,
                 "text": label,
@@ -355,7 +357,7 @@ def _make_synthesis_strip(spec: dict[str, Any], deck_meta: dict[str, Any]) -> li
             "bounds": [round(68 + lbl_w, 1), top + 6, round(832 - lbl_w, 1), height - 12],
             "content": {
                 "style": "$body",
-                "fontSize": 12.5,
+                "fontSize": size,
                 "bold": True,
                 "color": txt_col,
                 "text": so_what,
@@ -1233,72 +1235,10 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
 def _expand_table_three_line(spec: dict[str, Any], page_num: int, total_pages: int, deck_meta: dict[str, Any]) -> dict[str, Any]:
     els = _header_and_footer(spec, page_num, total_pages, deck_meta)
     top_y = reserve_title_space(els, deck_meta, 126 if spec.get("subtitle") else 112)
-    headers = list(spec.get("headers") or [])
-    rows_raw = list(spec.get("rows") or [])
-    ncols = max(1, len(headers))
-    nrows = len(rows_raw) + 1
-    col_widths = spec.get("columnWidths") or [round(1.0 / ncols, 4)] * ncols
-    # Normalize sum to 1.0
-    s_cw = sum(col_widths)
-    col_widths = [round(c / s_cw, 4) for c in col_widths]
-    col_widths[-1] = round(1.0 - sum(col_widths[:-1]), 4)
-
-    hdr_ratio = min(0.24, max(0.14, 1.3 / nrows))
-    body_ratio = (1.0 - hdr_ratio) / max(1, len(rows_raw))
-    row_heights = [round(hdr_ratio, 4)] + [round(body_ratio, 4)] * len(rows_raw)
-    row_heights[-1] = round(1.0 - sum(row_heights[:-1]), 4)
-
-    # Auto-detect numeric/percentage/currency columns (excluding col 0 label column) for editorial right-alignment
-    _num_cell_re = re.compile(
-        r"^[+\-−~≈<>≤≥¥$€]?\s*\d[\d,]*(?:\.\d+)?\s*(?:%|‰|pp|bps|ms|s|μs|ns|万|亿|千|元|万元|亿元|台|辆|次|人|天|小时|MW|kW|GWh|MWh|kWh|GB|TB|MB|TB/s|QPS|TPS|TPM|倍|×|x)?$",
-        re.IGNORECASE,
-    )
-    numeric_cols: set[int] = set()
-    if rows_raw:
-        for ci in range(1, ncols):
-            vals_c = [str(r[ci]).strip() for r in rows_raw if ci < len(r) and str(r[ci]).strip() not in ("", "-", "—", "N/A")]
-            if vals_c and sum(1 for v in vals_c if _num_cell_re.match(v)) >= max(1, int(len(vals_c) * 0.7)):
-                numeric_cols.add(ci)
-
-    t_rows = []
-    hdr_row = []
-    for ci, h in enumerate(headers):
-        cell_h: dict[str, Any] = {"text": str(h)}
-        if ci in numeric_cols:
-            cell_h["align"] = ["right", "middle"]
-        hdr_row.append(cell_h)
-    t_rows.append(hdr_row)
-    for r in rows_raw:
-        b_row = []
-        for ci, c in enumerate(r):
-            cell_b: dict[str, Any] = {"text": str(c)}
-            if ci in numeric_cols:
-                cell_b["align"] = ["right", "middle"]
-            b_row.append(cell_b)
-        t_rows.append(b_row)
-
     synth_els = _make_synthesis_strip(spec, deck_meta)
     bottom = synth_els[0]["bounds"][1] - 12 if synth_els else (444 if spec.get("note") else 486)
     table_h = bottom - top_y
-    # Use a single scale, respecting actual column fractions and native cell margins.
-    for size in range(18, 12, -1):
-        if all(estimate_block_height(cell["text"], max(1, 864 * w - 18), size, size * 1.46)
-               <= table_h * fraction - 10
-               for row, fraction in zip(t_rows, row_heights)
-               for cell, w in zip(row, col_widths)):
-            for row in t_rows:
-                for cell in row:
-                    cell["fontSize"] = size
-            break
-    els.append({
-        "elementId": "editorial_table",
-        "elementType": "table",
-        "bounds": [48, top_y, 864, table_h],
-        "style": "$threeLine",
-        "columnWidths": col_widths,
-        "rowHeights": row_heights,
-        "rows": t_rows,
-    })
+    els.append(native_table(spec, [48, top_y, 864, table_h]))
 
     if synth_els:
         els.extend(synth_els)
@@ -2763,12 +2703,12 @@ MACRO_CONSUMED_FIELDS: dict[str, frozenset[str]] = {
     "cover_split_image": _COMMON_SLIDE_META_FIELDS | {"variant", "kicker", "tag", "title", "title_size", "subtitle", "status_line", "image", "image_position", "org", "author", "date"},
     "chapter_divider": _COMMON_SLIDE_META_FIELDS | {"variant", "number", "title", "subtitle", "image", "image_position", "cutout", "items"},
     "toc_editorial": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | {"variant", "toc_heading", "toc_desc", "items"},
-    "asymmetric_3_7": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left_metric", "left_heading", "left_body", "cutout", "points"},
+    "asymmetric_3_7": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "left_metric", "left_heading", "left_body", "cutout", "points", "approval", "actions"},
     "kpi_editorial_row": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "hero", "metrics", "pill_deltas", "takeaway", "takeaway_label"},
-    "chart_left_insights": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"chart", "callout_number", "callout_label", "insights"},
+    "chart_left_insights": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "charts", "chart", "callout_number", "callout_label", "insights"},
     "two_col_compare": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"left", "right"},
     "timeline_horizontal": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "stages"},
-    "table_three_line": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"headers", "rows", "columnWidths", "note"},
+    "table_three_line": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "headers", "rows", "columnWidths", "note", "emphasis", "focus"},
     "architecture_layers": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "layers"},
     "image_left_points": _COMMON_SLIDE_META_FIELDS | _HEADER_CHROME_FIELDS | _SO_WHAT_FIELDS | {"variant", "image", "image_fit", "image_position", "image_shape", "image_frame", "frame_title", "image_caption", "floating_badge", "points"},
     "quote_manifesto": _COMMON_SLIDE_META_FIELDS | {"quote", "title", "attribution", "font_size"},

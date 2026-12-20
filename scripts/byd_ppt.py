@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     p_example.add_argument("--scenario", help="Browse 1–3 catalog groups alongside examples, e.g. tech,icons")
     p_example.add_argument("--tone", choices=("light", "dark"), help="Filter tagged images with --query")
     p_example.add_argument("-o", "--output", type=Path, help="With --query, create a new candidate sheet (.jpg)")
-    p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes")
+    p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes. Use cases [keywords] -o cases.jpg for layouts")
 
     # compile
     p_comp = sub.add_parser("compile", help="Compile high-level blueprint YAML into standard .pptd v2 directory")
@@ -197,6 +197,13 @@ def _run(args, emit) -> int:
             query = " ".join(args.text).strip()
         points = args.text if len(args.text or []) <= 5 else None
         names = args.names
+        if names[:1] == ["cases"]:
+            from scripts.core.design_examples import case_gallery, theme_summary
+            if args.scenario or args.spec is not None or args.tone or args.text:
+                raise ValueError("Use example cases [keywords] [--theme N] [-o new.jpg]")
+            theme = theme_summary(args.theme)["theme_id"] if args.theme else None
+            emit(case_gallery(ROOT, names[1:] + ([query] if query else []), theme, args.output))
+            return 0
         if args.spec == [] and names:  # Legacy --spec --theme N FIELD ...
             args.spec, names = names, []
         if args.spec is not None and not names:

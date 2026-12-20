@@ -44,7 +44,10 @@ def compose_slide_page(
     macro = spec_copy.get("macro")
     if macro and macro in macro_registry:
         deck_meta.pop("_last_variant", None)
-        page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
+        from .content_variants import compose_content
+        page_obj = compose_content(spec_copy, idx, total, deck_meta, header_and_footer_fn, synthesis_strip_fn)
+        if page_obj is None:
+            page_obj = macro_registry[macro](spec_copy, idx, total, deck_meta)
         page_obj["macro"] = macro
         if deck_meta.get("_last_variant"):
             page_obj["variant"] = deck_meta["_last_variant"]
