@@ -2,6 +2,26 @@
 
 [下载 V4.10 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
+## V5.0 试点 · 单智能体逐页设计与封面、章节构图
+
+独立分支 `dev/v5.0` 从 v4.10 分出，供研发试用。未合入主线，未发布正式版本。使用[分支实验包](../dist/byd-ppt-maker.zip)时请放在独立环境，包内注册名与稳定版相同。生产环境可继续使用 [v4.10 原始部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip)。
+
+- 单个智能体为新稿逐页设计标题、数字、图表和配图。沿用 16 套主题与本地图库。严格套版、旧稿和局部修改保留原图纸流程。
+- 56 张封面和 26 张章节图包含构图提示。按图片局部明暗添加原生渐变，导出时检查文字框是否压住已标主体或超出衬底。换图后没有可靠标注时仅估算留白。
+- 目前仅验证 macOS 系统隔离环境，需宿主预置受信的 Node、PptxGenJS、LibreOffice 和 pdftoppm。先执行 `python scripts/byd_ppt.py v5 doctor`。Windows、Linux 内网适配、WPS 实机、长标题和 SkillHub 平台复扫待验证。
+
+### 验证范围
+
+开发阶段使用 DeerFlow 单智能体和 DeepSeek V4.1 Flash 1017。焊装质量、新人培训和海外交付各跑一次，海外交付另做一次同题复测。4/4 份导出，共 12 页，8 张封面与章节页均避开已标主体。四张图表的 12 个读数和嵌入工作簿与材料一致。样本使用虚构材料，未做跨版本胜率比较。个别脚注偏小、章节编号重复，海外交付复测额外补写了未提供的离港统计口径。
+
+离线专项覆盖 82 张固定短标题样片。分支包重放四份 DS 页面脚本，11 页与原始预览完全相同，深色港口封面与修订后的渐变参考图一致。此次分支打包未重新调用模型。详见[实测记录](V5-PHASE1.md)及[问题清单](ISSUE_FIX_LOG.md)。
+
+分支包通过源码与 ZIP 双重扫描、317 项测试、独立边界脚本和 6 步核心流程。解压后使用原图纸工作流回归 7 个固定场景、39 页，均无错误或警告。
+
+分支实验包 SHA-256 为 `7fb070ecbfef41e89b25937c2266ff1bdf115328b097b7bdf5e6737fe113be0a`。
+
+## 已发布的历史版本
+
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |

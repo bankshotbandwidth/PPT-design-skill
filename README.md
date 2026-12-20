@@ -1,6 +1,18 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.10）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V5.0 独立试点）
 
-[下载 V4.10 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
+[下载 V5.0 分支实验包](https://github.com/bankshotbandwidth/PPT-design-skill/raw/refs/heads/dev/v5.0/dist/byd-ppt-maker.zip) · [下载 V4.10 稳定包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
+
+**这里是 V5.0 独立开发分支 `dev/v5.0`。** 以 v4.10 为基线，单智能体为新稿逐页设计，按图片主体、留白和明暗安排封面与章节标题。严格套版、旧稿和局改保留原图纸流程。查看[逐页设计指南](references/v5-design.md)、[素材构图指南](references/v5-visuals.md)与[真实模型试验记录](docs/V5-PHASE1.md)。
+
+### 试用 V5.0
+
+使用独立测试环境，避免替换同名稳定版。当前逐页 JS 路线仅在 macOS 系统沙箱下验证。宿主需预置受信的 Node 和 PptxGenJS，并将 NODE_PATH 指向单一离线依赖目录。预览需要 LibreOffice 与 pdftoppm。运行环境没有通过检查时，指定 V5 的评测应报告阻塞。
+
+```sh
+git clone --branch dev/v5.0 --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git PPT-design-skill-v5
+cd PPT-design-skill-v5
+python scripts/byd_ppt.py v5 doctor
+```
 
 [下载素材投票网页](https://raw.githubusercontent.com/bankshotbandwidth/PPT-design-skill/main/tools/ppt-vote/PPT素材评选.html) · [查看评选工具与使用说明](tools/ppt-vote/)（独立工具，不随 SkillHub 部署包分发）
 
@@ -28,10 +40,10 @@ V4.4 逐页优先使用 29 个内置宏，复杂内容用弹性布局，自由�
 
 ## 换电脑运行 V4
 
-建议使用 64 位 Python 3.11–3.14、Git 和 Edge 或 Chrome。以下命令从 main 分支拉取完整仓库，在项目自己的虚拟环境内安装依赖，并用固定样本验证编译、浏览器检查、截图和可编辑 PPTX 导出。自测不调用模型，不需要密钥。
+建议使用 64 位 Python 3.11–3.14、Git 和 Edge 或 Chrome。以下命令从 v4.10 稳定版标签拉取完整仓库，在项目自己的虚拟环境内安装依赖，并用固定样本验证编译、浏览器检查、截图和可编辑 PPTX 导出。自测不调用模型，不需要密钥。
 
 ```powershell
-git clone --branch main --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git
+git clone --branch v4.10 --single-branch https://github.com/bankshotbandwidth/PPT-design-skill.git
 cd PPT-design-skill
 python -X utf8 tests/start_1017.py --smoke
 ```
@@ -44,7 +56,7 @@ python -X utf8 tests/start_1017.py
 
 - 只验证连接可加 `--probe`。测试旧稿美化加 `--case E8`。输出及调用记录位于 `workspace/ds1017/` 各次运行的子目录。
 - 启动器仅用于研发，首次安装从当前 pip 源获取依赖，找不到本机浏览器时安装 Playwright Chromium。若系统仅有 `python3` 或 `py`，相应替换命令开头。虚拟环境保存在 `workspace/venv-v4/`。
-- 离线部署使用 [byd-ppt-maker.zip](dist/byd-ppt-maker.zip)。研发测试器、样本、项目文档仅在完整仓库中，不随部署包分发。
+- V4 离线部署使用 [v4.10 原版包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip)。本分支的 [dist/byd-ppt-maker.zip](dist/byd-ppt-maker.zip) 仅供 V5.0 试用。研发测试器、样本、项目文档仅在完整仓库中，不随部署包分发。
 - [DeerFlow 主 Agent 安装与复跑](docs/DeepSeek-1017-Eval.md#可选的-deerflow-主-agent-对照) · [15 场景验收结果](docs/DeerFlow-Eval-2026-12-17.md) · [分轮计时 CSV](docs/eval_assets/deerflow-2026-12-17.csv)
 - [1017 使用与网关配置](docs/DeepSeek-1017-Eval.md) · [V4 诊断与改进建议](docs/V4-1017-Diagnosis.md) · [V4 升级实施计划](docs/V4-Design-Upgrade-Plan.md) · [40 项能力与验收](docs/T10-Verification.md) · [问题记录](docs/ISSUE_FIX_LOG.md)
 - 前期研究包括 [架构评审原稿](docs/PPT-Skill-V3-Architecture-Review.docx)、[七项优化实施指南](docs/PPT-Skill-V3-Implementation-Guide.docx)、[审美基线](docs/PPT-Skill-V3-Design-Baseline.md) 和 [可离线打开的 HTML](docs/PPT-Skill-V3-Design-Baseline.html)。这些文档以 V3 为基线，当前执行方式以上述 V4 指南为准。

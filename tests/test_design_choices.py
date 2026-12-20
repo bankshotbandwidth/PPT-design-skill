@@ -213,9 +213,14 @@ class DesignChoice(unittest.TestCase):
     def test_choice_is_opt_in(self):
         path=ROOT/"SKILL.md"
         instructions=path.read_text(encoding="utf8")
-        for anchor in ("themes_picker.png","text2img-drawer","read_image","design-choices.md",
-                       "resolved_effects","--source","--reference","truncated_details","[待补充]"):
-            self.assertIn(anchor,instructions)
+        for anchor in ("themes_picker.png", "text2img-drawer", "read_image", "--source",
+                       "ppt v5 doctor", "V5_DISABLED", "references/v5-design.md",
+                       "references/v410-workflow.md"):
+            self.assertIn(anchor, instructions)
+        legacy = (ROOT/"references/v410-workflow.md").read_text(encoding="utf8")
+        for anchor in ("themes_picker.png", "text2img-drawer", "read_image", "design-choices.md",
+                       "resolved_effects", "--source", "--reference", "truncated_details", "[待补充]"):
+            self.assertIn(anchor, legacy)
         self.assertNotIn("design_examples",(ROOT/"scripts/core/skeleton_expander.py").read_text(encoding="utf8"))
 
 

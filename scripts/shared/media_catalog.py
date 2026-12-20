@@ -126,12 +126,19 @@ def browse(scenario="", selected="", output=None, *, query=""):
     if query and not selected:
         hits = _shortlist(keys, query, names, uses)
         keys = list(hits)
-    refs, paths = {}, {}
+    from ..v5.composition import guidance, LABELS
+    refs, paths, layout = {}, {}, {}
     for k in keys:
         ref = k if k.startswith("fas:") else "lib/" + k
         if not k.startswith("fas:"):
             paths[ref] = asset_path(k).relative_to(ROOT).as_posix()
         refs[ref] = _brief(k, names, uses)
+        guide = guidance(k)
+        if guide:
+            refs[ref] += f" · {guide['subject']}，{LABELS[guide['side']]}侧放字"
+            if selected:
+                layout[ref] = dict(textSide=guide["side"], textZone=guide["zone"],
+                                   subject=guide["subject"], core=guide["core"])
         if hits:
             refs[ref] += " · " + hits[k]
     result = {"ok": True, "count": len(refs), "items": refs,
@@ -145,6 +152,9 @@ def browse(scenario="", selected="", output=None, *, query=""):
                           " 本组无匹配。可去掉 --query 看短目录，或保留文字。")
     if selected:
         result["files"] = paths
+    if layout:
+        result["composition"] = layout
+        result["use"] = "V5 背景用 v.backdrop(别名) 返回 x,y,w,h 英寸。core 是主体左上、右下相对坐标，空数组表示纹理。"
     if unknown:
         result.update(unknown=unknown, available=list(groups))
     if output and refs:

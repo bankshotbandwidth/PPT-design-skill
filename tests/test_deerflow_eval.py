@@ -82,6 +82,10 @@ class DeerFlowTests(unittest.TestCase):
 
 
 def offline_graph():
+    # Use the current instruction body to check progressive disclosure across versions.
+    skill_body = (ROOT / "SKILL.md").read_text(encoding="utf8").split("\n---\n", 1)[1]
+    instruction = next(line for line in skill_body.splitlines() if line.strip() and not line.startswith("#"))
+    assert len(instruction) >= 10
     client = base.Client(base.PUBLIC, "fixture-only", time.monotonic()+80, "enabled")
     client.model = base.TARGET
     client.calls.append({"probe": True})
@@ -95,10 +99,10 @@ def offline_graph():
     def fake_chat(messages, *, tools):
         assert sorted(t["function"]["name"] for t in tools) == df.ALLOWED
         assert "byd-ppt-maker" in str(messages[0])
-        assert "以用户原话与原件为准" not in str(messages[0])
+        assert instruction not in str(messages[0])
         i = len(client.calls)
         if i == 2:
-            assert any("以用户原话与原件为准" in str(m) for m in messages if m["role"] == "tool")
+            assert any(instruction in str(m) for m in messages if m["role"] == "tool")
             assert any("剩余请求 64" in str(m) for m in messages if m["role"] == "tool")
             assert any(m.get("reasoning_content") == "fixture-private" for m in messages)
         client.calls.append({})

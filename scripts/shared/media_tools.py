@@ -260,6 +260,11 @@ def _compact_item(cat: str, it: dict[str, Any], fallback: bool = False) -> dict[
         "tag": it.get("tag", it.get("name", "")),
         "tone": it.get("tone", ""),
     }
+    if cat in ("covers_16x9","chapters_16x9"):
+        from ..v5.composition import guidance
+        info = guidance(item_id)
+        if info:
+            compact.update(textSide=info["side"], subject=info["subject"], textZone=info["zone"])
     if cat == "marks":
         compact["size"] = [it["width"], it["height"]]
     if cat == "cutouts_png":

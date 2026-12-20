@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-byd_ppt.py — Unified 100% Pure Python CLI for BYD Enterprise PPT Maker Skill.
+byd_ppt.py — Offline CLI for BYD Enterprise PPT Maker Skill.
 Subcommands:
   example    Retrieve one runnable reference per requested name
   compile    Expand high-level editorial blueprint YAML -> standard .pptd v2 directory
@@ -38,6 +38,7 @@ _CMD_DEPS: dict[str, tuple[tuple[str, str], ...]] = {
     "style-dna": (("PIL", "Pillow"),),
     "probe-media": (("PIL", "Pillow"),),
     "media": (),
+    "v5": (("PIL","Pillow"), ("lxml","lxml"), ("pptx","python-pptx")),
 }
 
 
@@ -155,6 +156,13 @@ def main(argv: list[str] | None = None) -> int:
     p_media.add_argument("--top", "--limit", type=int, default=6, help="Max results to return (default 6)")
     p_media.add_argument("--recommend-deck", action="store_true", help="Return a ready-to-use visual kit (covers + chapters + 3D cutouts + insets + icons)")
 
+    v5 = sub.add_parser("v5", help="V5 opt-in single-agent pilot")
+    actions = v5.add_subparsers(dest="action",required=True)
+    actions.add_parser("doctor")
+    create = actions.add_parser("build")
+    create.add_argument("manifest",type=Path)
+    create.add_argument("-o","--output",type=Path,required=True)
+    create.add_argument("--verify",type=Path,required=True)
     args = parser.parse_args(argv)
     started = perf_counter()
 
@@ -189,6 +197,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args, emit) -> int:
+    if args.cmd == "v5":
+        from scripts.v5.runner import build, doctor
+        emit(doctor() if args.action == "doctor" else build(args.manifest,args.output,args.verify))
+        return 0
     if args.cmd == "example":
         from scripts.core.design_examples import example_result, lookup_fields
         query = (args.query or "").strip()
