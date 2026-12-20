@@ -1,7 +1,7 @@
 ---
 name: byd-ppt-maker
 license: Proprietary
-description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化、模板迁移及局部修改。离线生成可编辑 PPTX，宏优先，弹性布局补充。支持 16 套主题、自定义模板及按需品牌 VI。
+description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化、模板迁移及局部修改。离线生成可编辑 PPTX，按题材选材，自主设计正文构图与图表。支持 16 套主题、自定义模板及按需品牌 VI。
 ---
 
 # 企业级 PPT 制作
@@ -24,24 +24,35 @@ description: 比亚迪集团桌面智能体企业级 PPT 制作、旧稿美化�
 
 ## 设计与写稿
 
-**选版时就看题材。** 新建、借风格、重新美化，先找最能帮读者认出业务的实物或场景，和能用图解释的正文。用 `ppt example quick --theme 2 --scenario plant,tech --query "行业对象 具体设备"`，换成已选主题、1–3 组和材料中的具体名词。catalog 返回短名单，相关示意不等于实物。无命中可去掉 --query 看分类。拿不准外观时同次加 `-o choices.jpg`，用 read_image 看 contact_sheets。
+**在排版前选材。** 新建、借风格、重新美化，先找最能帮读者认出业务的实物或场景，和能用图解释的正文。用 `ppt example quick --theme 2 --scenario plant,tech --query "行业对象 具体设备"`，换成已选主题、1–3 组和材料中的具体名词。catalog 返回短名单，相关示意不等于实物。无命中可去掉 --query 看分类。图文构图取决于外观时同次加 `-o choices.jpg`，用 read_image 看 contact_sheets。
 
 分类有 tech 技术、plant 制造仓储、auto 汽车产品、biz 经营、world 出海能源、office 办公、learn 培训、clay 柔彩办公3D、fresh 清新、chapter 转场。图标有 icons 目标与验证、analysis 数据技术、factory 工业、team 团队。标注有 emphasis 箭头与重点、status 状态与编号、decor 装饰。补看一组用 `ppt media --category catalog --scenario office`。
 
 多张附件用 `ppt probe-media "图片目录" -o originals.jpg` 一次查尺寸。需要看内容时用 read_image 看 contact_sheets，把原图放进成品。截图默认用 contain。要读代码、节点名或小字时，优先单图通栏，用标题讲结论。可另取局部放大，保留原图。图内有标题时避免复述，别把文件名、像素和设计说明当文案。
 
-原件优先作证据，示意图不能作实证。把目录里的 `lib/…` 直接写入蓝图 image、cutout 或 src，`fas:…` 写入并列项 icon。图解原理、流程或现场时，优先一张相关实景、3D 或矢量主体配 2–4 条要点（image_left_points）。能让读者更快认出对象、看懂步骤才用图。无关图、重复图、会挤小主数字的装饰都省略。查数、审批优先突出数字与关系。无贴切素材可纯排版，确有需要才用 text2img-drawer，失败退回原生排版。
+原件优先作证据，示意图不能作实证。封面和正文分开选。正文讲具体设备、场景或步骤时，从候选里找最能解释对象的一张图，先给主体留空间，再安排说明。必要时另查正文分类或图标。cut 是透明主体，ins 和 vec 是插图，mark 是标注，均可把 lib/… 写入自由画布的 src。图已讲清的内容不重复。查数、审批或找不到贴题图时，直接突出读数和关系。确需生图才用 text2img-drawer，失败退回原生排版。
 
-**一页一个视觉重心。** 让读者一眼找到主数字、对比或待决事项。并列才等分，留白围绕重点。标题基线统一，比较页保持同构，转场换节奏。标题讲清了就省掉重复结论条。短句优先用无框行列，避免等高大卡片空一半。奇数项允许留空，勿凑数。
+### 自主设计正文
 
-**能用宏就用宏，关系或容量不合适用弹性布局。** 指定原版式优先。蓝图用 theme_id 和 slides，每页独立 slug。宏名写 macro。短稿一次写完，长稿分段追加。日期和含逗号的文本加引号。
+**先决定读者看完要明白什么，再安排视线顺序。** 每页选最能说清关系的表达，如图文、数据、比较、过程或单图展示。标题点明判断，第一眼看到最重要的数、图或动作，证据靠近它。正文左对齐，同级才等分，留白围绕重点。跨页统一基线、字体和颜色，比较页保持同构，阅读任务变化时换构图。避免反复堆卡片、平均放大所有数字或用空泛的结论条收尾。
+
+- 让汇报用途决定哪个数值得放大。主数、单位、对照、解释可各自排版，主数按空间放大，单位靠近读数；同级指标保持等大。正文优先 16 磅以上，关键信息别挤成脚注。空间不足先删重复或重组。
+- 先想要读趋势、比大小、看占比还是查明细，再选原生图表或表格。趋势对齐时间，异量纲可分图或明确分轴。图名含单位，标清来源与证据，保留缺测。用原生 chart 和 table，勿拼形状模拟数据图。表中异常按原文突出。
+- 讲步骤可用一张主体图串起动作与实例，或用对齐、线条和图标引导阅读。截图通栏用 layout: {elementType: image, src: 原图.png}。要读细节时给原件足够空间。
+
+**正文优先自己排。** 蓝图根为 theme_id、slides，每页有独立 slug。用 title、chrome: true 和 elements 自定位置与字号；规则行列可用 layout 省略 bounds，复杂关系可加 connectors。960×540 磅，常规单行标题下正文可从 [48,128] 排到 [912,478]，长标题看编译后的 bodyBounds。元素写法如下，按内容重新定尺寸，不照抄示例事实。
+
+```yaml
+- elementId: main
+  elementType: text
+  bounds: [48, 150, 360, 110]
+  content: {text: "40%", fontSize: 76, bold: true, color: "$primary"}
+```
+
+图片用 elementType: image、src 和 fit: {mode: contain}；图标用 elementType: icon 和 iconName: "fas:clipboard-check"。图表、表格或图文组合按需查 references/body-canvas.md。恰好合适也可用现成宏，宏与自由画布分页写。quick 列出的宏是可选项。按需用 ppt example 名称 批查，更多构图见 references/design-choices.md。短稿一次写完，长稿分段追加。日期和含逗号的文本加引号。
+
 - 封面优先从目录挑能看出行业或任务的场景图全幅叠字（cover_split_image，variant 为 split_overlay），或用 cover_editorial.cutout 放透明主体。场景图留白不足可选透明主体。长标题用双引号中的 `\n` 在词组间分行。无合适素材用 cover_editorial 全宽大字，dark 选深色渐变或浅色。章节用 chapter_divider，场景图、深色转场或大章号随内容选。
-- 先想读者要做的判断，再选构图。相同口径保持同构，任务变了就换重心。quick 有字段，按需用 `ppt example goal_pair chart_pair approval_top` 批查变体。想看实图用 `ppt example cases 培训 --theme 2 -o cases.jpg`，可换成目标、分图、表格、审批。只借构图。
-- 目标对照用 kpi_editorial_row。两项同级用 variant: goal_pair，metrics 各填 label、value、target（含“目标”）、gap（方向和差值）、可选 note。明确不达标可在该项写 tone: alert。一个差距主导用 gap_focus。没目标用普通 metrics，主次悬殊才加 hero。背景事实放 takeaway。
-- 趋势用 chart_left_insights。不同量纲优先 chart_pair 并排分图，同一长时间轴上下看用 chart_stack，两者用 charts 列两张原生图，title 带单位。单图多期用 chart_wide。查数用 table_three_line，可用 emphasis 明确指出异常或重点，保留状态原文，标题点名对象，不凭高低猜异常。
-- 审批用 asymmetric_3_7。预算与行动分列用 approval_top，主张配节点用 approval_side。分开写 approval 和 actions，保留未决状态。owner、due、target 只填原文明确给出的信息，未给就省略。无审批用 points 或 closing_loop 的 action_list。致谢用 center_signoff。
-- 现场培训先选图文宏。用 image_left_points 的 image_steps 配横图讲 2–4 步，image_center 用 3D 或矢量主体串起 2 或 4 个要点。把例子写进 body，正文优先 16 磅以上，避免连续多栏小字。多图用 image_series，按顺序用 storyboard，一主两辅用 image_lead。通栏大图和单图附录写短标题和 `layout: {elementType: image, src: 原图.png}`，自动放大。仅需补充业务含义或出处时加 caption。目录超过 6 项、平面架构超过 4 层用弹性布局或拆页，保全每项。
-- 弹性页用 chrome + layout，省略 bounds。仅复杂连线、精确复刻或特殊构图局部加 connectors 或 elements，图片写 elementType 和 src。宏与画布分开。难以选版时才查 references/design-choices.md。
+- 目录可用 toc_editorial，收束用 closing_loop 或 center_signoff。明确要求的版式优先。
 
 ## 核验后交付
 

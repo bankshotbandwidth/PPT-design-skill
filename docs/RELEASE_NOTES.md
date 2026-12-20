@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.10 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.11 实验版](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.11/byd-ppt-maker.zip) · [下载 V4.10 稳定版](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.11](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.11) | 实验版。按内容自主排版，安排主数、图表和正文配图，保留原有素材库 |
 | [v4.10](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.10) | 分类搭配关键词选图，保留模板图位，放大时间轴与审批表的关键信息 |
 | [v4.9](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.9) | 12 种可检索正文构图，支持目标差距、分图、表格异常标注和审批分工 |
 | [v4.8](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.8) | 按版面放大关键数字，修复组合图标签重叠，突出表格中的明确异常 |
@@ -32,6 +33,37 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.11 · 正文自由排版与图表选择（实验版）
+
+v4.11 是正文自由排版的实验版。讲设备时可以先选主体图，再围绕它安排动作说明。讲经营数据时可以单独设置主数、单位和对照值的字号，按阅读任务选择原生图表或表格。需要稳定复用既有版式时，仍可选用原来的 29 个宏。
+
+### 这次改了什么
+
+- 主指南让模型先确定每页要传达的判断，再用自由画布或行列布局组织正文。新增[图文、趋势图和表格示例](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.11/references/body-canvas.md)。
+- 快速查询和素材目录会说明如何在正文中放置透明主体、场景图与插画。延续 v4.10 的 16 套主题、350 件离线素材和原生 PPTX 导出。部署包没有新增联网或 JavaScript 依赖。
+
+### 三组真实模型对照
+
+以 v4.10 为基线，v4.11 和 MiniMax Skill 搭配 PptxGenJS 的方案分别参与对照。三组使用相同的 DeerFlow 单智能体和 DeepSeek V4.1 Flash 1017。每组用同样的三份虚构材料各生成一次，每份 5 页。9 次会话均导出成功，共 45 页，取每次最后成功导出的原稿。
+
+| 场景 | v4.10 | v4.11 | 需要复核的地方 |
+| --- | --- | --- | --- |
+| 经营复盘 | 预算数字 78 磅 | 预算数字 38 磅 | 投屏前检查审批金额，核对执行状态是否有依据 |
+| 新人培训 | 小字占 85.9% | 小字占 70.8% | 连续两页仍使用相似双栏 |
+| 仓储机器人 | 小字占 61.6% | 小字占 31.6% | 正文画对了两路汇合，封面箭头却暗示先后经过 |
+
+小字比例按 LibreOffice 渲染后折算至 960 磅宽统计，分母为除封面外的全部汉字，含脚注，分子为小于 16 磅的汉字。v4.11 的 12 页正文中，10 页使用自由画布，只有仓储第 2 页使用了透明主体配图。每个场景每版只有一份样本，无法据此判断长期稳定性。详见[问题记录](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.11/docs/ISSUE_FIX_LOG.md)。
+
+### 离线验证与部署
+
+本地 295 项回归全部通过，另通过核心流程和边界测试。干净部署包通过 7 个固定场景、39 页的编译、检查、截图和导出，未出现错误或警告。
+
+固定图纸回放覆盖 5 份、28 页，按原步骤重放一处局部修改后，28 页渲染均与基线一致。350 个素材 ID 均在离线导出中找到对应对象。内网 WPS 和 SkillHub 平台复扫待验证。
+
+下载 [v4.11 实验版部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.11/byd-ppt-maker.zip) 上传至 SkillHub。GitHub 自动生成的 Source code 归档供查阅源码。生产环境可继续使用 [v4.10 稳定版部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip)。
+
+部署包 SHA-256 为 `4d3f47bb2bcc29a7ef0f90fc65754ab16ade34a4e006d786067331018988ed3a`。
 
 ## v4.10 · 按题材选图，改善模板遵循和旧稿投屏可读性
 

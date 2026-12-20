@@ -137,8 +137,8 @@ def browse(scenario="", selected="", output=None, *, query=""):
     result = {"ok": True, "count": len(refs), "items": refs,
               "use": "lib/… 原样写入蓝图 image、cutout 或 src。fas:… 用 icon 或 iconName。"}
     if not selected:
-        result["layout"] = ("图能解释对象再选。cut_ 透明主体配 cover_editorial.cutout，"
-                            "ins_ 场景或 vec_ 插画配 image_left_points.image，cov_ 是封面。"
+        result["layout"] = ("图能解释对象再选。cut_ 透明主体、ins_ 场景或 vec_ 插画可放正文 image 的 src，"
+                            "用 contain 保比例。cov_ 是封面。"
                             "数据密集或模板没有图位可留白。")
     if hits is not None:
         result["use"] += (" 相关示意仅表场景，核对题材。无助理解可不插图。" if hits else

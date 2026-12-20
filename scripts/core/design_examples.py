@@ -289,7 +289,7 @@ def _quick_guide(choices):
     return {
         "guide": guide,
         "case_lookup": "example cases 目标 分图 表格 审批 培训 可选关键词和 -o 新文件.jpg，example 变体名 批查蓝图。",
-        "syntax": "蓝图根 theme_id、slides。每页 slug、title、macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
+        "syntax": "蓝图根 theme_id、slides。每页 slug、title，正文可用 elements 或 layout，使用宏才写 macro。下列字段取自真实样例，[] 数组，{} 对象，非必填清单。缺细节用 example 名称批查。",
         "layouts": {
             "单图附录": {"title": "图中最重要的发现", "layout": {"elementType": "image", "src": "原图.png"}},
             "双栏": {"layout": {"type": "row", "children": [
