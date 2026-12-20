@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .icons import ICON_PATHS
-from .media_tools import MANIFEST_PATH, SKILL_ROOT
+from .media_tools import MANIFEST_PATH, SKILL_ROOT, _expand_tokens, _matches, _WORD
 
 ROOT = MANIFEST_PATH.parent
 GROUPS = SKILL_ROOT / "references/media-groups.json"
@@ -80,7 +80,33 @@ def _brief(key, names, uses):
     return title + ("｜" + uses[key] if key in uses else "")
 
 
-def browse(scenario="", selected="", output=None):
+def _shortlist(keys, query, names, uses):
+    """Match inside the requested groups. A nearby setting is distinct from a direct hit."""
+    direct, related = _expand_tokens(query)
+    ranked = []
+    for key in keys:
+        label = _brief(key, names, uses).lower()
+        tag = label if key.startswith("fas:") else files()[key]["tag"].lower()
+        words = set(_WORD.findall(tag + " " + key.lower()))
+        exact = _matches(direct, tag, words)
+        near = _matches(related, tag, words) or _matches(direct, label, words)
+        if exact or near:
+            ranked.append((key, exact, near))
+    ranked.sort(key=lambda r: (-len(r[1]), -len(r[2])))
+    # Leave room for complementary assets even for a broad, multi-subject brief.
+    selected, counts = {}, {}
+    for key, exact, near in ranked:
+        kind = key.partition("_")[0] if not key.startswith("fas:") else "icon"
+        if counts.get(kind, 0) >= 3:
+            continue
+        counts[kind] = counts.get(kind, 0) + 1
+        selected[key] = ("直接" if exact else "相关示意") + " · " + "、".join((exact or near)[:2])
+        if len(selected) == 10:
+            break
+    return selected
+
+
+def browse(scenario="", selected="", output=None, *, query=""):
     groups, names, uses = _index()
     if not (scenario or selected):
         return {"ok": True, "groups": menu(), "usage": "media --category catalog --scenario tech,icons"}
@@ -96,19 +122,32 @@ def browse(scenario="", selected="", output=None):
         if not tokens or len(tokens) > 3:
             return {"ok": False, "error": "Choose 1–3 groups", "unknown": unknown, "groups": menu()}
         keys = list(dict.fromkeys(k for t in tokens for k in groups[t][1]))
+    hits = None
+    if query and not selected:
+        hits = _shortlist(keys, query, names, uses)
+        keys = list(hits)
     refs, paths = {}, {}
     for k in keys:
         ref = k if k.startswith("fas:") else "lib/" + k
         if not k.startswith("fas:"):
             paths[ref] = asset_path(k).relative_to(ROOT).as_posix()
         refs[ref] = _brief(k, names, uses)
+        if hits:
+            refs[ref] += " · " + hits[k]
     result = {"ok": True, "count": len(refs), "items": refs,
               "use": "lib/… 原样写入蓝图 image、cutout 或 src。fas:… 用 icon 或 iconName。"}
+    if not selected:
+        result["layout"] = ("图能解释对象再选。cut_ 透明主体配 cover_editorial.cutout，"
+                            "ins_ 场景或 vec_ 插画配 image_left_points.image，cov_ 是封面。"
+                            "数据密集或模板没有图位可留白。")
+    if hits is not None:
+        result["use"] += (" 相关示意仅表场景，核对题材。无助理解可不插图。" if hits else
+                          " 本组无匹配。可去掉 --query 看短目录，或保留文字。")
     if selected:
         result["files"] = paths
     if unknown:
         result.update(unknown=unknown, available=list(groups))
-    if output:
+    if output and refs:
         try:
             result["contact_sheets"] = _sheets(list(refs), output)
         except Exception as exc:

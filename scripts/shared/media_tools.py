@@ -168,7 +168,18 @@ def _normalize_scenario(scenario: str | None) -> str:
 # Separate Latin words even at Chinese boundaries. Filenames, paths and scenario
 # codes are not descriptions. Only descriptive words from the ID are searchable.
 _WORD = re.compile(r"[a-z0-9]+|[一-鿿]+")
-_TERMS = {term for group in (*SYNONYM_GROUPS, *ICON_KEYWORDS.values()) for term in group if term[0] >= "一" and len(term) >= 2}
+# A process can suggest a setting, never prove the pictured device is the one in the source.
+# These links are directional: a server need not imply edge computing, for instance.
+_SCENES = {
+    "端云协同": ("云端", "服务器"), "云边协同": ("云端", "网关"), "推理集群": ("算力", "服务器"),
+    "车载语音": ("智能座舱",), "语音交互": ("智能座舱", "麦克风"), "语音识别": ("麦克风",),
+    "分拣": ("仓储",), "入库": ("仓储",), "出库": ("仓储",), "库内": ("仓储",),
+    "amr": ("物流箱",), "无人搬运车": ("物流箱",),
+    "用电结构": ("电力", "绿电"), "光储": ("光伏", "储能"),
+    "质检": ("质量", "检测"), "设备运维": ("设备", "维修"), "故障诊断": ("故障", "检测"),
+    "权限治理": ("数据权限",), "复盘": ("经营汇报",), "资源协同": ("协作",),
+}
+_TERMS = {term for group in (*SYNONYM_GROUPS, *ICON_KEYWORDS.values(), _SCENES) for term in group if term[0] >= "一" and len(term) >= 2}
 
 
 def _expand_tokens(query: str) -> tuple[list[str], list[str]]:
@@ -177,6 +188,10 @@ def _expand_tokens(query: str) -> tuple[list[str], list[str]]:
     direct = list(dict.fromkeys(words + sorted(term for term in _TERMS if term in query)))
     related = dict.fromkeys(term for group in SYNONYM_GROUPS if set(group).intersection(direct)
                             for term in group if term not in direct)
+    for word in direct:
+        for term in _SCENES.get(word, ()):
+            if term not in direct:
+                related.setdefault(term, None)
     return direct, list(related)
 
 

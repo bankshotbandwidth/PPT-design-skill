@@ -163,7 +163,7 @@ def _focus(out, obj, side, y, h, cutout=None):
     band = min(h*.31, 108)
     x = 316 if value else 48
     if value:
-        _number(out, "focus_value", (48, y, 250, band-6), value, 66)
+        _number(out, "focus_value", (48, y, 250, band-6), value, 80)
     mid = (band-6)*.57 if detail else band-6
     _text(out, "focus_label", (x, y, 912-x, mid), label, 25, "$primary")
     if detail:
@@ -187,7 +187,7 @@ def _decisions(out, s, v, y, h):
         out.append(native_table({"headers": [label for _, label, _ in cols],
                                  "columnWidths": [width for _, _, width in cols],
                                  "rows": [[_read(a, k) for k, _, _ in cols] for a in actions]},
-                                [x, top, w, height]))
+                                [x, top, w, height], fit_content=True))
         return
     # Reserve the same column for every date, including inter-script spacing in Office.
     longest = max(_est_text_w(_read(a, "due"), 21) for a in actions)

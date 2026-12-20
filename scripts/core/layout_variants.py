@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from typing import Any, Callable
 
-from .layout_solver import _est_text_w, estimate_block_height, fit_rows, metric_size
+from .layout_solver import _est_text_w, compact_reading_size, estimate_block_height, fit_rows, metric_size
 from .schema import cap_items_with_feedback, make_image_fit
 
 
@@ -93,7 +93,7 @@ def compose_cover(spec, meta, balance_title, bg, dark, elements):
                          "bounds": [568, 76, 344, 388], "src": cutout, "fit": {"mode": "contain"}})
     _append_cover_logo(elements, meta, on_dark_corner=dark)
 
-    sub_size = 16 if illustrated else 20
+    sub_size = 18 if cutout else 16 if illustrated else 20
     subtitle = balance_title(subtitle, sub_size, width)
     sub_h = estimate_block_height(subtitle, width * .96, sub_size, sub_size * 1.4) + 4 if subtitle else 0
     kicker_h = 34 if kicker else 0
@@ -101,8 +101,21 @@ def compose_cover(spec, meta, balance_title, bg, dark, elements):
     top = 84
     bottom = 374 if status else (428 if byline else 456)
     room = max(60, bottom - top - kicker_h - gap - sub_h)
+    raw = str(spec.get("title") or "演示文稿标题")
+    preferred = 56 if cutout else 40 if illustrated else 74
+    # A folded YAML line break becomes a space. Keep two phrases intact when
+    # they fit at least as large as the regular illustrated-cover title.
+    if cutout and not spec.get("title_size") and "\n" not in raw and _est_text_w(raw, preferred) > 1.9 * width:
+        pairs = [(raw[:i].strip(), raw[i:].strip()) for i, ch in enumerate(raw) if ch.isspace()]
+        if pairs:
+            def longest(pair):
+                return max(_est_text_w(half, 1) for half in pair)
+            pair = min(pairs, key=longest)
+            size = math.floor(width * .95 / max(1, longest(pair)))
+            if size >= 40 and all(pair):
+                raw, preferred = "\n".join(pair), min(preferred, size)
     title, size, height = fit_display_title(
-        spec.get("title") or "演示文稿标题", width, room, 40 if illustrated else 74,
+        raw, width, room, preferred,
         spec.get("title_size"), balance_title)
     y = top + (room - height) / 2
     if kicker:
@@ -119,7 +132,7 @@ def compose_cover(spec, meta, balance_title, bg, dark, elements):
                          "bounds": [56, 396, 4, 34],
                          "fill": {"type": "solid", "color": "$darkAccent" if dark else "$accent"}})
         elements.append(_stage_text("status_text", [70, 394, width - 14, 38], status,
-                                    "$heading", 12.5 if illustrated else 14, accent))
+                                    "$heading", 12.5 if spec.get("image") else 14, accent))
     if byline:
         elements.append({"elementId": "cover_rule", "elementType": "line",
                          "bounds": [56, 454, width, 1], "viewBox": [width, 1],
@@ -1172,6 +1185,19 @@ def expand_toc_variant(
 # 4. TIMELINE VARIANT (vertical_steps)
 # =============================================================================
 
+def timeline_sizes(stages, width, height, time_width, leading=1.4):
+    """Choose a common hierarchy from the real title widths and the space per stage."""
+    for size in range(18, 12, -1):
+        heading = size + 2
+        if all(_est_text_w(str(st.get("title") or ""), heading) <= width * .94
+               and _est_text_w(str(st.get("time") or ""), heading) <= time_width * .94
+               and estimate_block_height(str(st.get("desc") or ""), width * .95,
+                                         size, size * leading) + 4 <= height for st in stages):
+            size = compact_reading_size([str(st.get("desc") or "") for st in stages], width * .98, size)
+            return size + 2, size
+    return 14.5, 12
+
+
 def expand_timeline_variant(
     variant: str,
     spec: dict[str, Any],
@@ -1196,7 +1222,9 @@ def expand_timeline_variant(
     n = max(1, len(stages))
     top_y = 132.0 if spec.get("subtitle") else 118.0
     bot_y = (synth_els[0]["bounds"][1] - 12.0) if synth_els else 486.0
-    row_h = min(84.0, (bot_y - top_y) / n)
+    row_h = min(142.0, (bot_y - top_y) / n)
+    title_fs, desc_fs = timeline_sizes(stages, 660, row_h - 44, 144)
+    head_h = max(24, math.ceil(title_fs * 1.4))
 
     axis_x = 208.0
     axis_top = top_y + 12.0
@@ -1242,7 +1270,7 @@ def expand_timeline_variant(
                 "bounds": [48, y + 6, 144, row_h - 12],
                 "content": {
                     "style": "$heading",
-                    "fontSize": 14.5,
+                    "fontSize": title_fs, "lineHeight": 1.2,
                     "color": acc_col if is_hl else pri_col,
                     "text": time_str,
                     "align": ["right", "top"],
@@ -1258,10 +1286,10 @@ def expand_timeline_variant(
             {
                 "elementId": f"tl_title_{i+1}",
                 "elementType": "text",
-                "bounds": [242, y + 6, 660, 24],
+                "bounds": [242, y + 6, 660, head_h],
                 "content": {
                     "style": "$heading",
-                    "fontSize": 14.5,
+                    "fontSize": title_fs, "lineHeight": 1.2,
                     "color": pri_col if is_hl else txt_col,
                     "text": title_str,
                     "align": ["left", "top"],
@@ -1272,8 +1300,8 @@ def expand_timeline_variant(
             els.append({
                 "elementId": f"tl_desc_{i+1}",
                 "elementType": "text",
-                "bounds": [242, y + 32, 660, max(22.0, row_h - 38.0)],
-                "content": {"style": "$body", "fontSize": 12, "color": txt_col if is_hl else mut_col, "lineHeight": 1.4, "text": desc_str, "align": ["left", "top"]},
+                "bounds": [242, y + 8 + head_h, 660, max(22.0, row_h - head_h - 16)],
+                "content": {"style": "$body", "fontSize": desc_fs, "color": txt_col if is_hl else mut_col, "lineHeight": 1.4, "text": desc_str, "align": ["left", "top"]},
             })
         if i < n - 1 and not is_hl:
             els.append({

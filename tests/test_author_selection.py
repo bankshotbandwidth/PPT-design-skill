@@ -26,6 +26,38 @@ class Selection(unittest.TestCase):
         self.root = Path(temp.name)
         self.agent = LocalTools(ROOT, self.root)
 
+    def test_scoped_search_is_optional_bounded_and_truthful(self):
+        for groups, term, item in [
+            ("auto,tech", "车载语音", "cut_25_smart_cockpit"),
+            ("tech", "端云协同", "cut_06_cloud_server"),
+            ("plant", "入库分拣", "ins_34"),
+            ("tech", "权限治理", "vec_permission"),
+        ]:
+            with self.subTest(term=term):
+                result = lib.browse(groups, query=term)
+                self.assertIn("相关示意", result["items"]["lib/" + item])
+                self.assertTrue(result["items"].keys() <= lib.browse(groups)["items"].keys())
+        hits = lib.browse("plant", query="AMR")["items"]
+        self.assertNotIn("lib/cut_52_agv", hits)
+        self.assertIn("相关示意", hits["lib/cut_42_logistics"])
+        self.assertFalse(lib.browse("office", query="车载语音")["items"])
+        self.assertFalse(lib.browse("tech", query="chair")["items"])
+        self.assertLessEqual(lib.browse("tech,plant,auto", query="汽车 算力 机械臂 质量 芯片")["count"], 10)
+
+    def test_joint_selection_via_local_tools(self):
+        call = lambda *a: self.agent.ppt(list(a), 60)
+        args = ("--scenario", "plant,tech", "--query", "智慧仓储 服务器")
+        r = call("example", "quick", "--theme", "2", *args, "-o", "挑图.jpg")
+        self.assertTrue(r["ok"])
+        self.assertIn("guide", r)
+        self.assertIn("直接", r["catalog"]["items"]["lib/ins_34"])
+        self.assertTrue((self.root / "挑图.jpg").is_file())
+        self.assertEqual(call("media", "--category", "catalog", *args)["items"], r["catalog"]["items"])
+        miss = call("example", "quick", "--scenario", "tech", "--query", "zzmissing8765")
+        self.assertTrue(miss["ok"])
+        self.assertEqual(miss["catalog"]["count"], 0)
+        self.assertNotIn("visual_options", miss)
+
     def test_groups_cover_live_registries_without_keyword_ranking(self):
         with patch("scripts.shared.media_tools.query_curated_media", side_effect=AssertionError):
             result = lib.browse()

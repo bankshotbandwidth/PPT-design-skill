@@ -29,6 +29,46 @@ class LayoutRegression(unittest.TestCase):
         return [{e["elementId"]: e for e in yaml.safe_load(p.read_text("utf8"))["elements"]}
                 for p in self.pages]
 
+    def test_type_survives_illustration_and_spare_timeline_space(self):
+        art = "lib/cut_06_cloud_server"
+        stage = dict(title="交付准备", time="2027 Q1",
+                     desc="用实际样本复核输入与输出，安排相关团队做验收并复核交付清单。")
+        timeline = dict(macro="timeline_horizontal", title="交付节奏", stages=[stage]*3)
+        cover, rail, horizontal, vertical, action = self.build(
+            dict(macro="cover_editorial", title="研发平台年度复盘", cutout=art),
+            dict(macro="asymmetric_3_7", title="算力复核", cutout=art,
+                 left_metric="81%", left_heading="使用率", left_body=stage["desc"],
+                 points=[dict(heading="变化", body="核对口径")], so_what="等待确认"),
+            timeline, dict(timeline, variant="vertical_steps"),
+            dict(macro="asymmetric_3_7", variant="approval_top", title="行动",
+                 approval=dict(label="待审批", value="850 万元"),
+                 actions=[dict(action="验收", owner="交付组", due="月底", target="核对实际样本并记录原始数据")]*4))
+        self.assertGreaterEqual(cover["cover_title"]["content"]["fontSize"], 48)
+        self.assertGreaterEqual(rail["left_body"]["content"]["fontSize"], 16)
+        self.assertGreaterEqual(rail["left_metric"]["content"]["fontSize"], 64)
+        self.assertGreaterEqual(rail["left_cutout"]["bounds"][3], 64)
+        for page in (horizontal, vertical):
+            self.assertGreaterEqual(page["tl_desc_1"]["content"]["fontSize"], 16)
+            self.assertGreater(page["tl_title_1"]["content"]["fontSize"], page["tl_desc_1"]["content"]["fontSize"])
+        self.assertGreaterEqual(action["editorial_table"]["rows"][1][1]["fontSize"], 16)
+        self.assertAlmostEqual(sum(action["editorial_table"]["rowHeights"]), 1.0)
+        result = check_deck_full(self.deck)
+        self.assertTrue(result["ok"], result["lines"])
+
+    def test_illustration_phrase_breaks(self):
+        art = "lib/cut_06_cloud_server"
+        a, b = "2026 年智慧算力中心", "自动化改造项目评审报告"
+        cover, rail = self.build(
+            dict(macro="cover_editorial", title=f"{a} {b}", cutout=art),
+            dict(macro="asymmetric_3_7", title="算力复核", cutout=art,
+                 left_metric="81%", left_heading="使用率", left_body="覆盖 38 个业务域与万级数据表。",
+                 points=[dict(heading="变化", body="核对口径")]))
+        self.assertEqual(cover["cover_title"]["content"]["text"], f"{a}\n{b}")
+        self.assertGreaterEqual(cover["cover_title"]["content"]["fontSize"], 40)
+        lines = rail["left_body"]["content"]["text"].splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertGreater(len(lines[-1]), 3)
+
     def test_mixed_headers(self):
         standard = dict(macro="timeline_horizontal", title="里程碑", stages=[{"title": "计划"}])
         body = dict(elementType="shape", elementId="panel", shapeName="rect", bounds=[48,130,864,300])

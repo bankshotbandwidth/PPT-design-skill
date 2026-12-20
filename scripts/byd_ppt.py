@@ -61,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     p_example.add_argument("--spec", nargs="*", metavar="FIELD", help="Look up fields alongside examples (put example names first)")
     p_example.add_argument("--text", action="append", help="With --query, preview a verbatim business point in body fragments. Repeat for multiple points")
     p_example.add_argument("--theme", help="Include one numbered theme or theme ID and its palette")
-    p_example.add_argument("--scenario", help="Browse 1–3 catalog groups alongside examples, e.g. tech,icons")
+    p_example.add_argument("--scenario", help="Browse 1–3 groups e.g. tech,icons. Optional --query filters these groups")
     p_example.add_argument("--tone", choices=("light", "dark"), help="Filter tagged images with --query")
     p_example.add_argument("-o", "--output", type=Path, help="With --query, create a new candidate sheet (.jpg)")
     p_example.add_argument("names", nargs="*", help="Omit to list examples and numbered themes. Use cases [keywords] -o cases.jpg for layouts")
@@ -224,10 +224,10 @@ def _run(args, emit) -> int:
             for sample in result.get("examples", {}).values():
                 sample["blueprint"]["theme_id"] = result["theme"]["theme_id"]
         if args.scenario:
-            if query or args.tone:
-                raise ValueError("Choose --scenario groups or legacy --query, not both")
+            if args.tone:
+                raise ValueError("Use --tone with --query alone, or browse --scenario groups")
             from scripts.shared.media_catalog import browse
-            result["catalog"] = browse(args.scenario, output=args.output)
+            result["catalog"] = browse(args.scenario, output=args.output, query=query)
             if result["catalog"]["ok"]:
                 result.pop("media_groups", None)
             else:
@@ -235,7 +235,7 @@ def _run(args, emit) -> int:
         elif not query and (args.output or args.tone):
             result["gallery"] = "assets/themes/design_gallery.jpg"
             result["sheet_warning"] = 'No file written. For topic images use example --query "主体 场景" -o choices.jpg'
-        if query:
+        if query and not args.scenario:
             from scripts.core.design_examples import candidate_sheet, composition_options, visual_options
             theme = result.get("theme", {})
             options = visual_options(query, args.tone, textures=True, colors=theme.get("colors"))
@@ -502,10 +502,10 @@ def _run(args, emit) -> int:
     if args.cmd == "media":
         if args.category == "catalog" or args.id is not None:
             from scripts.shared.media_catalog import browse
-            if (args.query or args.tone or args.recommend_deck or
+            if ((args.query and (args.id is not None or not args.scenario)) or args.tone or args.recommend_deck or
                     (args.id is not None and (not args.id.strip() or args.scenario or args.category not in (None, "catalog")))):
                 raise ValueError("Use media --category catalog --scenario tech,icons or media --id lib/vec_library")
-            result = browse(args.scenario, args.id, args.output)
+            result = browse(args.scenario, args.id, args.output, query=args.query)
             emit(result)
             return 0 if result["ok"] else 1
         if args.output:

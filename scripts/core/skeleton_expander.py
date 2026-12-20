@@ -37,7 +37,7 @@ from .layout_variants import (
     fit_display_title,
     _make_dark_stage_background,
     _stage_text,
-    expand_timeline_variant,
+    expand_timeline_variant, timeline_sizes,
     expand_toc_variant,
     image_points_layout,
     expand_metric_evidence, metric_row_layout,
@@ -570,7 +570,7 @@ def _expand_cover_split_image(spec: dict[str, Any], deck_meta: dict[str, Any]) -
             "angle": 0,
             "stops": [
                 {"position": 0.0, "color": scrim_c},
-                {"position": 0.72, "color": scrim_c},
+                {"position": 0.84, "color": scrim_c},
                 {"position": 1.0, "color": scrim_end},
             ],
         },
@@ -779,21 +779,23 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     # Keep thesis, supporting text and optional artwork inside the same available field.
     cutout = spec.get("cutout")
     metric = str(spec.get("left_metric") or "").strip()
-    body = str(spec.get("left_body") or "").strip()
+    raw_body = str(spec.get("left_body") or "").strip()
     leading = deck_meta["body_leading"]
     for body_fs in range(18, 12, -1):
+        body = _balance_display_title(raw_body, body_fs, 232) if cutout else raw_body
         thesis_fs = body_fs + 5
         thesis = _balance_display_title(spec.get("left_heading"), thesis_fs, 232)
         thesis_h = estimate_block_height(thesis, 226, thesis_fs, thesis_fs * 1.34) + 4 if thesis else 0
         body_h = estimate_block_height(body, 216, body_fs, body_fs * leading) + 4 if body else 0
         used = thesis_h + (body_h + 10 if body else 0)
-        room = field_h - used - (154 if cutout else 32)
+        # Reserve the minimum art footprint first. The subject gets any remaining slack.
+        room = field_h - used - (104 if cutout else 32)
         if room >= (100 if metric else 0):
             break
     metric_fs = metric_size([metric], 232, max(48, min(84, (room - 8) / 1.28)))
     metric_h = round(metric_fs * 1.28)
     used += metric_h + 8 if metric else 0
-    y = top_y + (18 if cutout else max(12, (field_h - used) / 2))
+    y = top_y + (10 if cutout else max(12, (field_h - used) / 2))
     if metric:
         els.append(_stage_text("left_metric", [64, y, 232, metric_h], _format_metric_unit_html(metric, metric_fs),
                                "$bigNum", metric_fs, "$primary", leading=1))
@@ -806,11 +808,13 @@ def _expand_asymmetric_3_7(spec: dict[str, Any], page_num: int, total_pages: int
     if body:
         # Let natural line breaks use slack. Reserve real height for supplied artwork.
         free = bot_y - y - 24
-        body_h = max(20, min(body_h + 12, free - 84) if cutout else free)
+        body_h = max(20, min(body_h + 4, free - 80) if cutout else free)
         els.append(_stage_text("left_body", [64, y + 10, 232, body_h], body,
                                "$body", body_fs, "$muted", leading=leading, valign="top"))
         y += body_h + 10
     if cutout:
+        if bot_y - y < 94:
+            deck_meta["style_warnings"].append(f"P{page_num} left_cutout: 文字与图片空间不足，精简说明或改为图文分栏。")
         els.append({"elementId": "left_cutout", "elementType": "image",
                     "bounds": [70, y + 10, 220, max(64, bot_y - y - 20)],
                     "src": cutout, "fit": {"mode": "contain"}})
@@ -1197,6 +1201,7 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
         "border": {"style": "solid", "width": 1.5, "color": "$primary"},
     })
     step_w = 840 / n
+    title_fs, desc_fs = timeline_sizes(stages, step_w - 16, desc_h, step_w - 14, 1.46)
     for i, st in enumerate(stages):
         x = 48 + i * step_w
         # Node dot
@@ -1212,20 +1217,20 @@ def _expand_timeline_horizontal(spec: dict[str, Any], page_num: int, total_pages
             "elementId": f"tl_time_{i+1}",
             "elementType": "text",
             "bounds": [x, axis_y - 46, step_w - 14, 32],
-            "content": {"style": "$heading", "fontSize": 15, "color": "$accent" if st.get("highlight") else "$primary", "text": str(st.get("time", f"P{i+1}")), "align": ["left", "bottom"]},
+            "content": {"style": "$heading", "fontSize": title_fs, "lineHeight": 1.25, "color": "$accent" if st.get("highlight") else "$primary", "text": str(st.get("time", f"P{i+1}")), "align": ["left", "bottom"]},
         })
         # Stage title & body below axis
         els.append({
             "elementId": f"tl_title_{i+1}",
             "elementType": "text",
             "bounds": [x, axis_y + 22, step_w - 16, 30],
-            "content": {"style": "$heading", "fontSize": 14.5, "text": str(st.get("title", "")), "align": ["left", "top"]},
+            "content": {"style": "$heading", "fontSize": title_fs, "lineHeight": 1.25, "text": str(st.get("title", "")), "align": ["left", "top"]},
         })
         els.append({
             "elementId": f"tl_desc_{i+1}",
             "elementType": "text",
             "bounds": [x, axis_y + 56, step_w - 16, desc_h],
-            "content": {"style": "$body", "fontSize": 12, "color": "$muted", "text": str(st.get("desc", "")), "align": ["left", "top"]},
+            "content": {"style": "$body", "fontSize": desc_fs, "lineHeight": 1.4, "color": "$muted", "text": str(st.get("desc", "")), "align": ["left", "top"]},
         })
 
     els.extend(synth_els)

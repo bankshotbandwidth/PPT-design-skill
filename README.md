@@ -1,10 +1,12 @@
-# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.9）
+# BYD Enterprise PPT Maker Skill（`byd-ppt-maker` · V4.10）
 
-[下载 V4.9 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.9/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
+[下载 V4.10 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看版本说明](docs/RELEASE_NOTES.md) · [历史版本与回退](https://github.com/bankshotbandwidth/PPT-design-skill/releases)
 
 [下载素材投票网页](https://raw.githubusercontent.com/bankshotbandwidth/PPT-design-skill/main/tools/ppt-vote/PPT素材评选.html) · [查看评选工具与使用说明](tools/ppt-vote/)（独立工具，不随 SkillHub 部署包分发）
 
 新稿先选 16 套主题之一，已指定风格或授权代选可跳过。文档、表格和图片默认提供素材。有 PPT 且用途不明时，一次问清是沿用版式、借鉴风格、重新美化、局改还是只取资料。
+
+V4.10 支持合并分类和关键词查找离线素材。严格套版时保留原图位，借风格和旧稿美化时按内容选图。带 3D 主体的封面、时间轴和审批表会根据空间调整字号。单智能体用相同的 5 个任务对照 V4.9，两版各交付 28 页。自排金额和技术说明仍可能偏小。详见 [V4.10 实跑对照与已知限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.10)。
 
 V4.9 在 6 个既有宏中新增 12 种正文构图，可对照目标差距、分开呈现不同单位的趋势、按行名和表头强调异常，以及分列审批事项与行动安排。用 `ppt example cases` 查目录，`ppt example cases 培训 --theme 2 -o choices.jpg` 预览指定主题下的案例。详见 [V4.9 验证结果与已知限制](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.9) 和[选版指南](references/design-choices.md)。
 

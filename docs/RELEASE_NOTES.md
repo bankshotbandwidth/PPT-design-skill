@@ -1,11 +1,12 @@
 # PPT 制作 Skill 版本说明
 
-[下载 V4.9 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.9/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
+[下载 V4.10 的 SkillHub 部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) · [查看所有 Release](https://github.com/bankshotbandwidth/PPT-design-skill/releases) · [问题与修复记录](ISSUE_FIX_LOG.md)
 
 先按需求选版本。下表的版本号可打开对应 Release，内含验证范围、已知限制、固定版本的包和校验值。历史数据取自各版当时的记录，任务和样本数可能不同。
 
 | 版本 | 主要能力 |
 | --- | --- |
+| [v4.10](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.10) | 分类搭配关键词选图，保留模板图位，放大时间轴与审批表的关键信息 |
 | [v4.9](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.9) | 12 种可检索正文构图，支持目标差距、分图、表格异常标注和审批分工 |
 | [v4.8](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.8) | 按版面放大关键数字，修复组合图标签重叠，突出表格中的明确异常 |
 | [v4.7](https://github.com/bankshotbandwidth/PPT-design-skill/releases/tag/v4.7) | 模型自主选用 350 件素材，正文排版可检测大幅留白 |
@@ -31,6 +32,43 @@
 | `v2.0-stable` | `v2.0` | 包含旧 V2 分支末次提交及后续四次提交 |
 | [v3.0-pre-layout-fix](https://github.com/bankshotbandwidth/PPT-design-skill/tree/v3.0-pre-layout-fix) | V3 排版修订前快照 | 保留当时的 16 主题选择墙和 10 场景视觉对照，仅供排查早期布局 |
 | `v3.0-pre-v4` | `v3.0` | 进入 V4 前的 V3 版本 |
+
+## v4.10 · 按题材选图，改善模板遵循和旧稿投屏可读性
+
+v4.10 改善了参考模板和旧稿美化时的选图与排版。严格套版时，先保留原有区块，只在允许替换的图位选图。借鉴风格或重新美化时，可以从题材出发查找素材。没有合适的图，或者图片会挤小核心读数时，保留文字、图表和留白。延续 16 套主题、29 个宏和 350 件离线素材。
+
+### 选图和排版
+
+- **按题材查素材**　可同时指定分类和关键词。例如用 `ppt example quick --theme 2 --scenario plant,tech --query "仓储 分拣"` 查看短名单，区分直接命中和相关示意。相关场景图不能证明具体设备型号。
+- **带图也能读清数字**　透明主体旁的标题、主数与说明根据剩余空间排版。横向和纵向时间轴按实际内容选用统一字号。审批表按行分配高度，给负责人、日期和预算留出空间。
+- **分清业务状态与排名**　表中标为滞后的项目不一定数值最低，写结论前应按相同口径核对所有对象。
+
+### 单智能体实跑
+
+使用 DeerFlow 和 DeepSeek V4.1 Flash 1017。v4.9 取上一轮留存的真实成品，v4.10 使用最终包重跑相同的 5 个虚构任务。逐题核对提示词、附件摘要和模型配置。每版每题一次，均交付 5/5，各 28 页，取每次会话最后成功导出的文件。开发阶段另跑的 5 份和人工调版示范均未计入。
+
+| 场景 | v4.9 | v4.10 |
+| --- | --- | --- |
+| 物流旧稿美化 | 晶圆配图，推广说明 12 磅 | 仓储搬运图，推广说明 16 磅 |
+| 借风格制作技术汇报 | 纯文字封面，里程碑说明 12 磅 | 3D 座舱封面，里程碑说明 16 磅 |
+| 经营旧稿美化 | 审批金额 66 磅，日期 14 磅 | 审批金额 75 磅，日期 16 磅 |
+| 跨业务严格套版 | 53/78 个对象接近原位 | 76/78 个对象接近原位 |
+| 基础严格套版 | 17/17 个对象接近原位 | 17/17 个对象接近原位，未加装饰 |
+
+同页同类对象按位置和宽高逐项匹配，各自容差为画布对应边长的 1%。表格按整体计数。用 LibreOffice 转 PDF，按 960 磅宽画幅折算。排除封面后，小于 16 磅的汉字占比由 40.7%（1,277/3,139）降至 33.3%（1,070/3,217）。文案和版式变化也会影响占比，借风格与跨业务套版两组的小字占比略有上升。
+
+### 离线复测和已知限制
+
+- **查图复测**　使用开发中已有的 37 组词，排除兜底和章节纹理，有候选的查询从 20 组增至 30 组。该结果只衡量这批词能否找到候选，不衡量最终选图是否贴题。
+- **固定图纸**　7 份图纸回放均可导出。保持相同文案与构图时，两种时间轴的说明均由 12 磅升至 17 磅。实际模型选用的构图和文案不同，读数见上表。
+- **本地验证**　295 项单元测试通过，其中 1 项切换至 DeerFlow 专用环境补测。独立边界测试、6 项核心流水线和 7 个固定场景共 39 页回归通过。固定场景零错误、零告警。源码与 ZIP 安全扫描通过。
+- **仍需复核**　物流审批页自排金额从 84 磅降到 56 磅，技术页仍有 13 磅说明。严格沿用模板颜色时，异常行可能不够醒目。技术稿中有把降幅写成绝对结论的情况。5 份末次导出均无硬错误，经营美化有一条连续表格提示。内网 WPS 与 SkillHub 平台复扫待验证。详见[问题记录](https://github.com/bankshotbandwidth/PPT-design-skill/blob/v4.10/docs/ISSUE_FIX_LOG.md)。
+
+### 部署与回退
+
+请下载 [byd-ppt-maker.zip](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.10/byd-ppt-maker.zip) 上传至 SkillHub。GitHub 自动生成的 Source code 归档用于查阅源码。如需回退，请使用 [v4.9 原始部署包](https://github.com/bankshotbandwidth/PPT-design-skill/releases/download/v4.9/byd-ppt-maker.zip)。
+
+部署包共 339 个文件，71,971,531 字节（68.64 MiB）。SHA-256 为 `8f3d2b7a013bc297261c3cf321203b0f113369211d856441a799d46bc971ee6e`。
 
 ## v4.9 · 12 种正文构图，支持目标差距、分图、异常标注与审批分工
 

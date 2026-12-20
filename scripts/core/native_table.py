@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .layout_solver import estimate_block_height
+from .layout_solver import estimate_block_height, fit_rows
 
 
 def _mark_cells(rows, marks):
@@ -31,7 +31,7 @@ def _mark_cells(rows, marks):
         rows[i][j]["emphasis"] = mark["tone"]
 
 
-def native_table(spec, bounds):
+def native_table(spec, bounds, *, fit_content=False):
     x, top_y, width, table_h = bounds
     headers = list(spec.get("headers") or [])
     rows_raw = list(spec.get("rows") or [])
@@ -87,6 +87,12 @@ def native_table(spec, bounds):
     _mark_cells(t_rows, spec.get("emphasis"))
     # Use a single scale, respecting actual column fractions and native cell margins.
     for size in range(18, 12, -1):
+        if fit_content:
+            # Action owners and dates often need just one line, while targets can wrap.
+            minima = [max(estimate_block_height(cell["text"], max(1, width*w-18), size, size*1.46)
+                          for cell, w in zip(row, col_widths)) + 11 for row in t_rows]
+            if sum(minima) <= table_h:
+                row_heights = [h/table_h for h in fit_rows(table_h, minima)]
         if all(estimate_block_height(cell["text"], max(1, width * w - 18), size, size * 1.46)
                <= table_h * fraction - 10
                for row, fraction in zip(t_rows, row_heights)
