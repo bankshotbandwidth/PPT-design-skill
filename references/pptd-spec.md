@@ -63,6 +63,7 @@ effects:
 - 省略、`null` 和 `[]` 沿用旧路径。非空时检查 `compile.resolved_effects`，其中 `page` 从 1 计，`index` 从 0 计，`status` 为 `applied` 或 `skipped`。同类效果同一目标以首个成功项为准。未知选项、找不到唯一目标或在自由页请求效果时，跳过该项并在 `reason` 和 `style_warnings` 说明原因。缺图、内容冲突及无效 YAML 仍按原规则处理。
 
 ### 单页通用增强字段（适用于大多数内容页宏）
+- `notes: "完整口播逐字稿..."`：每页演讲备注（所有宏、弹性布局和自由画布均支持），导出时按换行分段写入 `.pptx` 演讲者备注区（WPS / PowerPoint 演讲者视图原生可见）。默认每页按约 150–250 字写完整口播稿（含逻辑展开与翻页过渡），`compile` 会在 `review.notes_coverage` 和 `review.missing_notes` 中回执覆盖率，后续可用 `ppt patch notes "deck" -p N --text "..."` 单页微调；
 - `tags: ["关键词1", "关键词2"]` 或 `badge: "已闭环"`：右上角无边框柔彩胶囊标签；
 - `so_what: "一句话管理结论"`（可选 `so_what_label: "核心结论"`）：底部无边框微色差结论兜底条（适用于 `asymmetric_3_7 / two_col_compare / before_after / image_series / chart_left_insights / timeline_horizontal / table_three_line / architecture_layers / image_left_points / bento_asymmetric / kpi_editorial_row`，多行时向上扩展，正文空间不足时根据 `check` 结果调整版式或分页）。
 
@@ -223,7 +224,7 @@ stages:
 当已有宏无法精准表达复杂拓扑（如「左三层架构 + 右侧实时监控竖栏 + 跨层反馈闭环」或「左图表 + 右KPI/三线表复合看板」）时，**无需手算几十个像素坐标**，可在 `slides[]` 中直接组合 `chrome + layout + connectors`（编译期 100% 展开为标准 `.page` 原子元素，并可与原始 `elements[]` 自由混用）：
 - **`chrome: true`**：自动继承全套统一的页眉（`section / title / subtitle / tags`）、页脚页码及可选 `so_what` 底部结论条，并自动把正文安全区 `[48, top_y, 864, body_h]` 交给 `layout`（带 `title/section` 的布局页默认开启。仅写 `elements` 的普通内容页在上下留空、未自绘标题时也会继承。绝对坐标不会自动平移。特殊构图可设 `chrome: false` 关闭并跳过标题位置提醒）。
 - 省略根 `bounds` 时，标题折行会自动下推正文。有单行副标题时正文通常从 128 pt 开始。显式坐标须避开实际页眉线、结论和页脚。编译后的 `bodyBounds` 是正文可用区，`layoutBounds` 是分配给子项的空间。局改超出槽位请调整布局后重编。
-- 普通文字块默认透明。要保留旧蓝图的卡片效果请显式写 `surface: card`，已有 .page 保持原样。同组文字按可用空间统一字号，指定字号、权重及高度优先。七项目录和五层说明见 `flexible-layouts.yaml`。
+- 普通文字块默认透明。短句（1–2 句）的 2×2、3 列或 4 列并列优先保持透明无框，避免给短句套 `surface: card` 造成大白框空洞；对无连线的纯文字带框卡片行或网格，布局引擎会自动提升可读字号并按全组最高内容收紧卡片高度，不再机械拉满整页高度。已有 `.page` 与带 `metric` / `connectors` 的节点保持原样。同组文字按可用空间统一字号，指定字号、权重及高度优先。七项目录和五层说明见 `flexible-layouts.yaml`。
 - **`layout` 容器原语**（仅 3 种容器 + 1 种内容块，支持任意嵌套）：
   - `type: row | col | grid`：支持 `gap`、`padding`、`cols`（grid 专用）、子项权重 `flex` 或固定尺寸 `width` / `height`（pt）；容器也可带 `id / title / surface: card|surface|dark / accent_bar: top|left` 直接充当泳道或分层域；
   - `type: box`（缺省默认）：带 `id / shapeName / surface (card|surface|primary|accent|dark|none|transparent) / accent_bar / icon / badge / metric / title / body / items / align / valign (top|middle|bottom)` 的原生可编辑色块节点（窄列标题高度自适应折行，深色父容器下透明子块自动继承深色文字极性）；
@@ -241,6 +242,9 @@ stages:
   section: "01 · 系统架构"
   title: "端云协同闭环架构与实时风控侧栏"
   so_what: "左侧分层计算与右侧实时监控通过正交箭头闭环联动。"
+  notes: |
+    接下来我们看这套方案的核心架构。画面左侧把计算分成上下两层，底座是实时时序湖仓，往上给应用编排层持续供给特征，这样排产调度和异常处理可以解耦迭代。
+    右侧独立放了全链路监控中心，承接编排层的实时遥测数据，把分钟级告警定位和 99.98% 的可用性稳住。下面我们结合具体指标看落地收益。
   layout:
     type: row
     gap: 20
@@ -263,7 +267,7 @@ stages:
 
 - 借风格用 `audit 参考稿.pptx --outline`。design.title_per_mille 为标题框相对画布的千分比，title_pt_960 为标准宽度下的字号。可用时 design.blueprint 提供 theme_id 和 theme_override。textStyles 按样式内的字段覆盖，只改字号会保留字族、行高和字重。
 - 弹性页单图可用 `layout: {elementType: image, src: 图.png, caption: 说明}`。默认 contain，图注是原生可编辑文字。单图页标题较短且没有手动定位时可并排显示栏目与标题。高度受限时短图注可占用空闲的 footer_left。已有页脚、长图注或宽幅图保持随图排版。并排无框文字列在各项均放得下时共用行距，自定高度和权重优先。
-- layout_status 的 ready 表示机器版面核验完成。review 时看 review_pages，partial 与 unchecked 分别表示核验不完整与未核验，blocked 表示导出失败。事实比对看独立的 source_review。mixed_space 指图文正文区某一侧较大的空白带，empty_pct 按该方向尺寸计算。与 text_space、image_scale 一样，仅供观察。
+- layout_status 的 ready 表示机器版面核验完成。review 时看 review_pages，partial 与 unchecked 分别表示核验不完整与未核验，blocked 表示导出失败。事实比对看独立的 source_review。mixed_space 指图文正文区某一侧较大的空白带，empty_pct 按该方向尺寸计算；hollow_cards 指带框卡片内文字占比偏低、下方空白过大（短要点建议去掉 `surface: card` 改无框行列或调整构图）。与 text_space、image_scale 一样，仅供观察。
 
 - 图纸中的 `macro` 与 `layout / elements / connectors` 不混用。行内 `{...}` YAML 中含英文逗号（如 `1,248`）的文本必须加引号或改用块级写法，`compile` 会拦截空值异常键，并在 `style_warnings` 中提示宏或变体未消费的字段。布局容器用 `type: row | col | grid`，图片子项写 `{elementType: image, src: "原图.png", fit: {mode: contain}}`。误写成 `type: image` 会返回页码和从 0 开始的节点路径。常规路径相对蓝图解析，`media/` 指向目标文稿媒体目录。
 - `convert` 默认保留可见普通母版及版式图形和常规嵌入背景图（加 `--content-only` 仅抽取 slide 正文/图/表并剥离母版装饰），自动丢弃完全在画布外的幽灵元素，跳过隐藏对象和上层样例占位符。零面积图片单独计数，提取多图时输出 `summary.media_index` 与带页码/文件名标签的 `media_contact_sheet.png`。无法读取的可见图片列入 `summary.image_issues`（前 20 条）及 `unresolved_pages`，不联网补图。转换成功只说明图纸生成，仍应回看缺项。不要直接覆盖原稿。

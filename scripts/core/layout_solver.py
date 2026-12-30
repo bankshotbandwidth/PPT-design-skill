@@ -253,6 +253,138 @@ def _box_padding(node):
     return (10., 12., 10., 12.) if painted else (6., 0., 6., 0.)
 
 
+def _has_box_frame(node: dict[str, Any]) -> bool:
+    """Return True when a box node paints a visible card fill, border, or accent bar."""
+    raw_surf = node.get("surface", "card" if node.get("shapeName") else "none")
+    if node.get("fill") or node.get("border") or node.get("outline") or node.get("accent_bar"):
+        return True
+    if raw_surf is None or raw_surf is False:
+        return False
+    return str(raw_surf).strip().lower() not in ("", "none", "transparent")
+
+
+def _estimate_card_height(
+    node: dict[str, Any],
+    width: float,
+    title_size: float,
+    body_size: float,
+    pad: tuple[float, float, float, float],
+    text_gap: float = 8.0,
+) -> float:
+    """Conservatively estimate vertical height needed inside a framed text box."""
+    pt, pr, pb, pl = pad
+    if node.get("accent_bar") == "left":
+        pl = max(pl, 14.0)
+    elif node.get("accent_bar") == "top":
+        pt = max(pt, 18.0)
+    iw = max(16.0, width - pl - pr)
+    h = pt + pb
+    title_txt = str(node.get("title") or "").strip()
+    icon_name = str(node.get("icon") or "").strip()
+    badge_txt = str(node.get("badge") or "").strip()
+    if title_txt or icon_name:
+        t_fs = float(node.get("title_size") or title_size)
+        tw = iw
+        ic_sz = 0.0
+        if icon_name:
+            ic_sz = min(18.0, max(13.0, t_fs + 3.0))
+            tw = max(16.0, tw - ic_sz - 7.0)
+        if badge_txt:
+            bw_pill = min(tw * 0.42, max(40.0, _est_text_w(badge_txt, 9.5) + 14.0))
+            tw = max(16.0, tw - bw_pill - 6.0)
+        if title_txt:
+            th = max(18.0, estimate_block_height(title_txt, max(1.0, tw * 0.88), t_fs, t_fs * 1.38) + 4.0)
+        else:
+            th = max(18.0, ic_sz + 4.0)
+        h += th + text_gap
+    items = node.get("items") if isinstance(node.get("items"), list) else []
+    body_txt = str(node.get("body") or "").strip()
+    if items:
+        item_lines = "\n".join(f"▪ {str(it).strip()}" for it in items if str(it).strip())
+        body_txt = "\n".join(filter(None, (body_txt, item_lines)))
+    if body_txt:
+        b_fs = float(node.get("body_size") or body_size)
+        h += estimate_block_height(body_txt, max(1.0, iw * 0.88), b_fs, b_fs * 1.40) + 4.0
+    return h
+
+
+def _fit_framed_cards(
+    children: list[dict[str, Any]],
+    widths: list[float],
+    slot_h: float,
+    *,
+    nrows: int = 1,
+    rgap: float = 14.0,
+    has_connectors: bool = False,
+) -> tuple[list[dict[str, Any]], float, float] | None:
+    """Size peer framed cards to fit their content cleanly instead of stretching empty white boxes."""
+    if has_connectors or len(children) < 2 or slot_h < 120.0:
+        return None
+    if not any(_has_box_frame(c) for c in children):
+        return None
+    if any(
+        c.get("type", "box") != "box"
+        or any(k in c for k in ("elementType", "children", "nodes", "height", "metric", "metric_size", "valign", "padding"))
+        or not (c.get("title") or c.get("body") or c.get("items"))
+        for c in children
+    ):
+        return None
+    if not any(c.get("body") or c.get("items") for c in children):
+        return None
+
+    base_pad = (18.0, 16.0, 18.0, 16.0) if nrows == 1 else (14.0, 16.0, 14.0, 16.0)
+    text_gap = 8.0 if nrows == 1 else 6.0
+    min_w = min(widths)
+    if nrows == 1 and min_w >= 240.0:
+        tiers = ((19.0, 15.0), (17.5, 14.0), (16.0, 13.0), (14.5, 12.5), (13.0, 11.5))
+    elif nrows == 1:
+        tiers = ((16.0, 13.5), (15.0, 13.0), (14.0, 12.5), (13.0, 11.5))
+    else:
+        tiers = ((17.5, 14.0), (16.0, 13.0), (14.5, 12.5), (13.0, 11.5))
+
+    chosen: tuple[float, float, float] | None = None
+    for t_fs, b_fs in tiers:
+        max_need = max(
+            _estimate_card_height(c, w, t_fs, b_fs, base_pad, text_gap=text_gap)
+            for c, w in zip(children, widths)
+        )
+        if max_need <= slot_h * 0.88:
+            chosen = (t_fs, b_fs, max_need)
+            break
+    if chosen is None:
+        return None
+
+    t_fs, b_fs, max_need = chosen
+    breath = 20.0 if nrows == 1 else 14.0
+    compact_h = max_need + breath
+    min_card_h = 112.0 if nrows == 1 else 96.0
+    if compact_h < slot_h * 0.84:
+        new_slot_h = _r1(min(slot_h, max(compact_h, min_card_h)))
+    else:
+        new_slot_h = slot_h
+
+    total_h = nrows * slot_h + (nrows - 1) * rgap
+    used_h = nrows * new_slot_h + (nrows - 1) * rgap
+    y_offset = _r1(max(0.0, (total_h - used_h) * 0.36))
+
+    updated: list[dict[str, Any]] = []
+    for c in children:
+        pt, pr, pb, pl = base_pad
+        if c.get("accent_bar") == "top":
+            pt = max(pt, 20.0 if nrows == 1 else 16.0)
+        elif c.get("accent_bar") == "left":
+            pl = max(pl, 16.0)
+        peer = {
+            "title_size": t_fs,
+            "body_size": b_fs,
+            **c,
+            "padding": [pt, pr, pb, pl],
+            "_text_gap": text_gap,
+        }
+        updated.append(peer)
+    return updated, new_slot_h, y_offset
+
+
 def _open_row(children, widths, height):
     """Give a single, unstyled row hierarchy when the tallest paragraph fits comfortably."""
     if len(children) < 2 or min(widths) < 200 or height < 250:
@@ -715,6 +847,7 @@ class LayoutSolver:
         self.localize_image = localize_image or (lambda s: str(s or ""))
         self.image_ratio = image_ratio
         self.labels = [c for c in connectors or [] if isinstance(c, dict) and str(c.get("label") or "").strip()]
+        self.has_connectors = bool(connectors)
         self.elements: list[dict[str, Any]] = []
         self.anchors: dict[str, list[float]] = {}
         self._seq = 0
@@ -909,11 +1042,20 @@ class LayoutSolver:
                 gap = _label_gap(self.labels, children, "width", iw, float(node.get("gap", 14.0)))
                 widths = _distribute_sizes(iw, children, gap, "width")
                 children = _align_text_columns(children, widths, ih)
-                peers = _open_row(children, widths, ih) if fluid else None
-                children, scale = (peers, 1.) if peers else _fit_peer_row(children, widths, ih)
+                framed = _fit_framed_cards(
+                    children, widths, ih, nrows=1, has_connectors=self.has_connectors
+                )
+                if framed is not None:
+                    children, row_h, y_off = framed
+                    scale = 1.0
+                    row_y = iy + y_off
+                else:
+                    peers = _open_row(children, widths, ih) if fluid else None
+                    children, scale = (peers, 1.) if peers else _fit_peer_row(children, widths, ih)
+                    row_h, row_y = ih, iy
                 cx = ix
                 for ch, cw in zip(children, widths):
-                    self.solve_node(ch, [cx, iy, cw, ih], parent_dark=container_dark, type_scale=scale)
+                    self.solve_node(ch, [cx, row_y, cw, row_h], parent_dark=container_dark, type_scale=scale)
                     cx += cw + gap
             elif ntype == "col":
                 gap = _label_gap(self.labels, children, "height", ih, float(node.get("gap", 12.0)))
@@ -930,17 +1072,26 @@ class LayoutSolver:
                 nrows = max(1, math.ceil(len(children) / cols))
                 cw = (iw - gap * (cols - 1)) / cols
                 ch_h = (ih - rgap * (nrows - 1)) / nrows
-                peers = _open_row(children, [cw] * cols, ch_h) if fluid and len(children) == cols else None
-                if peers:
-                    children = peers
+                grid_y = iy
+                framed = _fit_framed_cards(
+                    children, [cw] * len(children), ch_h, nrows=nrows, rgap=rgap,
+                    has_connectors=self.has_connectors,
+                )
+                if framed is not None:
+                    children, ch_h, y_off = framed
+                    grid_y = iy + y_off
                 else:
-                    children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
-                    if nrows == 1 and all(c.get("title") and c.get("body") and not c.get("metric") for c in children):
-                        children, _ = _fit_peer_row(children, [cw] * len(children), ch_h)
+                    peers = _open_row(children, [cw] * cols, ch_h) if fluid and len(children) == cols else None
+                    if peers:
+                        children = peers
+                    else:
+                        children, _ = _fit_text_rows(children, cw, [ch_h] * len(children), equal=True)
+                        if nrows == 1 and all(c.get("title") and c.get("body") and not c.get("metric") for c in children):
+                            children, _ = _fit_peer_row(children, [cw] * len(children), ch_h)
                 for idx, ch in enumerate(children):
                     r = idx // cols
                     c = idx % cols
-                    self.solve_node(ch, [ix + c * (cw + gap), iy + r * (ch_h + rgap), cw, ch_h], parent_dark=container_dark)
+                    self.solve_node(ch, [ix + c * (cw + gap), grid_y + r * (ch_h + rgap), cw, ch_h], parent_dark=container_dark)
             return
 
         # 3. Leaf box node (structured tonal card / diagram node / KPI tile)

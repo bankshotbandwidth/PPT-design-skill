@@ -118,8 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("--limit", type=int, default=None, help="Max detail items per list (0 = unlimited)")
 
     # patch
-    p_pat = sub.add_parser("patch", help="Surgical single-page edit, element tweak, theme/brand VI switch, delete, or rollback")
-    p_pat.add_argument("action", choices=["list", "text", "el", "theme", "delete", "rollback"], help="list reads element IDs, positions and current values without changing the deck")
+    p_pat = sub.add_parser("patch", help="Surgical single-page edit, speaker notes update, element tweak, theme/brand VI switch, delete, or rollback")
+    p_pat.add_argument("action", choices=["list", "text", "notes", "el", "theme", "delete", "rollback"], help="list reads element IDs, positions and current values without changing the deck")
     p_pat.add_argument("deck", type=Path)
     p_pat.add_argument("-p", "--page", default="1", help="One page, or comma-separated pages for list only")
     p_pat.add_argument("--id", dest="element_id", type=str, default="")
@@ -363,7 +363,7 @@ def _run(args, emit) -> int:
                           "layout_verified": False, "verification": "failed", "layout_status": "blocked"})
                     return 1
                 report.update({k: checked[k] for k in ("dom", "error_count", "warning_count", "issues")})
-                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space", "sparse_body") if k in checked})
+                report.update({k: checked[k] for k in ("preview", "preview_error", "text_space", "image_scale", "mixed_space", "sparse_body", "hollow_cards") if k in checked})
             out = export_locked(
                 entry, args.output, safe_office_fonts=not args.keep_custom_fonts, report=report,
                 checked_version=checked_version, snapshot=snapshot,
@@ -428,6 +428,7 @@ def _run(args, emit) -> int:
             delete_slide,
             list_slide_elements,
             patch_slide_element,
+            patch_slide_notes,
             patch_slide_text,
             rollback_deck,
             switch_deck_theme,
@@ -446,6 +447,10 @@ def _run(args, emit) -> int:
             if args.text is None:
                 raise ValueError("patch text requires --text. Use an explicit empty string to clear text.")
             res = patch_slide_text(args.deck, args.page, args.element_id, args.text)
+        elif args.action == "notes":
+            if args.text is None:
+                raise ValueError("patch notes requires --text. Use an explicit empty string to clear notes.")
+            res = patch_slide_notes(args.deck, args.page, args.text)
         elif args.action == "el":
             bounds_list = [float(x.strip()) for x in args.bounds.split(",")] if args.bounds else None
             res = patch_slide_element(
@@ -467,7 +472,7 @@ def _run(args, emit) -> int:
             res = rollback_deck(args.deck, args.rev)
         else:
             raise ValueError(args.action)
-        if args.action in ("text", "el", "theme", "delete") and res.get("rev_backup") is not None:
+        if args.action in ("text", "notes", "el", "theme", "delete") and res.get("rev_backup") is not None:
             # The edited deck, not the old compile input, now owns the changes.
             res["next_step"] = "局改已写入图纸。继续 patch 或直接 export --verify。不要同步改原蓝图，否则导出会因版本冲突停止。"
             if res.get("brand_palette"):

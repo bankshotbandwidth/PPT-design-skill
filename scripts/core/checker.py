@@ -986,6 +986,73 @@ def _column_imbalance(page, painted, columns):
     return None
 
 
+def _hollow_cards(page: dict[str, Any], painted: dict[str, Any]) -> dict[str, Any] | None:
+    """Detect tall framed text cards whose painted content leaves most of the box empty."""
+    els = page.get("elements") or []
+    hollow: list[tuple[int, int]] = []
+    for el in els:
+        if el.get("elementType") != "shape":
+            continue
+        eid = str(el.get("elementId") or "")
+        if not eid.endswith("_bg") or eid.startswith(("so_what_", "takeaway_", "cover_", "chapter_", "close_")):
+            continue
+        fill = el.get("fill") or {}
+        border = el.get("border") or {}
+        has_visible_fill = bool(fill) and float(fill.get("alpha", 1.0)) >= 0.08
+        if not has_visible_fill and not border:
+            continue
+        bounds = el.get("bounds") or []
+        if len(bounds) != 4:
+            continue
+        bx, by, bw, bh = [float(v) for v in bounds]
+        if bw < 120.0 or bh < 150.0:
+            continue
+        tops: list[float] = []
+        bottoms: list[float] = []
+        has_media = False
+        text_count = 0
+        for child in els:
+            cid = str(child.get("elementId") or "")
+            if cid == eid:
+                continue
+            ckind = child.get("elementType")
+            cbounds = child.get("bounds") or []
+            if len(cbounds) != 4:
+                continue
+            cx, cy, cw, ch = [float(v) for v in cbounds]
+            if cx + cw * 0.5 < bx - 2.0 or cx + cw * 0.5 > bx + bw + 2.0:
+                continue
+            if cy + ch * 0.5 < by - 2.0 or cy + ch * 0.5 > by + bh + 2.0:
+                continue
+            if ckind in ("image", "chart", "table"):
+                has_media = True
+                break
+            if ckind == "text":
+                rect = painted.get(cid)
+                if not rect:
+                    continue
+                tops.append(max(by, float(rect[1])))
+                bottoms.append(min(by + bh, float(rect[3])))
+                text_count += 1
+            elif ckind == "icon":
+                tops.append(max(by, cy))
+                bottoms.append(min(by + bh, cy + ch))
+        if has_media or text_count == 0 or not tops:
+            continue
+        fill_ratio = (max(bottoms) - min(tops)) / bh
+        bottom_empty = max(0.0, (by + bh - max(bottoms)) / bh)
+        if (fill_ratio < 0.38 and bottom_empty >= 0.42) or fill_ratio < 0.30:
+            hollow.append((round(100 * fill_ratio), round(100 * bottom_empty)))
+    if not hollow:
+        return None
+    return {
+        "count": len(hollow),
+        "min_fill_pct": min(f for f, _ in hollow),
+        "max_bottom_empty_pct": max(b for _, b in hollow),
+        "hint": "卡片框内文字占比偏低、下方空洞较大；短要点建议去掉 surface: card 改无框行列，或调整框高与构图。",
+    }
+
+
 def _mixed_space(page, painted):
     """Report only substantial empty outer strips in the shared body, never block export."""
     if not page.get("bodyBounds"):
@@ -1061,6 +1128,7 @@ def check_deck_full(
     small_images = []
     mixed_space = []
     sparse = []
+    hollow_cards = []
     dom_end = None
     if dom_check and pptd is not None and loaded_pages:
         stage = "launch"
@@ -1096,6 +1164,9 @@ def check_deck_full(
                                 gap = _mixed_space(pdata, readings.get("painted", {}))
                                 if gap:
                                     mixed_space.append(dict(page=pnum, **gap))
+                                hollow = _hollow_cards(pdata, readings.get("painted", {}))
+                                if hollow:
+                                    hollow_cards.append(dict(page=pnum, **hollow))
                                 pictures = readings.get("pictures") or []
                                 if pictures:
                                     small = min(pictures, key=lambda p: p["scale"])
@@ -1177,6 +1248,7 @@ def check_deck_full(
         **preview,
         **({"text_space": spare[:3]} if spare else {}),
         **({"sparse_body": sorted(sparse, key=lambda s: s["span_pct"])[:6]} if sparse else {}),
+        **({"hollow_cards": sorted(hollow_cards, key=lambda x: x["min_fill_pct"])[:6]} if hollow_cards else {}),
         **({"mixed_space": sorted(mixed_space, key=lambda x: -x["empty_pct"])[:3]} if mixed_space else {}),
         **({"image_scale": sorted(small_images, key=lambda x: (-x["count"], x["scale"]))[:4]}
            if small_images else {}),

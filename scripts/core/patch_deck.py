@@ -149,7 +149,11 @@ def revision_changes(previous, current):
                      and e.get("elementType") == "text" and isinstance(e.get("content"), dict)]
                     for page in (a, b))
         if old == new:
-            samples.append(dict(page=n, change="page_changed_same_text_elements"))
+            old_notes, new_notes = str(a.get("notes") or ""), str(b.get("notes") or "")
+            if old_notes != new_notes:
+                samples.append(dict(page=n, change="notes_changed", **_text_change(old_notes, new_notes)))
+            else:
+                samples.append(dict(page=n, change="page_changed_same_text_elements"))
         else:
             for left, right in zip_longest(old, new, fillvalue=(None, "")):
                 if left != right:
@@ -163,8 +167,11 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
     from .layout_solver import sparse_body
     refs = _page_refs(entry)
     rows, problems = [], []
+    missing_notes: list[int] = []
     for n in range(1, min(24, len(refs)) + 1):
         _, page = _read_page(entry, n, refs)
+        if not str(page.get("notes") or "").strip():
+            missing_notes.append(n)
         row = {"page": n}
         body = []
         bg = page.get("background")
@@ -218,8 +225,19 @@ def review_compiled_pages(entry: Path, *, page_text: dict | None = None) -> dict
             page_text[n] = " | ".join(body)
         if len(row) > 1:
             rows.append(row)
-    return {**({"fix_before_export": problems} if problems else {}),
-            "pages": rows, "remaining": max(0, len(refs) - 24)}
+    for n in range(25, len(refs) + 1):
+        _, extra_page = _read_page(entry, n, refs)
+        if not str(extra_page.get("notes") or "").strip():
+            missing_notes.append(n)
+    total_pages = len(refs)
+    noted_pages = total_pages - len(missing_notes)
+    return {
+        **({"fix_before_export": problems} if problems else {}),
+        "notes_coverage": f"{noted_pages}/{total_pages}",
+        **({"missing_notes": missing_notes[:24]} if missing_notes else {}),
+        "pages": rows,
+        "remaining": max(0, total_pages - 24),
+    }
 
 
 def list_slide_elements(deck_dir: Path, page_num: int, element_id: str = "") -> dict[str, Any]:
@@ -242,7 +260,11 @@ def list_slide_elements(deck_dir: Path, page_num: int, element_id: str = "") -> 
         if el.get("elementType") == "image":
             item.update({k: el[k] for k in ("src", "fit", "crop", "cropShape") if k in el})
         items.append(item)
-    return {"page": page_num, "elements": items, "status": "read_only"}
+    res: dict[str, Any] = {"page": page_num, "elements": items, "status": "read_only"}
+    notes_txt = str(page.get("notes") or "").strip()
+    if notes_txt and (not element_id or element_id == "notes"):
+        res["notes"] = notes_txt if element_id == "notes" or len(notes_txt) <= 80 else notes_txt[:80] + "…"
+    return res
 
 
 def _unchanged(page_num, element_id):
@@ -281,6 +303,36 @@ def patch_slide_text(deck_dir: Path, page_num: int, element_id: str, new_text: s
         st = write_deck_state(root, source="patch", patched=True, action="patch_text")
         return {"rev_backup": rev, "version": st["version"], "page": page_num,
                 "elementId": element_id, "status": "patched", **delta, **details}
+
+
+def patch_slide_notes(deck_dir: Path, page_num: int, new_notes: str) -> dict[str, Any]:
+    """Surgically update or clear speaker notes on one slide without recompiling the blueprint."""
+    entry = find_pptd_entry(deck_dir)
+    if not entry:
+        raise FileNotFoundError(f"No .pptd in {deck_dir}")
+    root = entry.parent
+    clean = str(new_notes).replace("\r\n", "\n").replace("\r", "\n").strip()
+    with deck_write_lock(root, action="patch_notes"):
+        pfile, pdata = _read_page(entry, page_num)
+        old = str(pdata.get("notes") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if old == clean:
+            return _unchanged(page_num, "notes")
+        delta = _text_change(old, clean)
+        if clean:
+            pdata["notes"] = clean
+        else:
+            pdata.pop("notes", None)
+        rev = _snapshot_deck(root)
+        atomic_write_text(pfile, dump_yaml_clean(pdata))
+        st = write_deck_state(root, source="patch", patched=True, action="patch_notes")
+        return {
+            "rev_backup": rev,
+            "version": st["version"],
+            "page": page_num,
+            "elementId": "notes",
+            "status": "patched",
+            **delta,
+        }
 
 
 def patch_slide_element(

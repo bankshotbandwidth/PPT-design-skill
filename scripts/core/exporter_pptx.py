@@ -739,9 +739,17 @@ def export_locked(entry: Path, out_pptx: Path, safe_office_fonts: bool, report: 
             apply_fill_ooxml(bg_pr, bg, tc, image_rid=image_rid)
             etree.SubElement(bg_pr, qn("a:effectLst"))
 
-        # Speaker notes
-        if pdata.get("notes"):
-            slide.notes_slide.notes_text_frame.text = str(pdata["notes"])
+        # Speaker notes (preserve paragraph breaks cleanly for WPS & PowerPoint presenter view)
+        raw_notes = str(pdata.get("notes") or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+        if raw_notes:
+            ntf = slide.notes_slide.notes_text_frame
+            ntf.clear()
+            for li, line in enumerate(raw_notes.split("\n")):
+                np = ntf.paragraphs[0] if li == 0 else ntf.add_paragraph()
+                np.text = line
+                if np.runs:
+                    np.runs[0].font.name = "微软雅黑"
+                    np.runs[0].font.size = Pt(12)
 
         # Optional OOXML native Morph transition (page-level or deck-level morph: true)
         tr_cfg = pdata.get("transition")

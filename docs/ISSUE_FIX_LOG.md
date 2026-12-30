@@ -232,6 +232,8 @@
 | `ISS-195` | 2026-12-20 | 2026-12-20 14:58 | 迁移评估 · 矢量兼容 | 外部 JS 备用 PNG 不符，样稿已修，WPS 待验证 | 部分解决 | 隔离技术样稿 |
 | `ISS-196` | 2026-12-20 | 2026-12-20 | Skill · 正文构图与检索 | 6 个既有宏新增 12 种可检索构图，三题最终选中 4 种 | 部分解决 | v4.9 候选 |
 | `ISS-197` | 2026-12-20 | 2026-12-20 | Skill、模型 · 严格套版 | 按模板区块换内容后复杂稿 76/78 接近原位，仍有两个对象偏移 | 部分解决 | v4.10 |
+| `ISS-198` | 2026-12-29 | 2026-12-29 17:58 | Skill · 演讲备注与局改 | 默认未要求生成每页完整口播逐字稿，缺少备注覆盖率回执、多段导出格式化及 `patch notes` 单页修改入口 | 待验证 | `feat/v4.10-notes-layout` |
+| `ISS-199` | 2026-12-29 | 2026-12-29 17:58 | Skill、模型 · 卡片空洞与字号 | 弹性布局 `row/grid` 频繁给短要点套 `surface: card` 满高白框，文字贴顶偏小且下方空出 50%–75%，既有检查未报警 | 待验证 | `feat/v4.10-notes-layout` |
 
 ---
 
@@ -2484,3 +2486,26 @@ E5 等待主题选择、E4 目标架构与落地状态、E9 停线时长高低�
 - **处理与状态**　未解决。此次仅测评并留存原件、结果与对照，未改发布包。建议严格套版优先保留原区块，按页报告位置偏移和新旧对象，区分普通栏目与旧业务内容。保留现有精确检查，再用不同长短文案、图表和多行审批表复测位置与文字对比度。借风格任务另计。
 
 - **2026-12-20 · v4.10 候选，部分解决**　Skill 指引区分保留原位和借鉴风格，严格套版只替换允许的图位。1017 最终候选的基础稿按原 1% 口径仍为 17/17，复杂稿从 53/78 到 76/78，分页面为 7/7、15/17、19/19、9/9、26/26。两处偏移仍在总览。未命中抽查的采购业务标记，两轮均未写统计截止日中的 30。模型选用汽车制造配图，不能当成具体电驱装置实拍。Harness 未改。表内状态对比见 ISS-194。单次结果不能证明每种模板都能稳定套用。
+
+### `ISS-198` 缺少每页完整口播逐字稿引导、多段备注导出与单页局改能力
+
+- **发现与影响**　2026-12-29，基于 `v4.10`（`69d6fb9`）。实际汇报场景需要每页自带可辅助讲解的完整口播逐字稿；虽然 `v4.10` 底层已有 `notes` 字段透传，但 `SKILL.md` 与示例未要求生成每页逐字稿，编译回执不统计备注漏页，导出的多行备注未规范拆分为多段落且无法通过 `patch` 单页修改。
+- **归属与证据**　Skill。核查 `v4.10` 源码确认：`SKILL.md` 未定义 `notes` 写作要求；`exporter_pptx.py` 直接对 `notes_text_frame.text` 赋值；`patch_deck.py` 与 `byd_ppt.py` 的 `review` / `patch` 均未覆盖 `notes`。未涉及模型或 Harness 缺陷。
+- **处理方式**　2026-12-29，在基于 `v4.10` 切出的 `feat/v4.10-notes-layout` 分支修复：
+  1. 更新 `SKILL.md`、`references/pptd-spec.md`、`references/blueprint-examples.yaml` 与 `references/flexible-layouts.yaml`，明确默认每页写入约 150–250 字完整口播逐字稿（封面开场、正文展开逻辑与依据、页尾翻页过渡、封底收束，严守事实红线）。
+  2. 加固 `deck_writer.py` 与 `exporter_pptx.py`，统一换行并按段落写入 `.pptx` 的 `notes_text_frame.paragraphs`（微软雅黑 12pt）。
+  3. 在 `patch_deck.py` 与 `byd_ppt.py` 的 `compile` 回执新增 `review.notes_coverage` / `review.missing_notes`，`changes` 识别 `notes_changed`，新增 `patch notes -p N --text "..."` 与 `patch list -p N --id notes`。
+- **是否解决**　待验证（本地自动化验证通过；真实桌面智能体实跑、WPS 演讲者视图及 SkillHub 平台复扫待验证）。新增 `tests/test_notes_and_cards.py` 验证封面/章节/正文/封底备注全链路、多段导出、漏页检测、`patch notes` 与回滚均通过。
+- **后续方向**　在真实模型与 WPS 演讲者视图复测逐字稿覆盖率、字数与事实一致性；通过 `tests/test_notes_and_cards.py` 防止回归。
+
+### `ISS-199` 弹性布局 `row/grid` 频繁给短要点套 `surface: card` 满高白框导致下方大片空洞
+
+- **发现与影响**　2026-12-29，基于 `v4.10`（`69d6fb9`）。多页 2×2、3 列顶线与 4 列并列要点页在生成结果中频繁使用 `surface: card` 白底细框，当单块仅 1–2 句短文时，卡片被拉满整块正文高度（约 310pt），文字偏小且下方空出 50%–75%，观感松散。
+- **归属与证据**　Skill、模型。源码核查证实三层叠加原因：① `layout_solver.py` 中 `row` / `grid` 容器将整个可用高度 `ih` / `ih/nrows` 机械分配给每个带框 `box`，且加了 `surface: card` 后会绕过 `_open_row` 无框自动放大与居中，`grid` 多行又不触发 `_fit_peer_row`；② `checker.py` 的 `sparse_body` 要求上下同时留白，贴顶白框与底部 `so_what` 结论条均绕过告警，导致校验误判 `ready`；③ 模型存在“并列项习惯套卡片”的倾向。
+- **处理方式**　2026-12-29，在 `feat/v4.10-notes-layout` 分支修复 Skill 侧物理底座、检测传感器与规范引导：
+  1. 在 `layout_solver.py` 新增 `_fit_framed_cards`，对无连线、无 `metric` 的 `row` 与 `grid` 带框文字卡片自动提升投屏字号，并按全组最高内容收紧卡片高度、在正文区偏上居中且保持各列等高对齐（带 `connectors` 或 `metric` 及无框行列保持兼容）。
+  2. 在 `checker.py` 与 `byd_ppt.py` 新增非阻断 DOM 检测 `hollow_cards`，基于真实渲染字形边界提示卡片内文字占比偏低、下方空洞过大的页面。
+  3. 更新 `SKILL.md` 与 `references/pptd-spec.md`，明确 1–2 句短要点的 2×2 / 3 列 / 4 列并列页优先无框行列或编号+细线，禁止套满高 `surface: card` 白框。
+- **是否解决**　待验证（本地自动化与可视化渲染复核通过；真实模型实跑、WPS 打开效果及 SkillHub 平台复扫待验证）。专项测试 `tests/test_notes_and_cards.py`（3/3）、`test_core_pipeline.py`（6/6）、`test_unit_and_edge_cases.py`、`test_skillhub_scan` 与 `test_release_package`（8/8）全部通过；2×2、3 列、4 列及无框 4 列实渲染零报错、零 `hollow_cards`。部署包 SHA-256 为 `65bb75da0c985f6fa7279e6d679d97bf262d1e20cee6960a1ee4f96c72d29d23`。
+- **后续方向**　在真实模型上抽样复测长短不一的 2×2、3 列、4 列并列页，观察无框遵从度及带框紧凑高度表现；由 `tests/test_notes_and_cards.py` 防回归。
+

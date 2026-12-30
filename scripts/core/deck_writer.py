@@ -179,8 +179,11 @@ def compose_slide_page(
 
     if spec_copy.get("transition"):
         page_obj["transition"] = spec_copy["transition"]
-    if spec_copy.get("notes"):
-        page_obj["notes"] = str(spec_copy["notes"])
+    raw_notes = spec_copy.get("notes")
+    if raw_notes is not None:
+        clean_notes = str(raw_notes).replace("\r\n", "\n").replace("\r", "\n").strip()
+        if clean_notes:
+            page_obj["notes"] = clean_notes
 
     slug = str(spec_copy.get("slug") or page_obj.get("pageType") or "slide")
     if "/" in slug or "\\" in slug:
